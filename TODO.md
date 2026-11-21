@@ -17,12 +17,8 @@ Things only you can do, most pressing first.
       frames because the app left the screen for ~7 s between them (logcat
       18:43:24-31: UI hidden, then background), which restarts the AR
       session; the frame logic itself is right.
-- [ ] **Push vg_core's `stage2/live-guidance` first, then vg_flutter's
-      `app/recorder-parity`**: vg_flutter's submodule points at vg_core
-      `9b307c8`, only on your machine until you push. (vg_core's branch has
-      everything since main: 2.1-2.4, the Foxglove fix, the PowerShell
-      README and this TODO.)
-- [ ] **Next daylight test, on the phone** (`flutter run` from
+- [x] ~~Push and merge vg_core and vg_flutter~~ (2026-11-20: merged to main).
+- [ ] **Daylight test, on the phone** (planned 2026-11-21) (`flutter run` from
       `app/recorder-parity`), screen on, app in front the whole time:
   1. **Boundary walk** round the yard. When it stops, wait for the status
      line's "Added to the site in N s: … holes (… m²) to look at" (10-20 s).
