@@ -27,7 +27,8 @@ Things only you can do, most pressing first.
       on real phone data agreed with adding the fill on 87% of cells, never
       calling one seen that stayed unknown.
 - [ ] **Next daylight test, with the new build.** First install it:
-      `flutter run` from vg_flutter's `app/guided-run` (it has everything:
+      `flutter run` from vg_flutter's `app/identify` (`app/guided-run` plus
+      the Identify experiment below) (it has everything:
       sites, the map, the guided run); check the app's About shows vg_core
       with C API 2, and that the home screen lists sites. Then:
   1. **New site** (e.g. "yard"), **Start a run**. The run suggests a
@@ -41,6 +42,17 @@ Things only you can do, most pressing first.
   4. Back on the site's page: the map shows the boundary and the ground.
   5. `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/sites`
      plus `recordings` and `logs`, and send me the paths.
+- [ ] **Try Identify (Pl@ntNet's model on the phone)**, any time, from the
+      same build. Once, from `vg_vision` (PowerShell):
+      `python scripts/get_base_model.py`, then
+      `adb shell mkdir -p /sdcard/Android/data/com.victorygarden.vg_flutter/files/models/plantnet-mnv4s`
+      and `adb push data/models/plantnet-mnv4s/model.onnx data/models/plantnet-mnv4s/labels.json /sdcard/Android/data/com.victorygarden.vg_flutter/files/models/plantnet-mnv4s/`.
+      In the app: the flower icon on the home screen. Photograph plants you
+      know (garden plants, weeds, trees); note what it gets right, and run
+      **Benchmark** once. Then pull the `logs` folder: each result and timing
+      is in it (VgDart). First check: `example.jpg` from that folder
+      (`adb push` it to the phone's Pictures) should give *Serapias neglecta*
+      about 19% first, as on the PC.
 - [x] ~~Design decisions for the Flutter app~~ (2026-11-21): in
       [docs/design/phone-app.md](docs/design/phone-app.md), D18.
 - [ ] **Icons and graphics** for the app, whenever they're ready: launcher
