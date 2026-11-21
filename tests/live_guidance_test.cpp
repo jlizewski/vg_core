@@ -119,6 +119,7 @@ TEST(LiveGuidance, SaysWhereToGoAndWhichWayToTurn) {
   const double expected = std::atan2(to.y(), to.x()) - kPi / 2.0;
   EXPECT_NEAR(next->turn, std::remainder(expected, 2.0 * kPi), 1e-6);
   EXPECT_NEAR(live.position()->y(), 2.0, 1e-9);
+  EXPECT_NEAR(live.facing(), kPi / 2.0, 1e-9);  // Along +y.
   // Once the hole is seen there's nowhere left to go.
   live.update(cells(1.5, 1.5, 2.5, 2.5, 0.0), kCell);
   EXPECT_FALSE(live.next().has_value());

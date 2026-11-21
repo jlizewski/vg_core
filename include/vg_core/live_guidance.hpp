@@ -98,6 +98,9 @@ class LiveGuidance {
   double unseen_area() const;
   // Where the camera is in the site frame (x, y), once known.
   std::optional<Eigen::Vector2d> position() const;
+  // Which way the camera faces across the ground, radians from the site's x
+  // axis (meaningful once position() is).
+  double facing() const { return facing_; }
 
   // Every hole cell: its center (site frame), its hole's index in targets(),
   // and whether it's been seen. For checking the live estimate against what

@@ -68,6 +68,7 @@ vg_status vg_live_guidance_get_state(const vg_live_guidance* live, vg_live_guida
       state.has_position = 1;
       state.x = p->x();
       state.y = p->y();
+      state.facing = live->live.facing();
     }
     if (const auto next = live->live.next()) {
       state.has_next = 1;

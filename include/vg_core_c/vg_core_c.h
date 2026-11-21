@@ -590,6 +590,7 @@ typedef struct vg_live_guidance_state {
   double next_heading;  /* which way to face there, radians from x */
   double next_distance; /* m */
   double next_turn;     /* radians to turn to walk toward it, + left, (-pi, pi] */
+  double facing;        /* which way the camera faces, radians from x (with has_position) */
 } vg_live_guidance_state;
 
 /* For the site in site_dir (its layers as last made) and the tracking frame
