@@ -18,30 +18,29 @@ Things only you can do, most pressing first.
       18:43:24-31: UI hidden, then background), which restarts the AR
       session; the frame logic itself is right.
 - [x] ~~Push and merge vg_core and vg_flutter~~ (2026-11-20: merged to main).
-- [ ] **Daylight test, on the phone** (planned 2026-11-21): `flutter run`
-      from vg_flutter's `app/site-map` (the newest: sites and the map; or
-      `main`, which uses a site named "garden" without asking), screen on,
-      app in front the whole time:
-  0. On `app/site-map`: **New site** (e.g. "yard"), then **Start a run**.
-  1. **Boundary walk** round the yard. When it stops, wait for the status
-     line's "Added to the site in N s: … holes (… m²) to look at" (10-20 s).
-  2. **Ground fill**, without leaving the recorder. The status line should
-     say "Live guidance: the holes of the site "…" close as you see
-     them", and a panel over the camera shows the holes left, an arrow and
-     distance to the next spot, and each hole's progress. Follow the arrow:
-     a hole should fill up within seconds of looking at it.
-  3. Back on the site's page, the map should show the boundary and the
-     ground, as the dashboard would.
-  4. Afterwards: `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/sites`
-     and the two recordings, and send me the paths (I'll compare what live
-     guidance said with what adding the fill did, as for the yard).
-- [ ] **vg_flutter: commit your README quick start** (uncommitted). The
-      README is saved as UTF-16, so git shows it as binary and won't diff it;
-      re-save it as UTF-8. It also still says the app remembers recording
-      types because the C API can't read them: it can now (`vg_session_*`).
-- [ ] *Note:* the 11-18 recordings moved to `vg_sites/recordings_11182026`;
-      for yard-guided's Foxglove buttons start the dashboard with
-      `--recordings ..\vg_sites\recordings_11182026`.
+- [x] ~~Daylight test~~ (2026-11-21 morning): the phone still ran
+      yesterday's build (the app process from 11-20 17:29), so no site adding
+      or live guidance on it; but the recordings were good (tracking normal
+      throughout, one tracking frame for a boundary walk and two fills).
+      Replayed on the PC, they found that a fill in the boundary walk's
+      session was left out of the site (fixed: `1ec9aec`), and live guidance
+      on real phone data agreed with adding the fill on 87% of cells, never
+      calling one seen that stayed unknown.
+- [ ] **Next daylight test, with the new build.** First install it:
+      `flutter run` from vg_flutter's `app/guided-run` (it has everything:
+      sites, the map, the guided run); check the app's About shows vg_core
+      with C API 2, and that the home screen lists sites. Then:
+  1. **New site** (e.g. "yard"), **Start a run**. The run suggests a
+     **boundary walk**: record it round the yard and stop.
+  2. Wait while it's added ("Adding the last step to the site…", 10-20 s).
+     The run then suggests a **ground fill**; start it. A panel shows the
+     holes left and an arrow to the next spot; a minimap (top right) shows
+     the site around you, ahead up. Follow the arrow.
+  3. Stop; after it's added, the run says what's left or that the ground is
+     done. Try **Repeat**, and a fill until done.
+  4. Back on the site's page: the map shows the boundary and the ground.
+  5. `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/sites`
+     plus `recordings` and `logs`, and send me the paths.
 - [x] ~~Design decisions for the Flutter app~~ (2026-11-21): in
       [docs/design/phone-app.md](docs/design/phone-app.md), D18.
 - [ ] **Icons and graphics** for the app, whenever they're ready: launcher
@@ -76,8 +75,8 @@ Things only you can do, most pressing first.
 | 2.4 | Live guidance during a ground fill: holes closing as the live map sees them, the next spot and which way to turn (`LiveGuidance`, `vg_live_guidance_*`, `vg live guidance`); on the phone, natively on the recorded frames, with a panel over the camera | ✅ vg_core `808b797`, `9b307c8`; vg_flutter `3339c1a`; ⏳ the daylight test | Walking to a guidance spot visibly closes that hole within seconds |
 | 2.5a | App shell around the site: Sites (home), create a site, the Site page (what it has, next step, Start a run, its walks); the recorder runs for one site ([phone-app.md](docs/design/phone-app.md)) | ✅ vg_flutter `app/site-shell` | The app opens on your sites; a run records into the chosen site |
 | 2.5b | The map: the site's layers from the C API (on a background isolate), site-fixed, pan and zoom, scale bar, legend; units (feet by default) everywhere | ✅ vg_flutter `app/site-map` `cae2d19`; yard-guided rendered through the app's widget matches the dashboard | The site's map on the phone looks like the dashboard's |
-| 2.5c | **Next.** The run: guided sequence with repeat and skip, waiting for each step to be added, a step that doesn't line up, an interrupted run; minimap during a ground fill | | You can map the yard's ground in one run without the PC |
-| 2.5d | Review and edits on the map (tap corners) | | You can mark the leaf pile as not ground on the phone |
+| 2.5c | The run: boundary walk, then ground fills until done; repeat and skip; the next step waits for the last to be added; add anyway / discard / keep for a step that doesn't line up; a restarted AR session ends the run; heading-up minimap during a ground fill (vg_core: a walk is placed by its tracking session when nothing fits better; live guidance's facing) | ✅ vg_flutter `app/guided-run` `a6c858d`; vg_core `stage2/session-placement`; ⏳ the next daylight test | You can map the yard's ground in one run without the PC |
+| 2.5d | **Next.** Review and edits on the map (tap corners) | | You can mark the leaf pile as not ground on the phone |
 | 2.5e | Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
 | 2.5f | Your icons and graphics in place | waits on the graphics | The app looks as designed |
 | — | Segmentation on the phone: port vg_android's on-device model | | vg_flutter's recordings carry labels again |
