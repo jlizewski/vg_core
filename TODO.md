@@ -18,12 +18,14 @@ Things only you can do, most pressing first.
       18:43:24-31: UI hidden, then background), which restarts the AR
       session; the frame logic itself is right.
 - [x] ~~Push and merge vg_core and vg_flutter~~ (2026-11-20: merged to main).
-- [ ] **Daylight test, on the phone** (planned 2026-11-21) (`flutter run` from
-      `app/recorder-parity`), screen on, app in front the whole time:
+- [ ] **Daylight test, on the phone** (planned 2026-11-21): `flutter run`
+      from vg_flutter's `app/site-shell` (or `main`, which uses a site
+      named "garden" without asking), screen on, app in front the whole time:
+  0. On `app/site-shell`: **New site** (e.g. "yard"), then **Start a run**.
   1. **Boundary walk** round the yard. When it stops, wait for the status
      line's "Added to the site in N s: … holes (… m²) to look at" (10-20 s).
   2. **Ground fill**, without leaving the recorder. The status line should
-     say "Live guidance: the holes of the site "garden" close as you see
+     say "Live guidance: the holes of the site "…" close as you see
      them", and a panel over the camera shows the holes left, an arrow and
      distance to the next spot, and each hole's progress. Follow the arrow:
      a hole should fill up within seconds of looking at it.
@@ -69,8 +71,8 @@ Things only you can do, most pressing first.
 | — | vg_flutter recorder parity (agent), the JNI crash fix, keep the screen on while recording | ✅ `fd02a47`..`7beef6e`; shared frame to re-check outdoors | The phone test passes |
 | 2.3 | The site pipeline on the phone after each step: `vg_session_*` in the C API; vg_core's apps built for Android and timed on the Pixel 10a (8-12 s replay + 1-3 s add per step; same layers as the PC once a boundary tie-break was made portable); the app adds each guided step to a site and reports it | ✅ vg_core `8620b22`, `26bd64d`; vg_flutter `27dd2fa`; ⏳ the app flow on the phone (next daylight test) | After a boundary walk and a ground fill, the phone shows the same layers as the PC, in acceptable time |
 | 2.4 | Live guidance during a ground fill: holes closing as the live map sees them, the next spot and which way to turn (`LiveGuidance`, `vg_live_guidance_*`, `vg live guidance`); on the phone, natively on the recorded frames, with a panel over the camera | ✅ vg_core `808b797`, `9b307c8`; vg_flutter `3339c1a`; ⏳ the daylight test | Walking to a guidance spot visibly closes that hole within seconds |
-| 2.5a | **Next.** App shell around the site: Sites (home), create a site, the Site page; recorder and recordings under the site ([phone-app.md](docs/design/phone-app.md)) | | The app opens on your sites; a run records into the chosen site |
-| 2.5b | The map: the site's layers from the C API, pan and zoom, units (feet by default) | | The site's map on the phone looks like the dashboard's |
+| 2.5a | App shell around the site: Sites (home), create a site, the Site page (what it has, next step, Start a run, its walks); the recorder runs for one site ([phone-app.md](docs/design/phone-app.md)) | ✅ vg_flutter `app/site-shell` | The app opens on your sites; a run records into the chosen site |
+| 2.5b | **Next.** The map: the site's layers from the C API, pan and zoom, units (feet by default) | | The site's map on the phone looks like the dashboard's |
 | 2.5c | The run: guided sequence with repeat and skip, waiting for each step to be added, a step that doesn't line up, an interrupted run; minimap during a ground fill | | You can map the yard's ground in one run without the PC |
 | 2.5d | Review and edits on the map (tap corners) | | You can mark the leaf pile as not ground on the phone |
 | 2.5e | Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
