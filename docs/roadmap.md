@@ -73,9 +73,9 @@ Outside vg_core, but they decide what vg_core must support.
 
 | App | Status | Notes |
 | --- | --- | --- |
-| vg_android: recorder | ✅ | Depth, poses, GPS, and labels from an on-device model. To be replaced by vg_flutter. |
+| vg_android: recorder | retired | Replaced by vg_flutter (2026-11-21); its on-device segmentation is still to be ported. |
 | Desktop dev interface | ⬜ | Settle presentation and map interaction before phone screens ([D13](decisions.md#d13-a-desktop-dev-interface-before-the-phone-ui)) |
-| vg_flutter: Android + iOS recorder | ⬜ | Native capture plugins, Flutter UI ([D12](decisions.md#d12-phone-apps-in-flutter-with-native-capture)) |
+| vg_flutter: the app, around the site's map | 🔨 | Android recorder at parity (no segmentation yet), guided steps added to a site, live guidance; next the site-centered screens ([design/phone-app.md](design/phone-app.md), [D18](decisions.md#d18-the-phone-app-is-organized-around-the-sites-map)). iOS later. |
 | VG Home | ⬜ | Python service + Home Assistant integration; needs Python bindings |
 | VG ROS2 package | ⬜ | C++ directly; needs a ROS-topic producer of the capture format or live structs |
 

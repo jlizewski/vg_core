@@ -8,7 +8,7 @@ The words the code and docs use, in roughly the order you meet them.
 phone recording. Stored as one MCAP file (`.vgcap.mcap`). See
 [capture-format.md](capture-format.md).
 
-**Producer.** Whatever wrote a recording: vg_android, an iOS app, a stereo
+**Producer.** Whatever wrote a recording: vg_flutter (vg_android before it), an iOS app, a stereo
 rig, a robot.
 
 **Raw layer / derived layer.** In a recording, raw is the sensor data itself

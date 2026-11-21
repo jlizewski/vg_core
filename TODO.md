@@ -37,8 +37,17 @@ Things only you can do, most pressing first.
 - [ ] *Note:* the 11-18 recordings moved to `vg_sites/recordings_11182026`;
       for yard-guided's Foxglove buttons start the dashboard with
       `--recordings ..\vg_sites\recordings_11182026`.
-- [ ] **Send your design considerations for the Flutter app** (needed before
-      2.5, the guided run screens).
+- [x] ~~Design decisions for the Flutter app~~ (2026-11-21): in
+      [docs/design/phone-app.md](docs/design/phone-app.md), D18.
+- [ ] **Icons and graphics** for the app, whenever they're ready: launcher
+      icon (PNG, 432 px adaptive foreground + background, and 1024 px),
+      in-app icons as SVG on a 24 px grid, named by meaning; put them in
+      `vg_flutter/assets/` and I'll wire them in (phone-app.md, "Graphics
+      and icons").
+- [ ] **Deleting vg_android**: fine any time, but keep its repository (or a
+      tag) so its on-device segmentation can be ported to vg_flutter: until
+      then vg_flutter's recordings have no labels (no canopy from sky
+      evidence, no classes).
 - [ ] *Optional:* mark the leaf pile and the lawn chairs on `yard-guided` as
       *not ground* in the dashboard (Sites → Edit → not ground → click round
       each → Save edit). Guidance then stops sending you to them.
@@ -60,8 +69,15 @@ Things only you can do, most pressing first.
 | — | vg_flutter recorder parity (agent), the JNI crash fix, keep the screen on while recording | ✅ `fd02a47`..`7beef6e`; shared frame to re-check outdoors | The phone test passes |
 | 2.3 | The site pipeline on the phone after each step: `vg_session_*` in the C API; vg_core's apps built for Android and timed on the Pixel 10a (8-12 s replay + 1-3 s add per step; same layers as the PC once a boundary tie-break was made portable); the app adds each guided step to a site and reports it | ✅ vg_core `8620b22`, `26bd64d`; vg_flutter `27dd2fa`; ⏳ the app flow on the phone (next daylight test) | After a boundary walk and a ground fill, the phone shows the same layers as the PC, in acceptable time |
 | 2.4 | Live guidance during a ground fill: holes closing as the live map sees them, the next spot and which way to turn (`LiveGuidance`, `vg_live_guidance_*`, `vg live guidance`); on the phone, natively on the recorded frames, with a panel over the camera | ✅ vg_core `808b797`, `9b307c8`; vg_flutter `3339c1a`; ⏳ the daylight test | Walking to a guidance spot visibly closes that hole within seconds |
-| 2.5 | **Next.** Flutter screens for a guided run: boundary walk (loop closed), ground fill with holes and spots on a map, done check, edits on the phone | waits on your design notes | You can map the yard's ground on the phone without the PC |
-| 2.6 | Confirmation overlay: ground states over the camera view | | You can confirm what the phone thinks is ground by looking |
+| 2.5a | **Next.** App shell around the site: Sites (home), create a site, the Site page; recorder and recordings under the site ([phone-app.md](docs/design/phone-app.md)) | | The app opens on your sites; a run records into the chosen site |
+| 2.5b | The map: the site's layers from the C API, pan and zoom, units (feet by default) | | The site's map on the phone looks like the dashboard's |
+| 2.5c | The run: guided sequence with repeat and skip, waiting for each step to be added, a step that doesn't line up, an interrupted run; minimap during a ground fill | | You can map the yard's ground in one run without the PC |
+| 2.5d | Review and edits on the map (tap corners) | | You can mark the leaf pile as not ground on the phone |
+| 2.5e | Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
+| 2.5f | Your icons and graphics in place | waits on the graphics | The app looks as designed |
+| — | Segmentation on the phone: port vg_android's on-device model | | vg_flutter's recordings carry labels again |
+| 2.6 | Ground states over the camera, drawn in the camera's GL renderer | | You can confirm what the phone thinks is ground by looking |
+| stretch | The site's 3D model over the camera | | You can see what's mapped from where you stand |
 | 2.7 | Wrap-up: docs; D14 for the ground steps and D17 within a run | | Docs match the code |
 
 ## Follow-ups
@@ -91,8 +107,6 @@ Small things noticed along the way, not yet scheduled.
 - Live guidance can't start for a ground fill until the boundary walk (or
   another walk of the run) has been added to the site; the app doesn't wait
   for it yet.
-- vg_flutter: no screen to name or switch the site yet (Settings has
-  `siteName`, default "garden"); part of 2.5.
 - The release build is rebuilt by the first `vg` app run after C++ changes
   (several minutes after a big change); the dashboard's first job shows it.
 
