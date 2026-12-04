@@ -148,6 +148,27 @@ the same steps, then:
 
 A five-minute, 35 m, 1.5 GB recording builds in about 20 s (release build).
 
+## How to hold the phone
+
+`vg mcap tilt rec.vgcap.mcap ...` lists every depth frame's tilt (the camera's
+view below the horizon) with what it saw. Across 25 daylight walks
+(2026-10-04 to 2026-12-04, 34,116 frames, Pixel 10a):
+
+| Tilt | Frames | Ground mapped per frame (cells, median) | Readings in 0.3-3.5 m | Pose jumps per 1000 frames |
+| --- | --- | --- | --- | --- |
+| below 0 | 4% | 83 | 48% | 4.9 |
+| 0-20 | 7% | 146-219 | 56% | 2.1-2.7 |
+| 20-30 | 13% | 274 | 60% | 2.0 |
+| 30-40 | 28% | 316 | 71% | 0.4 |
+| 40-50 | 38% | 367 | 82% | 0.9 |
+| 50-60 | 4% | 349-374 | 91% | 0.7 |
+
+Below 30 degrees a frame maps under three quarters of the ground and the
+tracker jumps 2-5 times as often; 40-60 degrees maps the most. Nothing was
+recorded steeper than 60 degrees, so the upper end is open: a steeper view
+sees less ground per frame, and the walker's feet. The recorder's tilt
+gauge aims for 40-55 degrees (amber 30-40 and 55-65).
+
 ## When a map comes out rough
 
 | Symptom | Likely cause | Check |
