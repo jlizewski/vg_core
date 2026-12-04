@@ -67,7 +67,7 @@ Things only you can do, most pressing first.
       the yard's share button (top right), Export, send the zip to the PC
       (Drive, Quick Share, or `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/exports`).
       Unzip it to a folder and open it:
-      `python -m vg_tools.cli dashboard --recordings <folder>ecordings --sites <folder>\sites`.
+      `python -m vg_tools.cli dashboard --recordings <folder>/recordings --sites <folder>/sites`.
       Back on the phone, the app offers to delete the recordings: only say
       yes once the zip is on the PC.
 - [ ] **A steep-tilt walk** (2 minutes, any step): hold the phone steeper
