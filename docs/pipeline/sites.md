@@ -379,6 +379,29 @@ boundary (once ties in its running median were broken the same way on every
 standard library); the surface maps differ by about 1e-6 m in a few dozen
 cells.
 
+## The overlay over the camera
+
+While walking, the phone can draw the site over its camera image, so the
+user can check by looking what the site thinks its boundary and ground are
+(`include/vg_core/site_overlay.hpp`, `vg_site_overlay_*` in the C API): the
+boundary as a line on the ground (white; assumed stretches magenta, edited
+ones blue) and the ground layer's cells as a see-through surface on the
+ground (measured light cyan, filled purple, covered red, unknown yellow: a
+palette that shows against grass, leaves and soil rather than the map's).
+
+Both are placed in the running AR session's world, which works once a walk
+recorded in that session is in the site (D17), as for live guidance: in a
+run, from the step after the first one is added. Heights come from the
+ground layer; holes and the boundary, which runs where the measured ground
+ends, take the height of the measured ground nearest them, spread outward
+cell by cell. Each cell corner sits at the mean height of the cells around
+it, so neighbors meet and the cells draw as one surface without cracks.
+
+`vg site overlay SITE RECORDING OUT_DIR` draws the overlay onto a recording's
+own camera images, at its recorded poses, as the phone would show it: for
+checking on the PC. On the 12-04 yard (a boundary walk and a ground fill),
+the boundary ran along the fence and the edge of the lawn in every frame.
+
 ## What sites don't do yet
 
 - Sun maps over the site's combined maps and canopy.

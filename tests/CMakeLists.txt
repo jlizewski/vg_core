@@ -33,6 +33,7 @@ add_executable(vg_core_tests
   pose_jumps_test.cpp
   registration_test.cpp
   segmentation_test.cpp
+  site_overlay_test.cpp
   site_test.cpp
   sky_test.cpp
   solar_test.cpp

@@ -71,6 +71,7 @@ add_library(vg_core
   src/registration.cpp
   src/site.cpp
   src/site_layers.cpp
+  src/site_overlay.cpp
   src/sky.cpp
   src/sun_map.cpp
   src/surface_mesh.cpp
@@ -164,6 +165,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/library.cpp
       src/c_api/map_builder.cpp
       src/c_api/maps.cpp
+      src/c_api/overlay.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp
       src/c_api/segmenter.cpp
@@ -207,6 +209,9 @@ if(VG_CORE_BUILD_IO)
       endif()
       add_executable(${app} ${source})
       target_link_libraries(${app} PRIVATE vg_core_config)
+      if(app STREQUAL "vg_site_overlay")
+        target_link_libraries(${app} PRIVATE vg_stb)  # Writes JPEGs.
+      endif()
       if(app STREQUAL "vg_segment")
         target_link_libraries(${app} PRIVATE vg_core_onnx)
         # Where `vg models export` puts models: the default place to look.

@@ -611,6 +611,39 @@ TEST(CApi, RunsThePipelineFromARecording) {
   EXPECT_EQ(info.edit_count, 0u);
   vg_site_layers_free(layers);
 
+  // The overlay over the camera, in the same tracking session: the ground's
+  // cells (none outside) and the boundary, closed, in that session's world.
+  vg_site_overlay* overlay = nullptr;
+  EXPECT_EQ(vg_site_overlay_open(site_dir.c_str(), "another-session", &overlay), VG_ERROR_FAILED);
+  ASSERT_EQ(vg_site_overlay_open(site_dir.c_str(), "c-api-test-frame", &overlay), VG_OK)
+      << vg_last_error();
+  const vg_overlay_cell* overlay_cells = nullptr;
+  std::size_t overlay_cell_count = 0;
+  double overlay_cell_size = 0.0;
+  ASSERT_EQ(vg_site_overlay_cells(overlay, &overlay_cells, &overlay_cell_count, &overlay_cell_size,
+                                  nullptr),
+            VG_OK);
+  EXPECT_GT(overlay_cell_count, 100u);
+  EXPECT_GT(overlay_cell_size, 0.0);
+  for (std::size_t i = 0; i < overlay_cell_count; ++i) {
+    EXPECT_NE(overlay_cells[i].state, VG_GROUND_OUTSIDE);
+    EXPECT_NEAR(std::hypot(overlay_cells[i].corners[0][0] - overlay_cells[i].corners[1][0],
+                           overlay_cells[i].corners[0][1] - overlay_cells[i].corners[1][1]),
+                overlay_cell_size, 1e-6);
+  }
+  const vg_overlay_point* overlay_points = nullptr;
+  std::size_t overlay_point_count = 0;
+  ASSERT_EQ(vg_site_overlay_boundary(overlay, &overlay_points, &overlay_point_count), VG_OK);
+  // A line round the boundary's vertices if it has any (this site has no
+  // boundary walk), closed.
+  EXPECT_EQ(overlay_point_count == 0, info.boundary_vertex_count == 0);
+  if (overlay_point_count > 0) {
+    EXPECT_GT(overlay_point_count, info.boundary_vertex_count);
+    EXPECT_DOUBLE_EQ(overlay_points[0].x, overlay_points[overlay_point_count - 1].x);
+    EXPECT_DOUBLE_EQ(overlay_points[0].y, overlay_points[overlay_point_count - 1].y);
+  }
+  vg_site_overlay_free(overlay);
+
   // Live guidance for a walk still running in the site's tracking session.
   vg_live_guidance* live = nullptr;
   EXPECT_EQ(vg_live_guidance_open(site_dir.c_str(), "another-session", &live), VG_ERROR_FAILED);
