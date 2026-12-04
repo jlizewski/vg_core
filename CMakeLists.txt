@@ -30,6 +30,10 @@ endif()
 option(VG_CORE_BUILD_ONNX
   "Build vg_core_onnx (segmentation with ONNX Runtime, downloaded) and vg segment"
   ${_vg_core_onnx_default})
+# Phone segmentation (LiteRT, on the GPU where it can be) for the C API's
+# vg_segmenter_*: Android only, off unless the app turns it on.
+option(VG_CORE_BUILD_LITERT
+  "Build vg_core_litert (segmentation with LiteRT, downloaded; Android only)" OFF)
 # The C API for apps in other languages (docs/c-api.md). Needs vg_core_io and
 # vg_core_config. Shared for FFI (Dart, Python, desktop); apps that link it
 # statically (iOS) turn VG_CORE_C_SHARED off.
@@ -126,6 +130,17 @@ if(VG_CORE_BUILD_IO)
     vg_core_set_warnings(vg_core_onnx)
   endif()
 
+  # Segmentation on Android phones: an InferenceBackend running .tflite models
+  # with LiteRT (include/vg_core/litert_backend.hpp).
+  if(VG_CORE_BUILD_LITERT)
+    include(cmake/LiteRtDependencies.cmake)
+    add_library(vg_core_litert src/litert/litert_backend.cpp)
+    add_library(vg_core::vg_core_litert ALIAS vg_core_litert)
+    target_link_libraries(vg_core_litert PUBLIC vg_core PRIVATE litert::litert litert::gpu)
+    set_target_properties(vg_core_litert PROPERTIES CXX_EXTENSIONS OFF)
+    vg_core_set_warnings(vg_core_litert)
+  endif()
+
   # Mapping settings: every tunable parameter of the map package pipeline,
   # read from YAML files and command-line flags. Kept out of vg_core so the
   # mapping library has no YAML dependency.
@@ -151,6 +166,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/maps.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp
+      src/c_api/segmenter.cpp
       src/c_api/session.cpp)
     if(VG_CORE_C_SHARED)
       add_library(vg_core_c SHARED ${_vg_core_c_sources})
@@ -166,6 +182,12 @@ if(VG_CORE_BUILD_IO)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>)
     target_link_libraries(vg_core_c PRIVATE vg_core_config)
+    # vg_segmenter_* runs models where a runtime is built in (LiteRT on
+    # Android); elsewhere opening one fails.
+    if(TARGET vg_core_litert)
+      target_link_libraries(vg_core_c PRIVATE vg_core_litert)
+      target_compile_definitions(vg_core_c PRIVATE VG_CORE_C_LITERT)
+    endif()
     set_target_properties(vg_core_c PROPERTIES
       CXX_EXTENSIONS OFF
       CXX_VISIBILITY_PRESET hidden
