@@ -231,6 +231,16 @@ double LiveGuidance::unseen_area() const {
 
 std::optional<Eigen::Vector2d> LiveGuidance::position() const { return position_; }
 
+std::vector<std::uint8_t> LiveGuidance::cell_states() const {
+  std::vector<std::uint8_t> states(hole_of_.size(), 0);
+  for (std::size_t i = 0; i < states.size(); ++i) {
+    if (hole_of_[i] >= 0) {
+      states[i] = seen_[i] ? 2 : 1;
+    }
+  }
+  return states;
+}
+
 std::vector<LiveGuidance::HoleCellState> LiveGuidance::hole_cells() const {
   std::vector<HoleCellState> cells;
   for (int y = 0; y < grid_.height; ++y) {

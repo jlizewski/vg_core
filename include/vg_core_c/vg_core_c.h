@@ -612,6 +612,12 @@ VG_API vg_status vg_live_guidance_get_state(const vg_live_guidance* live,
 /* The holes by rank; owned by the handle until the next call of this. */
 VG_API vg_status vg_live_guidance_targets(vg_live_guidance* live, const vg_live_target** targets,
                                           size_t* count);
+/* The holes' cells on the ground layer's grid (info: its origin, cell size,
+ * width and height): info.width * info.height bytes, row-major from the
+ * bottom row up, 0 not a hole, 1 not yet seen, 2 seen. For a map to show the
+ * holes filling in. Owned by the handle until the next call of this. */
+VG_API vg_status vg_live_guidance_cells(vg_live_guidance* live, const uint8_t** cells,
+                                        vg_grid_info* info);
 
 /* ===== Pipeline jobs (include/vg_core/config/jobs.hpp) ================= */
 

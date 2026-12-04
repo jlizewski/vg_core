@@ -14,8 +14,9 @@ using vg::c_api::require;
 struct vg_live_guidance {
   explicit vg_live_guidance(vg::LiveGuidance l) : live(std::move(l)) {}
   vg::LiveGuidance live;
-  std::vector<vg::HeightCell> cells;    // Reused for each update.
+  std::vector<vg::HeightCell> changed;  // Reused for each update.
   std::vector<vg_live_target> targets;  // vg_live_guidance_targets' array.
+  std::vector<std::uint8_t> cells;       // vg_live_guidance_cells' array.
 };
 
 vg_status vg_live_guidance_open(const char* site_dir, const char* tracking_frame,
@@ -40,11 +41,11 @@ vg_status vg_live_guidance_update(vg_live_guidance* live, const vg_height_cell* 
     if (!(cell_size > 0.0)) {
       throw std::invalid_argument("cell_size must be positive");
     }
-    live->cells.resize(count);
+    live->changed.resize(count);
     for (std::size_t i = 0; i < count; ++i) {
-      live->cells[i] = {cells[i].x, cells[i].y, cells[i].height};
+      live->changed[i] = {cells[i].x, cells[i].y, cells[i].height};
     }
-    live->live.update(live->cells, cell_size);
+    live->live.update(live->changed, cell_size);
   });
 }
 
@@ -105,5 +106,18 @@ vg_status vg_live_guidance_targets(vg_live_guidance* live, const vg_live_target*
     }
     *targets = live->targets.data();
     *count = live->targets.size();
+  });
+}
+
+vg_status vg_live_guidance_cells(vg_live_guidance* live, const uint8_t** cells,
+                                 vg_grid_info* info) {
+  return guard([&] {
+    require(live, "live");
+    require(cells, "cells");
+    require(info, "info");
+    live->cells = live->live.cell_states();
+    const vg::HeightMap& g = live->live.grid();
+    *info = vg_grid_info{g.width, g.height, g.origin.x(), g.origin.y(), g.cell_size};
+    *cells = live->cells.data();
   });
 }

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 
@@ -59,6 +60,14 @@ TEST(LiveGuidance, GroundAndLowThingsCloseAHoleACanopyDoesnt) {
   live.update(cells(2.0, 1.5, 2.5, 2.0, 0.6), kCell);
   EXPECT_NEAR(live.targets()[0].seen, 0.75, 1e-9);
   EXPECT_FALSE(live.targets()[0].done);
+  // The same per cell of the ground layer's grid: 75 seen, 25 not, the rest no hole.
+  const std::vector<std::uint8_t> states = live.cell_states();
+  ASSERT_EQ(states.size(), 1600u);
+  EXPECT_EQ(std::count(states.begin(), states.end(), 2), 75);
+  EXPECT_EQ(std::count(states.begin(), states.end(), 1), 25);
+  EXPECT_EQ(states[0], 0);
+  EXPECT_EQ(states[17 * 40 + 16], 2);  // (1.6, 1.7): ground seen.
+  EXPECT_EQ(live.grid().width, 40);
   // A surface going away (NaN) doesn't unsee it; the rest closes it.
   live.update({{18, 18, std::nanf("")}}, kCell);
   live.update(cells(2.0, 2.0, 2.5, 2.5, 0.0), kCell);

@@ -17,6 +17,7 @@
 // leave part of a hole unknown, or mark it filled or covered.
 
 #include <Eigen/Geometry>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -111,6 +112,13 @@ class LiveGuidance {
     bool seen = false;
   };
   std::vector<HoleCellState> hole_cells() const;
+
+  // The same per cell of the ground layer's grid (grid()), row-major from the
+  // bottom row up: 0 not a hole, 1 a hole cell not yet seen, 2 seen. For a
+  // map to show the holes filling in.
+  std::vector<std::uint8_t> cell_states() const;
+  // The ground layer's grid: origin, cell size, width and height (no heights).
+  const HeightMap& grid() const { return grid_; }
 
  private:
   void see(const Eigen::Vector2d& site_xy, double site_z);

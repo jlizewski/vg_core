@@ -643,5 +643,12 @@ TEST(CApi, RunsThePipelineFromARecording) {
   EXPECT_EQ(live_state.done, 1);
   EXPECT_EQ(live_state.has_next, 0);
   EXPECT_DOUBLE_EQ(live_state.unseen_area, 0.0);
+  const std::uint8_t* hole_cells = nullptr;
+  vg_grid_info cells_info{};
+  ASSERT_EQ(vg_live_guidance_cells(live, &hole_cells, &cells_info), VG_OK);
+  const std::size_t n = static_cast<std::size_t>(cells_info.width) *
+                        static_cast<std::size_t>(cells_info.height);
+  EXPECT_GT(n, 0u);
+  EXPECT_EQ(std::count(hole_cells, hole_cells + n, std::uint8_t{1}), 0);  // Nothing left unseen.
   vg_live_guidance_free(live);
 }
