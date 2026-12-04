@@ -5,7 +5,7 @@ plan. Kept current as work lands; the long view is in
 [docs/roadmap.md](docs/roadmap.md), the plan behind it in
 [docs/design/guided-mapping.md](docs/design/guided-mapping.md#rollout).
 
-Updated: 2026-11-20
+Updated: 2026-12-04
 
 ## For Jacob
 
@@ -53,6 +53,15 @@ Things only you can do, most pressing first.
       is in it (VgDart). First check: `example.jpg` from that folder
       (`adb push` it to the phone's Pictures) should give *Serapias neglecta*
       about 19% first, as on the PC.
+- [ ] **Merge the open pull requests**, in this order: vg_core #20 (with a
+      **merge commit**, not squash or rebase: vg_flutter's submodule points
+      at its commits), then vg_flutter #1, then vg_flutter's `app/site-edits`
+      PR (it's based on #1's branch), and vg_vision #3 any time.
+- [ ] **Mark the leaf pile on the phone** (2.5d), from `app/site-edits`
+      (`flutter run`): open the yard, the pencil (top right), **Not ground**,
+      tap the pile's corners on the map, a note, **Save** (10-20 s while the
+      map is remade). The pile's cells should turn covered; the edit is
+      listed under the walks, and **Delete** takes it back out.
 - [ ] **A steep-tilt walk** (2 minutes, any step): hold the phone steeper
       than usual, 60-80 degrees below the horizon (looking near your feet),
       then `adb pull` the recording. No walk so far went past 60 degrees, so
@@ -94,8 +103,8 @@ Things only you can do, most pressing first.
 | 2.5c | The run: boundary walk, then ground fills until done; repeat and skip; the next step waits for the last to be added; add anyway / discard / keep for a step that doesn't line up; a restarted AR session ends the run; heading-up minimap during a ground fill (vg_core: a walk is placed by its tracking session when nothing fits better; live guidance's facing) | ✅ vg_flutter `app/guided-run` `a6c858d`; vg_core `stage2/session-placement`; ⏳ the next daylight test | You can map the yard's ground in one run without the PC |
 | 2.5c+ | From the first guided-run test (2026-12-04; the run worked: boundary walk, added, ground fill, done; one 120 m² hole after the boundary): the minimap fills in (unseen yellow, seen green; `vg_live_guidance_cells`), and the arrow aims at the nearest unseen patch ahead instead of the plan's fixed spots (on two real fills its turns matched unguided walkers 36% and 42% vs 18% and 27%) | ✅ vg_core `7a98764`, `8dab8c7` (branch `stage2/live-cells`); vg_flutter `336120a`, `dc161cd` (branch `app/minimap-fill`); ⏳ a fill on the phone | Unseen hole cells are yellow on the minimap and change as you look |
 | 2.5c+ | Phone tilt: studied (`vg mcap tilt`, 25 walks: below 30 degrees maps under 3/4 of the ground and jumps 2-5x as often; 40-60 best; nothing past 60); now a tilt gauge on the recorder, green 40-55, amber 30-40 and 55-65 (upper end provisional) | ✅ study `c609bb5` (vg_core `stage2/tilt-study`); gauge vg_flutter `app/tilt-gauge`; ⏳ on the phone, and the steep walk | The recorder shows whether the phone's tilt is good for mapping |
-| 2.5d | **Next.** Review and edits on the map (tap corners) | | You can mark the leaf pile as not ground on the phone |
-| 2.5e | Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
+| 2.5d | Review and edits on the map: the site page's Edit mode (not ground / ground / boundary, tap the corners, undo, note, save; the layers are remade), and its edits listed with what the walks since say about them, each deletable | ✅ vg_flutter `7280c8f` (branch `app/site-edits`); ⏳ on the phone | You can mark the leaf pile as not ground on the phone |
+| 2.5e | **Next.** Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
 | 2.5f | Your icons and graphics in place | waits on the graphics | The app looks as designed |
 | — | Segmentation on the phone: port vg_android's on-device model | | vg_flutter's recordings carry labels again |
 | 2.6 | Over the camera, drawn in the camera's GL renderer: first the walked boundary as a line on the ground (Jacob's idea, 2026-12-04: inspect it in-world), then the ground states | | You can check the boundary and what the phone thinks is ground by looking |
