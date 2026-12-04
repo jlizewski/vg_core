@@ -224,7 +224,7 @@ through a thin JNI layer, or the plugin's C++ calls the header directly.
 ### Python
 
 `ctypes.CDLL("vg_core_c")` works for scripts and tests, but VG Home will use
-pybind11 over the C++ API instead (see [architecture](architecture.md#bindings-planned)).
+pybind11 over the C++ API instead (see [architecture](architecture.md#bindings)).
 
 ## Building it
 

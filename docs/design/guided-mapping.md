@@ -1,6 +1,6 @@
 # Guided mapping: a layered site model
 
-Status: Proposed; stage 1 built ([pipeline/sites.md](../pipeline/sites.md#the-ground-layer)) · Updated: 2026-11-18
+Status: Proposed; stages 1 and 2 built (the boundary and the ground: [pipeline/sites.md](../pipeline/sites.md#the-ground-layer), [phone-app.md](phone-app.md)) · Updated: 2026-12-04
 
 ## Summary
 
@@ -353,6 +353,14 @@ dashboard (D13), then moved to the phone.
    magnetometer, and runs steps in one session (boundary walk, then stations);
    guidance targets and overlays on the phone, starting with the ground.
    *Delivers*: guided boundary and ground mapping in the app.
+   **Built** (2026-12-04) for the boundary and the ground: the app runs the
+   sequence in one AR session, adds each step to the site on the phone, guides
+   ground fills live ([pipeline/sites.md](../pipeline/sites.md#live-guidance)),
+   and draws the boundary and the ground's states over the camera
+   ([pipeline/sites.md](../pipeline/sites.md#the-overlay-over-the-camera));
+   see [phone-app.md](phone-app.md). Not built yet: confirming an overlay as
+   evidence, and incremental versions of the batch stages (the site's layers
+   are remade after each step, not while walking).
 3. **Structures.** Footprints from covered regions, station planning,
    roofline tracing (prototyped first on existing recordings' structure-against-
    sky frames), extrusion, edits. *Delivers*: structures beyond depth's reach.
