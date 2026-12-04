@@ -17,6 +17,7 @@
 // leave part of a hole unknown, or mark it filled or covered.
 
 #include <Eigen/Geometry>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -39,6 +40,21 @@ struct LiveGuidanceConfig {
   double done_share = 0.9;
   // The plan the spots come from (as vg site ground made it).
   GuidanceConfig guidance;
+
+  // Where next aims: at the nearest patch of a hole not yet seen (aim_unseen),
+  // or at the plan's nearest spot (false). Patches are aim_patch (m) square;
+  // one needs aim_min_cells unseen cells to count, so a few cells that can't
+  // be seen (under a bush) don't hold the arrow. The spot is standoff (m)
+  // short of the patch, facing it. A patch aimed at stays the aim until
+  // another is more than aim_keep (m) nearer, so the arrow doesn't flicker.
+  bool aim_unseen = true;
+  // A patch's cost is its distance plus this (m) per radian the walker would
+  // turn to face it, so it prefers what's ahead to what was left behind.
+  double aim_turn_cost = 4.0;
+  double aim_patch = 1.0;
+  int aim_min_cells = 8;
+  double standoff = 2.0;
+  double aim_keep = 1.5;
 };
 
 struct LiveTarget {
@@ -90,14 +106,17 @@ class LiveGuidance {
 
   const std::vector<LiveTarget>& targets() const { return targets_; }
   // The next spot to go to; nullopt when every hole is done, or before a
-  // camera pose is known.
-  std::optional<NextSpot> next() const;
+  // camera pose is known. (It remembers the patch it aims at, to keep it.)
+  std::optional<NextSpot> next();
   // Every hole done.
   bool done() const;
   // Unknown ground not yet seen, m^2.
   double unseen_area() const;
   // Where the camera is in the site frame (x, y), once known.
   std::optional<Eigen::Vector2d> position() const;
+  // Which way the camera faces across the ground, radians from the site's x
+  // axis (meaningful once position() is).
+  double facing() const { return facing_; }
 
   // Every hole cell: its center (site frame), its hole's index in targets(),
   // and whether it's been seen. For checking the live estimate against what
@@ -108,6 +127,13 @@ class LiveGuidance {
     bool seen = false;
   };
   std::vector<HoleCellState> hole_cells() const;
+
+  // The same per cell of the ground layer's grid (grid()), row-major from the
+  // bottom row up: 0 not a hole, 1 a hole cell not yet seen, 2 seen. For a
+  // map to show the holes filling in.
+  std::vector<std::uint8_t> cell_states() const;
+  // The ground layer's grid: origin, cell size, width and height (no heights).
+  const HeightMap& grid() const { return grid_; }
 
  private:
   void see(const Eigen::Vector2d& site_xy, double site_z);
@@ -121,6 +147,11 @@ class LiveGuidance {
   std::vector<LiveTarget> targets_;
   std::optional<Eigen::Vector2d> position_;
   double facing_ = 0.0;
+  // The patch next() aims at (patch indices), while it still counts.
+  std::optional<std::pair<int, int>> aim_;
+
+  std::optional<NextSpot> next_unseen();
+  std::optional<NextSpot> next_spot() const;
 };
 
 }  // namespace vg

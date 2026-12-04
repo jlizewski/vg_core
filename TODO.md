@@ -5,7 +5,7 @@ plan. Kept current as work lands; the long view is in
 [docs/roadmap.md](docs/roadmap.md), the plan behind it in
 [docs/design/guided-mapping.md](docs/design/guided-mapping.md#rollout).
 
-Updated: 2026-11-20
+Updated: 2026-12-04
 
 ## For Jacob
 
@@ -17,32 +17,66 @@ Things only you can do, most pressing first.
       frames because the app left the screen for ~7 s between them (logcat
       18:43:24-31: UI hidden, then background), which restarts the AR
       session; the frame logic itself is right.
-- [ ] **Push vg_core's `stage2/live-guidance` first, then vg_flutter's
-      `app/recorder-parity`**: vg_flutter's submodule points at vg_core
-      `9b307c8`, only on your machine until you push. (vg_core's branch has
-      everything since main: 2.1-2.4, the Foxglove fix, the PowerShell
-      README and this TODO.)
-- [ ] **Next daylight test, on the phone** (`flutter run` from
-      `app/recorder-parity`), screen on, app in front the whole time:
-  1. **Boundary walk** round the yard. When it stops, wait for the status
-     line's "Added to the site in N s: … holes (… m²) to look at" (10-20 s).
-  2. **Ground fill**, without leaving the recorder. The status line should
-     say "Live guidance: the holes of the site "garden" close as you see
-     them", and a panel over the camera shows the holes left, an arrow and
-     distance to the next spot, and each hole's progress. Follow the arrow:
-     a hole should fill up within seconds of looking at it.
-  3. Afterwards: `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/sites`
-     and the two recordings, and send me the paths (I'll compare what live
-     guidance said with what adding the fill did, as for the yard).
-- [ ] **vg_flutter: commit your README quick start** (uncommitted). The
-      README is saved as UTF-16, so git shows it as binary and won't diff it;
-      re-save it as UTF-8. It also still says the app remembers recording
-      types because the C API can't read them: it can now (`vg_session_*`).
-- [ ] *Note:* the 11-18 recordings moved to `vg_sites/recordings_11182026`;
-      for yard-guided's Foxglove buttons start the dashboard with
-      `--recordings ..\vg_sites\recordings_11182026`.
-- [ ] **Send your design considerations for the Flutter app** (needed before
-      2.5, the guided run screens).
+- [x] ~~Push and merge vg_core and vg_flutter~~ (2026-11-20: merged to main).
+- [x] ~~Daylight test~~ (2026-11-21 morning): the phone still ran
+      yesterday's build (the app process from 11-20 17:29), so no site adding
+      or live guidance on it; but the recordings were good (tracking normal
+      throughout, one tracking frame for a boundary walk and two fills).
+      Replayed on the PC, they found that a fill in the boundary walk's
+      session was left out of the site (fixed: `1ec9aec`), and live guidance
+      on real phone data agreed with adding the fill on 87% of cells, never
+      calling one seen that stayed unknown.
+- [ ] **Next daylight test, with the new build.** First install it:
+      `flutter run` from vg_flutter's `app/identify` (`app/guided-run` plus
+      the Identify experiment below) (it has everything:
+      sites, the map, the guided run); check the app's About shows vg_core
+      with C API 2, and that the home screen lists sites. Then:
+  1. **New site** (e.g. "yard"), **Start a run**. The run suggests a
+     **boundary walk**: record it round the yard and stop.
+  2. Wait while it's added ("Adding the last step to the site…", 10-20 s).
+     The run then suggests a **ground fill**; start it. A panel shows the
+     holes left and an arrow to the next spot; a minimap (top right) shows
+     the site around you, ahead up. Follow the arrow.
+  3. Stop; after it's added, the run says what's left or that the ground is
+     done. Try **Repeat**, and a fill until done.
+  4. Back on the site's page: the map shows the boundary and the ground.
+  5. `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/sites`
+     plus `recordings` and `logs`, and send me the paths.
+- [ ] **Try Identify (Pl@ntNet's model on the phone)**, any time, from the
+      same build. Once, from `vg_vision` (PowerShell):
+      `python scripts/get_base_model.py`, then
+      `adb shell mkdir -p /sdcard/Android/data/com.victorygarden.vg_flutter/files/models/plantnet-mnv4s`
+      and `adb push data/models/plantnet-mnv4s/model.onnx data/models/plantnet-mnv4s/labels.json /sdcard/Android/data/com.victorygarden.vg_flutter/files/models/plantnet-mnv4s/`.
+      In the app: the flower icon on the home screen. Photograph plants you
+      know (garden plants, weeds, trees); note what it gets right, and run
+      **Benchmark** once. Then pull the `logs` folder: each result and timing
+      is in it (VgDart). First check: `example.jpg` from that folder
+      (`adb push` it to the phone's Pictures) should give *Serapias neglecta*
+      about 19% first, as on the PC.
+- [ ] **Merge the open pull requests**, in this order: vg_core #20 (with a
+      **merge commit**, not squash or rebase: vg_flutter's submodule points
+      at its commits), then vg_flutter #1, then vg_flutter's `app/site-edits`
+      PR (it's based on #1's branch), and vg_vision #3 any time.
+- [ ] **Mark the leaf pile on the phone** (2.5d), from `app/site-edits`
+      (`flutter run`): open the yard, the pencil (top right), **Not ground**,
+      tap the pile's corners on the map, a note, **Save** (10-20 s while the
+      map is remade). The pile's cells should turn covered; the edit is
+      listed under the walks, and **Delete** takes it back out.
+- [ ] **A steep-tilt walk** (2 minutes, any step): hold the phone steeper
+      than usual, 60-80 degrees below the horizon (looking near your feet),
+      then `adb pull` the recording. No walk so far went past 60 degrees, so
+      the tilt gauge's upper limit is a guess until this.
+- [x] ~~Design decisions for the Flutter app~~ (2026-11-21): in
+      [docs/design/phone-app.md](docs/design/phone-app.md), D18.
+- [ ] **Icons and graphics** for the app, whenever they're ready: launcher
+      icon (PNG, 432 px adaptive foreground + background, and 1024 px),
+      in-app icons as SVG on a 24 px grid, named by meaning; put them in
+      `vg_flutter/assets/` and I'll wire them in (phone-app.md, "Graphics
+      and icons").
+- [ ] **Deleting vg_android**: fine any time, but keep its repository (or a
+      tag) so its on-device segmentation can be ported to vg_flutter: until
+      then vg_flutter's recordings have no labels (no canopy from sky
+      evidence, no classes).
 - [ ] *Optional:* mark the leaf pile and the lawn chairs on `yard-guided` as
       *not ground* in the dashboard (Sites → Edit → not ground → click round
       each → Save edit). Guidance then stops sending you to them.
@@ -64,8 +98,17 @@ Things only you can do, most pressing first.
 | — | vg_flutter recorder parity (agent), the JNI crash fix, keep the screen on while recording | ✅ `fd02a47`..`7beef6e`; shared frame to re-check outdoors | The phone test passes |
 | 2.3 | The site pipeline on the phone after each step: `vg_session_*` in the C API; vg_core's apps built for Android and timed on the Pixel 10a (8-12 s replay + 1-3 s add per step; same layers as the PC once a boundary tie-break was made portable); the app adds each guided step to a site and reports it | ✅ vg_core `8620b22`, `26bd64d`; vg_flutter `27dd2fa`; ⏳ the app flow on the phone (next daylight test) | After a boundary walk and a ground fill, the phone shows the same layers as the PC, in acceptable time |
 | 2.4 | Live guidance during a ground fill: holes closing as the live map sees them, the next spot and which way to turn (`LiveGuidance`, `vg_live_guidance_*`, `vg live guidance`); on the phone, natively on the recorded frames, with a panel over the camera | ✅ vg_core `808b797`, `9b307c8`; vg_flutter `3339c1a`; ⏳ the daylight test | Walking to a guidance spot visibly closes that hole within seconds |
-| 2.5 | **Next.** Flutter screens for a guided run: boundary walk (loop closed), ground fill with holes and spots on a map, done check, edits on the phone | waits on your design notes | You can map the yard's ground on the phone without the PC |
-| 2.6 | Confirmation overlay: ground states over the camera view | | You can confirm what the phone thinks is ground by looking |
+| 2.5a | App shell around the site: Sites (home), create a site, the Site page (what it has, next step, Start a run, its walks); the recorder runs for one site ([phone-app.md](docs/design/phone-app.md)) | ✅ vg_flutter `app/site-shell` | The app opens on your sites; a run records into the chosen site |
+| 2.5b | The map: the site's layers from the C API (on a background isolate), site-fixed, pan and zoom, scale bar, legend; units (feet by default) everywhere | ✅ vg_flutter `app/site-map` `cae2d19`; yard-guided rendered through the app's widget matches the dashboard | The site's map on the phone looks like the dashboard's |
+| 2.5c | The run: boundary walk, then ground fills until done; repeat and skip; the next step waits for the last to be added; add anyway / discard / keep for a step that doesn't line up; a restarted AR session ends the run; heading-up minimap during a ground fill (vg_core: a walk is placed by its tracking session when nothing fits better; live guidance's facing) | ✅ vg_flutter `app/guided-run` `a6c858d`; vg_core `stage2/session-placement`; ⏳ the next daylight test | You can map the yard's ground in one run without the PC |
+| 2.5c+ | From the first guided-run test (2026-12-04; the run worked: boundary walk, added, ground fill, done; one 120 m² hole after the boundary): the minimap fills in (unseen yellow, seen green; `vg_live_guidance_cells`), and the arrow aims at the nearest unseen patch ahead instead of the plan's fixed spots (on two real fills its turns matched unguided walkers 36% and 42% vs 18% and 27%) | ✅ vg_core `7a98764`, `8dab8c7` (branch `stage2/live-cells`); vg_flutter `336120a`, `dc161cd` (branch `app/minimap-fill`); ⏳ a fill on the phone | Unseen hole cells are yellow on the minimap and change as you look |
+| 2.5c+ | Phone tilt: studied (`vg mcap tilt`, 25 walks: below 30 degrees maps under 3/4 of the ground and jumps 2-5x as often; 40-60 best; nothing past 60); now a tilt gauge on the recorder, green 40-55, amber 30-40 and 55-65 (upper end provisional) | ✅ study `c609bb5` (vg_core `stage2/tilt-study`); gauge vg_flutter `app/tilt-gauge`; ⏳ on the phone, and the steep walk | The recorder shows whether the phone's tilt is good for mapping |
+| 2.5d | Review and edits on the map: the site page's Edit mode (not ground / ground / boundary, tap the corners, undo, note, save; the layers are remade), and its edits listed with what the walks since say about them, each deletable | ✅ vg_flutter `7280c8f` (branch `app/site-edits`); ⏳ on the phone | You can mark the leaf pile as not ground on the phone |
+| 2.5e | **Next.** Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
+| 2.5f | Your icons and graphics in place | waits on the graphics | The app looks as designed |
+| — | Segmentation on the phone: port vg_android's on-device model | | vg_flutter's recordings carry labels again |
+| 2.6 | Over the camera, drawn in the camera's GL renderer: first the walked boundary as a line on the ground (Jacob's idea, 2026-12-04: inspect it in-world), then the ground states | | You can check the boundary and what the phone thinks is ground by looking |
+| stretch | The site's 3D model over the camera | | You can see what's mapped from where you stand |
 | 2.7 | Wrap-up: docs; D14 for the ground steps and D17 within a run | | Docs match the code |
 
 ## Follow-ups
@@ -95,8 +138,6 @@ Small things noticed along the way, not yet scheduled.
 - Live guidance can't start for a ground fill until the boundary walk (or
   another walk of the run) has been added to the site; the app doesn't wait
   for it yet.
-- vg_flutter: no screen to name or switch the site yet (Settings has
-  `siteName`, default "garden"); part of 2.5.
 - The release build is rebuilt by the first `vg` app run after C++ changes
   (several minutes after a big change); the dashboard's first job shows it.
 

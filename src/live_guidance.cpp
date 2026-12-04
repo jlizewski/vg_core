@@ -179,10 +179,97 @@ void LiveGuidance::set_camera_pose(const Eigen::Isometry3d& world_from_camera) {
   facing_ = std::atan2(forward.y(), forward.x()) + site_from_world_.yaw;
 }
 
-std::optional<NextSpot> LiveGuidance::next() const {
-  if (!position_) {
+std::optional<NextSpot> LiveGuidance::next() {
+  if (!position_ || done()) {
     return std::nullopt;
   }
+  if (config_.aim_unseen) {
+    if (auto aimed = next_unseen()) {
+      return aimed;
+    }
+  }
+  return next_spot();
+}
+
+std::optional<NextSpot> LiveGuidance::next_unseen() {
+  // Unseen cells of holes not yet done, counted per patch, with their sums
+  // for the patch's centroid and the hole they're most of.
+  const double cell = grid_.cell_size;
+  const int per = std::max(1, static_cast<int>(std::round(config_.aim_patch / cell)));
+  const int pw = (grid_.width + per - 1) / per;
+  const int ph = (grid_.height + per - 1) / per;
+  struct Patch {
+    int cells = 0;
+    Eigen::Vector2d sum = Eigen::Vector2d::Zero();
+    int target = -1;
+  };
+  std::vector<Patch> patches(static_cast<std::size_t>(pw) * static_cast<std::size_t>(ph));
+  for (int y = 0; y < grid_.height; ++y) {
+    for (int x = 0; x < grid_.width; ++x) {
+      const std::size_t i = static_cast<std::size_t>(y) * static_cast<std::size_t>(grid_.width) +
+                            static_cast<std::size_t>(x);
+      const int h = hole_of_[i];
+      if (h < 0 || seen_[i] || targets_[static_cast<std::size_t>(h)].done) {
+        continue;
+      }
+      Patch& p = patches[static_cast<std::size_t>(y / per) * static_cast<std::size_t>(pw) +
+                         static_cast<std::size_t>(x / per)];
+      ++p.cells;
+      p.sum += grid_.origin + Eigen::Vector2d(x + 0.5, y + 0.5) * cell;
+      p.target = h;
+    }
+  }
+  const auto patch = [&](int px, int py) -> const Patch& {
+    return patches[static_cast<std::size_t>(py) * static_cast<std::size_t>(pw) +
+                   static_cast<std::size_t>(px)];
+  };
+  const auto center = [](const Patch& p) { return Eigen::Vector2d(p.sum / p.cells); };
+  // The cheapest patch that counts (near, and ahead rather than behind);
+  // the one aimed at if it still counts and isn't much dearer.
+  const auto cost = [&](const Patch& p) {
+    const Eigen::Vector2d to = center(p) - *position_;
+    return to.norm() + config_.aim_turn_cost * std::abs(wrap(std::atan2(to.y(), to.x()) - facing_));
+  };
+  std::optional<std::pair<int, int>> nearest;
+  double nearest_d = std::numeric_limits<double>::infinity();
+  for (int py = 0; py < ph; ++py) {
+    for (int px = 0; px < pw; ++px) {
+      const Patch& p = patch(px, py);
+      if (p.cells < config_.aim_min_cells) {
+        continue;
+      }
+      const double d = cost(p);
+      if (d < nearest_d) {
+        nearest_d = d;
+        nearest = std::make_pair(px, py);
+      }
+    }
+  }
+  if (!nearest) {
+    aim_.reset();
+    return std::nullopt;
+  }
+  if (aim_ && patch(aim_->first, aim_->second).cells >= config_.aim_min_cells &&
+      cost(patch(aim_->first, aim_->second)) <= nearest_d + config_.aim_keep) {
+    nearest = aim_;
+  }
+  aim_ = nearest;
+  const Patch& p = patch(nearest->first, nearest->second);
+  const Eigen::Vector2d target = center(p);
+  const Eigen::Vector2d to = target - *position_;
+  const double d = to.norm();
+  NextSpot next;
+  next.rank = targets_[static_cast<std::size_t>(p.target)].rank;
+  // Stand standoff short of the patch, facing it; once that near, face it.
+  next.position =
+      d > config_.standoff ? Eigen::Vector2d(target - to / d * config_.standoff) : *position_;
+  next.heading = std::atan2(to.y(), to.x());
+  next.distance = (next.position - *position_).norm();
+  next.turn = wrap(next.heading - facing_);
+  return next;
+}
+
+std::optional<NextSpot> LiveGuidance::next_spot() const {
   // The nearest spot of any hole not yet done (its center if it has no
   // spot): the plan's visiting order assumed a start at the site's origin,
   // and the walker goes where they go.
@@ -230,6 +317,16 @@ double LiveGuidance::unseen_area() const {
 }
 
 std::optional<Eigen::Vector2d> LiveGuidance::position() const { return position_; }
+
+std::vector<std::uint8_t> LiveGuidance::cell_states() const {
+  std::vector<std::uint8_t> states(hole_of_.size(), 0);
+  for (std::size_t i = 0; i < states.size(); ++i) {
+    if (hole_of_[i] >= 0) {
+      states[i] = seen_[i] ? 2 : 1;
+    }
+  }
+  return states;
+}
 
 std::vector<LiveGuidance::HoleCellState> LiveGuidance::hole_cells() const {
   std::vector<HoleCellState> cells;

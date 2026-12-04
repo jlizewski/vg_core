@@ -231,3 +231,16 @@ with high confidence. Within a run, a walk searched for was once accepted
 2.6 m off where its tracking session put it; placed by the session it fit
 far better (see [pipeline/sites.md](pipeline/sites.md#walks-from-one-tracking-session)). See
 [design/guided-mapping.md](design/guided-mapping.md#relocalization-what-we-measured).
+
+## D18. The phone app is organized around the site's map
+
+**Decided** · 2026-11-21
+
+vg_flutter is one app whose centerpiece is the site's map: home lists the
+sites, a site opens on its map, mapping happens in guided runs of steps, and
+later features (planning, sun, the garden model) are views and tools on the
+same map rather than separate sub-apps. vg_android is retired.
+
+*Why:* every feature imagined for the "constellation" of sub-apps refers to
+the map; one map, one place to see what's known and what's left. See
+[design/phone-app.md](design/phone-app.md).

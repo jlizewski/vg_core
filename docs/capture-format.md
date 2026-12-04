@@ -2,7 +2,7 @@
 
 This is the input format for the vg_core map builder. A **capture session** is a
 single [MCAP](https://mcap.dev) file that holds everything recorded during one
-mapping walk. Every source (vg_android on ARCore, an iOS app on ARKit, a
+mapping walk. Every source (vg_flutter on ARCore, an iOS app on ARKit, a
 standalone stereo + IMU + GPS rig) writes the same format, so the core never
 needs platform code.
 
@@ -48,7 +48,7 @@ and inspected in Foxglove Studio, which is a viewer only and not a dependency.
 - Chunk compression: `zstd`. (vg_core_io is built without LZ4, so LZ4-compressed
   files from other tools can't be read yet.)
 - The file carries an MCAP metadata record named `vg_capture` with keys
-  `format_version` (e.g. `0.2`) and `producer` (e.g. `vg_android 0.3.0`).
+  `format_version` (e.g. `0.2`) and `producer` (e.g. `vg_flutter 0.1.0`).
 
 ## Conventions
 
@@ -112,7 +112,7 @@ producers convert to the conventions above before writing.
 
 | Source | Raw | Derived |
 | --- | --- | --- |
-| vg_android (ARCore) | `rgb` image, IMU, GPS, calibration from `Camera.getImageIntrinsics()` | Raw depth from the Depth API (+ confidence), semantic labels (planned: an on-device model), pose from `Frame.getAndroidSensorPose()` / camera pose, tracking state |
+| vg_flutter (ARCore; vg_android before it) | `rgb` image, IMU, GPS, calibration from `Camera.getImageIntrinsics()` | Raw depth from the Depth API (+ confidence), semantic labels (planned: an on-device model), pose from `Frame.getAndroidSensorPose()` / camera pose, tracking state |
 | iOS (ARKit) | `capturedImage`, CoreMotion IMU, CoreLocation GPS, `ARCamera.intrinsics` | `sceneDepth` + `confidenceMap` on LiDAR devices, `ARCamera.transform`, `trackingState` |
 | Stereo + IMU + GPS rig | `left` + `right` images, IMU, GPS, full stereo calibration | Only if the camera SDK provides depth / VIO (ZED, RealSense, OAK-D) |
 

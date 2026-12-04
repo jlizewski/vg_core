@@ -45,10 +45,11 @@ A walk recorded in the same tracking session as a visit already in the site
 (their recordings' `tracking_frame` match, capture format 0.2; guided mapping
 records each step this way) is in that visit's frame already: it's placed as
 that visit, with no search, after checking that it fits there
-(`evaluate_alignment()`). If it doesn't fit (the tracker jumped within the
-session), it's searched for like any walk; if there's too little to judge,
-the shared session is trusted. `site.use_tracking_frame: false` turns this
-off.
+(`evaluate_alignment()`). If it doesn't fit well there, it's searched for
+like any walk: a placement that fits convincingly elsewhere means the
+tracker jumped within the session, and wins; if none does, or there's too
+little to judge, the shared session is trusted. `site.use_tracking_frame:
+false` turns this off.
 
 On five guided walks of one yard (two runs, 2026-11-18), a ground fill
 searched for in the usual way was accepted 2.6 m from where its session put
@@ -56,6 +57,12 @@ it (71% of its overlap within 30 cm, a weak lead over its rival); placed in
 its session's frame it fit far better (84% within 30 cm, median 9.6 cm). A
 ground fill from the other run fit a little better searched (68% vs 62%),
 the tracker's drift over a few minutes, well within the checks.
+
+On a yard with little standing on it (2026-11-21, a boundary walk then a
+ground fill, vg_flutter), the fill fit weakly in its session's frame (48% of
+its overlap within 30 cm, median 32 cm) and no better anywhere else (the
+best search, 2.5 m off, 49%, refused as ambiguous). It used to be left out;
+placed by its session, it shrank the site's one hole from 34 to 2.3 m².
 
 ### GPS as a hint, never the judge
 
@@ -267,8 +274,20 @@ site frame already (D17), so its live map (keyframes fused as it walks) is
 read against the site's holes as it grows. A hole cell is seen when the live
 map has a surface there no more than 2 m over the hole's expected ground (a
 plane through the measured ground around it); a canopy higher up doesn't
-count. A hole is done when 90% of it is seen. Next is the nearest spot of a
-hole not yet done, with its distance and which way to turn.
+count. A hole is done when 90% of it is seen. The map can show its cells
+filling in (`vg_live_guidance_cells`).
+
+Next aims at the hole ground not yet seen, not at the plan's fixed spots: the
+unseen cells are grouped into 1 m patches (a patch needs 8 unseen cells, so a
+few cells under a bush don't hold the arrow), and the arrow points to a spot
+2 m short of the cheapest patch, where a patch costs its distance plus 4 m
+per radian of turning to face it: what's ahead wins over strips left behind.
+It keeps a patch until another is clearly cheaper, so it doesn't flicker.
+Measured on two ground fills (2026-11-18 and 2026-12-04, unguided walkers):
+when the arrow called for a turn of over 45 degrees, the walker went that
+way 36% and 42% of the time; aiming at the plan's spots, 18% and 27%, below
+the third a random direction would get. The plan's spots stay the fallback
+(`aim_unseen: false`, or when no patch counts).
 
 The live map must keep the stages' minimum voxel weight (0.05 for depth with
 confidence, as ARCore's), or faint far readings count as seeing holes.
@@ -283,6 +302,10 @@ added to the site as usual, cell by cell:
 
 So live guidance errs the safe way: it rarely says a hole is seen that the
 walk didn't really see, and adding the walk after the step settles the rest.
+On phone data from vg_flutter (2026-11-21, a boundary walk, then a ground
+fill in the same run): the one hole (34.2 m²) went from 0 to 87% seen in
+the fill's first 34 s; of its 1472 cells, none was called seen that adding
+the fill left unknown, and 87% agreed.
 
 ```sh
 vg live guidance garden-site rec.vgcap.mcap     # a ground fill played as the phone would

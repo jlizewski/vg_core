@@ -337,9 +337,22 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
         result.problem.clear();
       } else {
         log << "site: " << package.string() << " shares a tracking session with "
-            << same->package.generic_string() << " but doesn't fit in its frame ("
-            << result.problem << "); searching instead" << std::endl;
-        result = fit(package, map, input, config, log);
+            << same->package.generic_string() << " but doesn't fit well in its frame ("
+            << result.problem << "); searching" << std::endl;
+        RegistrationResult searched = fit(package, map, input, config, log);
+        if (searched.accepted) {
+          // A placement that fits convincingly elsewhere: the tracker jumped.
+          result = searched;
+        } else {
+          // Nothing fits better: the session is still the best evidence of
+          // where the walk is (D17). On a yard with little standing on it the
+          // fit at 30 cm is weak everywhere (measured 2026-11-21: 48% in the
+          // session's frame, 49% at the best other placement, 2.5 m off).
+          log << "site: " << package.string() << ": no other placement fits convincingly ("
+              << searched.problem << "): placed by its tracking session" << std::endl;
+          result.accepted = true;
+          result.problem.clear();
+        }
       }
     } else {
       result = fit(package, map, input, config, log);
