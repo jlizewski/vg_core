@@ -124,9 +124,21 @@ Things only you can do, most pressing first.
 | 2.7 | Wrap-up: the docs brought up to date with the code (the app's README rewritten; the phone app and guided mapping designs, roadmap, capture format, semantics, code tour, architecture's bindings); D14 decided for the boundary and ground, D17 within a run | ✅ vg_core `58d047f` (#23); vg_flutter `9eeef36` (#6) | Docs match the code |
 
 Stage 2 is built, but for 2.5f (the graphics) and the stretch; what's left
-is the phone checks above. Next, Jacob's call: plan stage 3 (structures:
-footprints, stations, rooflines), or start relocalization (stage 5), which
-would let the overlay and live guidance work from the first step of a run.
+is the phone checks above.
+
+## Next: stage 5, relocalization (planning)
+
+Plan: [docs/design/relocalization.md](docs/design/relocalization.md)
+(Draft). A new run finds the site while it walks, by matching its live map
+against the site, guided toward parts that match well and confirmed on the
+overlay; then the overlay, live guidance and adding steps work from the
+start.
+
+- [ ] **Jacob: the six decisions** at the end of the plan (when it runs,
+      confirming, the compass, visual recognition, the target, test walks).
+- Then 5.1 (a truth set from every day's walks of the yard), 5.2 (the
+  relocalizer and `vg reloc eval` on the PC), 5.3 (the localizability map):
+  no phone or new walks needed.
 
 ## Follow-ups
 
