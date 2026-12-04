@@ -88,11 +88,13 @@ Things only you can do, most pressing first.
 | 2.5a | App shell around the site: Sites (home), create a site, the Site page (what it has, next step, Start a run, its walks); the recorder runs for one site ([phone-app.md](docs/design/phone-app.md)) | ✅ vg_flutter `app/site-shell` | The app opens on your sites; a run records into the chosen site |
 | 2.5b | The map: the site's layers from the C API (on a background isolate), site-fixed, pan and zoom, scale bar, legend; units (feet by default) everywhere | ✅ vg_flutter `app/site-map` `cae2d19`; yard-guided rendered through the app's widget matches the dashboard | The site's map on the phone looks like the dashboard's |
 | 2.5c | The run: boundary walk, then ground fills until done; repeat and skip; the next step waits for the last to be added; add anyway / discard / keep for a step that doesn't line up; a restarted AR session ends the run; heading-up minimap during a ground fill (vg_core: a walk is placed by its tracking session when nothing fits better; live guidance's facing) | ✅ vg_flutter `app/guided-run` `a6c858d`; vg_core `stage2/session-placement`; ⏳ the next daylight test | You can map the yard's ground in one run without the PC |
-| 2.5d | **Next.** Review and edits on the map (tap corners) | | You can mark the leaf pile as not ground on the phone |
+| 2.5c+ | **Next.** From the first guided-run test (2026-12-04): the minimap fills in each hole's cells as they're seen (live guidance's hole cells into the C API), so you see what's left to walk | | Unseen hole cells are yellow on the minimap and change as you look |
+| 2.5c+ | Phone tilt: measure across the recordings how depth coverage and confidence vary with the phone's tilt, pick the target range, then a tilt gauge on the recorder (green in range) | | The recorder shows whether the phone's tilt is good for mapping |
+| 2.5d | Review and edits on the map (tap corners) | | You can mark the leaf pile as not ground on the phone |
 | 2.5e | Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
 | 2.5f | Your icons and graphics in place | waits on the graphics | The app looks as designed |
 | — | Segmentation on the phone: port vg_android's on-device model | | vg_flutter's recordings carry labels again |
-| 2.6 | Ground states over the camera, drawn in the camera's GL renderer | | You can confirm what the phone thinks is ground by looking |
+| 2.6 | Over the camera, drawn in the camera's GL renderer: first the walked boundary as a line on the ground (Jacob's idea, 2026-12-04: inspect it in-world), then the ground states | | You can check the boundary and what the phone thinks is ground by looking |
 | stretch | The site's 3D model over the camera | | You can see what's mapped from where you stand |
 | 2.7 | Wrap-up: docs; D14 for the ground steps and D17 within a run | | Docs match the code |
 
