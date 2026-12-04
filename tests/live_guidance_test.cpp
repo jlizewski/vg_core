@@ -105,7 +105,10 @@ TEST(LiveGuidance, AWalkTurnedInTheSiteStillReachesEveryCell) {
 }
 
 TEST(LiveGuidance, SaysWhereToGoAndWhichWayToTurn) {
-  vg::LiveGuidance live(yard(), vg::MapTransform{});
+  // Aiming at the plan's spots (the fallback, and the old way).
+  vg::LiveGuidanceConfig plan;
+  plan.aim_unseen = false;
+  vg::LiveGuidance live(yard(), vg::MapTransform{}, plan);
   EXPECT_FALSE(live.next().has_value());  // No camera pose yet.
   // The camera at (0.5, 2.0), 1.5 m up, looking along +y and down a little.
   Eigen::Isometry3d camera = Eigen::Isometry3d::Identity();
@@ -132,6 +135,39 @@ TEST(LiveGuidance, SaysWhereToGoAndWhichWayToTurn) {
   // Once the hole is seen there's nowhere left to go.
   live.update(cells(1.5, 1.5, 2.5, 2.5, 0.0), kCell);
   EXPECT_FALSE(live.next().has_value());
+}
+
+TEST(LiveGuidance, AimsAtTheNearestPartOfAHoleNotYetSeen) {
+  // The camera west of the yard's hole ((1.5, 1.5) to (2.5, 2.5)), facing +x.
+  vg::LiveGuidance live(yard(), vg::MapTransform{});
+  Eigen::Isometry3d camera = Eigen::Isometry3d::Identity();
+  camera.linear() << 0, 0, 1,  //
+      -1, 0, 0,                //
+      0, -1, 0;                // z forward along +x.
+  camera.translation() = Eigen::Vector3d(-1.0, 2.0, 1.5);
+  live.set_camera_pose(camera);
+  auto next = live.next();
+  ASSERT_TRUE(next.has_value());
+  // The nearest patch is the hole's west part: stand 2 m short of it, ahead.
+  EXPECT_LT(next->position.x(), 0.0);
+  EXPECT_NEAR(next->position.y(), 2.0, 0.4);
+  EXPECT_LT(std::abs(next->turn), 0.3);
+  // The west half seen: it aims further east now.
+  live.update(cells(1.5, 1.5, 2.0, 2.5, 0.0), kCell);
+  next = live.next();
+  ASSERT_TRUE(next.has_value());
+  EXPECT_GT(next->position.x(), 0.0);
+  // Up close (within the standoff), it says where to face, not where to go.
+  camera.translation() = Eigen::Vector3d(1.4, 2.0, 1.5);
+  live.set_camera_pose(camera);
+  next = live.next();
+  ASSERT_TRUE(next.has_value());
+  EXPECT_NEAR(next->distance, 0.0, 1e-9);
+  EXPECT_LT(std::abs(next->turn), 0.5);
+  // A few stray unseen cells (under 8 in a patch) don't count: with only
+  // those left, it falls back to the plan's spots.
+  live.update(cells(2.0, 1.5, 2.5, 2.5, 0.0), kCell);
+  EXPECT_TRUE(live.done());
 }
 
 TEST(LiveGuidance, ASiteWithoutTheWalksTrackingFrameCantPlaceIt) {

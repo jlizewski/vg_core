@@ -274,8 +274,20 @@ site frame already (D17), so its live map (keyframes fused as it walks) is
 read against the site's holes as it grows. A hole cell is seen when the live
 map has a surface there no more than 2 m over the hole's expected ground (a
 plane through the measured ground around it); a canopy higher up doesn't
-count. A hole is done when 90% of it is seen. Next is the nearest spot of a
-hole not yet done, with its distance and which way to turn.
+count. A hole is done when 90% of it is seen. The map can show its cells
+filling in (`vg_live_guidance_cells`).
+
+Next aims at the hole ground not yet seen, not at the plan's fixed spots: the
+unseen cells are grouped into 1 m patches (a patch needs 8 unseen cells, so a
+few cells under a bush don't hold the arrow), and the arrow points to a spot
+2 m short of the cheapest patch, where a patch costs its distance plus 4 m
+per radian of turning to face it: what's ahead wins over strips left behind.
+It keeps a patch until another is clearly cheaper, so it doesn't flicker.
+Measured on two ground fills (2026-11-18 and 2026-12-04, unguided walkers):
+when the arrow called for a turn of over 45 degrees, the walker went that
+way 36% and 42% of the time; aiming at the plan's spots, 18% and 27%, below
+the third a random direction would get. The plan's spots stay the fallback
+(`aim_unseen: false`, or when no patch counts).
 
 The live map must keep the stages' minimum voxel weight (0.05 for depth with
 confidence, as ARCore's), or faint far readings count as seeing holes.

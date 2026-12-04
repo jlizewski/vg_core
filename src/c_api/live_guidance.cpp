@@ -13,10 +13,10 @@ using vg::c_api::require;
 
 struct vg_live_guidance {
   explicit vg_live_guidance(vg::LiveGuidance l) : live(std::move(l)) {}
-  vg::LiveGuidance live;
+  mutable vg::LiveGuidance live;        // next() remembers the patch it aims at.
   std::vector<vg::HeightCell> changed;  // Reused for each update.
   std::vector<vg_live_target> targets;  // vg_live_guidance_targets' array.
-  std::vector<std::uint8_t> cells;       // vg_live_guidance_cells' array.
+  std::vector<std::uint8_t> cells;      // vg_live_guidance_cells' array.
 };
 
 vg_status vg_live_guidance_open(const char* site_dir, const char* tracking_frame,

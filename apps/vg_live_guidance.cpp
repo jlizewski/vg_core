@@ -13,6 +13,7 @@
 // rank, seen 0/1), to check the live estimate against what adding the walk to
 // the site really did. See include/vg_core/live_guidance.hpp.
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -44,7 +45,9 @@ int usage() {
                "  --max-depth M     LiveGuidanceConfig::max_depth\n"
                "  --min-weight W    fused weight a voxel needs (default: the stages' for depth\n"
                "                    with confidence)\n"
-               "  --cells-out FILE  every hole cell and whether it was seen, as CSV\n";
+               "  --cells-out FILE  every hole cell and whether it was seen, as CSV\n"
+               "  --aim unseen|spots  where next aims: the nearest unseen patch (default)\n"
+               "                    or the plan's nearest spot\n";
   return 2;
 }
 
@@ -81,6 +84,16 @@ int main(int argc, char** argv) {
       min_weight = std::stof(argv[++i]);
     } else if (arg == "--cells-out") {
       cells_out = argv[++i];
+    } else if (arg == "--aim-turn-cost") {
+      live_config.aim_turn_cost = std::stod(argv[++i]);
+    } else if (arg == "--aim-keep") {
+      live_config.aim_keep = std::stod(argv[++i]);
+    } else if (arg == "--aim") {
+      const std::string aim = argv[++i];
+      if (aim != "unseen" && aim != "spots") {
+        return usage();
+      }
+      live_config.aim_unseen = aim == "unseen";
     } else {
       return usage();
     }
@@ -118,6 +131,14 @@ int main(int argc, char** argv) {
     std::optional<vg::Timestamp> start;
     double next_print = 0.0;
     std::vector<double> done_at(live.targets().size(), -1.0);
+    struct Aim {
+      double t;
+      Eigen::Vector2d position;
+      Eigen::Vector2d target;
+      double direction;  // Of the arrow, radians from the site's x.
+      double turn;       // From where the walker faced.
+    };
+    std::vector<Aim> aims;
     std::size_t depth_frames = 0;
     const auto report = [&](double t) {
       std::cout << "t=" << std::setw(5) << std::setprecision(1) << t << " s  unseen "
@@ -156,6 +177,15 @@ int main(int argc, char** argv) {
           continue;
         }
         live.update(builder.update().height_cells, cell);
+        // Where the arrow points, to judge it at the end.
+        if (const auto p = live.position()) {
+          if (const auto next = live.next()) {
+            const double t_now =
+                static_cast<double>(std::get<vg::io::DepthImage>(*m).frame.timestamp - *start) *
+                1e-9;
+            aims.push_back({t_now, *p, next->position, live.facing() + next->turn, next->turn});
+          }
+        }
         const double t =
             static_cast<double>(std::get<vg::io::DepthImage>(*m).frame.timestamp - *start) * 1e-9;
         for (std::size_t k = 0; k < live.targets().size(); ++k) {
@@ -182,6 +212,54 @@ int main(int argc, char** argv) {
       std::cout << "\n";
     }
     std::cout << std::setprecision(1) << "unseen at the end: " << live.unseen_area() << " m^2\n";
+    // How steady the arrow was (its target's move between updates), and how
+    // often the walker went the way it pointed over the next 2 s (within 60
+    // degrees, when they moved at least 0.5 m).
+    // Also how often it said straight ahead (within 30 degrees), and when it
+    // called for a turn of over 45 degrees, how often the walker went that way.
+    std::vector<double> jumps;
+    std::size_t agreed = 0;
+    std::size_t judged = 0;
+    std::size_t ahead = 0;
+    std::size_t turn_agreed = 0;
+    std::size_t turn_judged = 0;
+    for (std::size_t k = 0; k < aims.size(); ++k) {
+      if (k > 0) {
+        jumps.push_back((aims[k].target - aims[k - 1].target).norm());
+      }
+      ahead += std::abs(aims[k].turn) < kPi / 6.0 ? 1 : 0;
+      for (std::size_t j = k + 1; j < aims.size(); ++j) {
+        if (aims[j].t < aims[k].t + 2.0) {
+          continue;
+        }
+        const Eigen::Vector2d moved = aims[j].position - aims[k].position;
+        if (moved.norm() >= 0.5) {
+          ++judged;
+          const double off =
+              std::remainder(std::atan2(moved.y(), moved.x()) - aims[k].direction, 2.0 * kPi);
+          const bool went = std::abs(off) <= kPi / 3.0;
+          agreed += went ? 1 : 0;
+          if (std::abs(aims[k].turn) > kPi / 4.0) {
+            ++turn_judged;
+            turn_agreed += went ? 1 : 0;
+          }
+        }
+        break;
+      }
+    }
+    const auto pct = [](std::size_t n, std::size_t of) {
+      return of > 0 ? 100.0 * static_cast<double>(n) / static_cast<double>(of) : 0.0;
+    };
+    if (!jumps.empty()) {
+      std::sort(jumps.begin(), jumps.end());
+      std::cout << "arrow (" << (live_config.aim_unseen ? "unseen" : "spots")
+                << "): its target moved " << std::setprecision(2) << jumps[jumps.size() / 2]
+                << " m between updates (median), " << jumps[jumps.size() * 9 / 10]
+                << " m (90%); the walker went its way " << std::setprecision(0)
+                << pct(agreed, judged) << "% of the time (" << judged << " judged); it said ahead "
+                << pct(ahead, aims.size()) << "%; when it said turn, they turned its way "
+                << pct(turn_agreed, turn_judged) << "% (" << turn_judged << ")\n";
+    }
     if (!cells_out.empty()) {
       std::ofstream out(cells_out);
       out << "x,y,hole,seen\n" << std::setprecision(4);
