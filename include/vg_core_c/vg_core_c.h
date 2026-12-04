@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 2
+#define VG_C_API_VERSION 3
 
 typedef int32_t vg_status;
 enum {
@@ -661,6 +661,57 @@ VG_API vg_status vg_site_add_edit(const char* site_dir, int32_t kind, const doub
  * VG_ERROR_CONFIG if the site has no such edit. Since API version 2. */
 VG_API vg_status vg_site_delete_edit(const char* site_dir, const char* id, vg_log_fn log,
                                      void* user_data);
+
+/* ---- Segmentation ------------------------------------------------------ */
+
+/* Labels depth images with vg_semantic_class values from the camera image
+ * taken with them (include/vg_core/segmentation.hpp: the image turned
+ * upright, the model run, its classes mapped to vg's and shrunk to the depth
+ * image), for vg_depth_frame.labels. The model runs where the library has a
+ * runtime built in: LiteRT on Android (.tflite models, on the GPU where the
+ * phone can run them there). Elsewhere vg_segmenter_open fails.
+ *
+ * Make, use and free a segmenter on one thread: LiteRT's GPU delegate belongs
+ * to the thread that made it. Since API version 3. */
+typedef struct vg_segmenter vg_segmenter;
+
+typedef struct vg_segmenter_options {
+  const char* model_path; /* the model file, e.g. deeplabv3_mnv2_ade20k.tflite */
+  /* Which model it is, for its normalization and classes:
+   * "deeplabv3_mnv2_ade20k" or "segformer_b0_ade20k". */
+  const char* model;
+  int32_t gpu;     /* nonzero: try the GPU first, then the CPU */
+  int32_t threads; /* CPU threads when on the CPU; 0 for the runtime's default */
+} vg_segmenter_options;
+
+typedef struct vg_segment_timing {
+  double preprocess_ms;  /* camera image to model input */
+  double inference_ms;   /* the model */
+  double postprocess_ms; /* scores to depth labels */
+} vg_segment_timing;
+
+/* VG_ERROR_CONFIG for an unknown model name; VG_ERROR_FAILED if the model
+ * can't be loaded or run, or no runtime is built in. */
+VG_API vg_status vg_segmenter_open(const vg_segmenter_options* options, vg_segmenter** out);
+VG_API void vg_segmenter_free(vg_segmenter* segmenter);
+/* Where the model runs, e.g. "LiteRT GPU" or "LiteRT CPU (GPU failed: ...)".
+ * Owned by the segmenter. */
+VG_API const char* vg_segmenter_backend(const vg_segmenter* segmenter);
+/* Labels a depth_width x depth_height depth image from the NV21 camera image
+ * taken with it (width x height, rows packed: the Y plane, then interleaved V
+ * and U at half resolution). rotation_cw (0, 90, 180 or 270) turns the camera
+ * image upright (vg_upright_rotation). Writes depth_width * depth_height
+ * VG_CLASS_* values to labels, row-major in the camera's orientation as the
+ * depth image is. timing may be NULL. */
+VG_API vg_status vg_segmenter_label_nv21(vg_segmenter* segmenter, const uint8_t* nv21,
+                                         int32_t width, int32_t height, int32_t rotation_cw,
+                                         int32_t depth_width, int32_t depth_height,
+                                         uint8_t* labels, vg_segment_timing* timing);
+/* How far to turn a camera image clockwise (0, 90, 180 or 270) to make it
+ * upright: the image edge the world's up (+z) points toward goes to the top.
+ * world_from_camera in vg's camera frame (OpenCV's: x right, y down). Since
+ * API version 3. */
+VG_API int32_t vg_upright_rotation(const vg_pose* world_from_camera);
 
 #ifdef __cplusplus
 }

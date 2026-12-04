@@ -53,11 +53,11 @@ Things only you can do, most pressing first.
       is in it (VgDart). First check: `example.jpg` from that folder
       (`adb push` it to the phone's Pictures) should give *Serapias neglecta*
       about 19% first, as on the PC.
-- [ ] **Merge the open pull requests**, in this order: vg_core #20 (with a
-      **merge commit**, not squash or rebase: vg_flutter's submodule points
-      at its commits), then vg_flutter #1, then vg_flutter's `app/site-edits`
-      PR #2 (based on #1's branch), then #3 (export, based on #2's), and
-      vg_vision #3 any time.
+- [ ] **Merge the open pull requests**, in this order, vg_core's with a
+      **merge commit** (not squash or rebase: vg_flutter's submodule points
+      at their commits): vg_core #20, then #21 (segmentation, based on #20);
+      then vg_flutter #1, #2 (edits), #3 (export), #4 (segmentation), each
+      based on the one before; vg_vision #3 any time.
 - [ ] **Mark the leaf pile on the phone** (2.5d), from `app/site-edits`
       (`flutter run`): open the yard, the pencil (top right), **Not ground**,
       tap the pile's corners on the map, a note, **Save** (10-20 s while the
@@ -70,6 +70,13 @@ Things only you can do, most pressing first.
       `python -m vg_tools.cli dashboard --recordings <folder>/recordings --sites <folder>/sites`.
       Back on the phone, the app offers to delete the recordings: only say
       yes once the zip is on the PC.
+- [ ] **Labels on the phone** (segmentation), from `app/segmentation`:
+      record any walk (a minute is enough). The recording's result line
+      should say "Labels on N of M depth images (LiteRT GPU, X ms each)";
+      if it says "No labels" or "LiteRT CPU (GPU failed: ...)", send me that
+      line. Then `adb pull` the recording and the `logs` folder; on the PC
+      `python -m vg_tools.cli mcap stats <recording>.vgcap.mcap` should show
+      the labels.
 - [ ] **A steep-tilt walk** (2 minutes, any step): hold the phone steeper
       than usual, 60-80 degrees below the horizon (looking near your feet),
       then `adb pull` the recording. No walk so far went past 60 degrees, so
@@ -114,7 +121,7 @@ Things only you can do, most pressing first.
 | 2.5d | Review and edits on the map: the site page's Edit mode (not ground / ground / boundary, tap the corners, undo, note, save; the layers are remade), and its edits listed with what the walks since say about them, each deletable | ✅ vg_flutter `7280c8f` (branch `app/site-edits`); ⏳ on the phone | You can mark the leaf pile as not ground on the phone |
 | 2.5e | Export: the site page's share button zips the site (and, if chosen, its recordings) as `sites/<site>/` + `recordings/`, through the share sheet; then offers to delete the recordings the site no longer needs (never the only copy of a walk that didn't line up) | ✅ vg_flutter `5a1494d` (branch `app/site-export`); the 12-04 yard with its recordings (2.3 GB) zips in 4 s on the PC, unzips identical, the dashboard reads it; ⏳ on the phone | The dashboard opens a site exported from the phone |
 | 2.5f | **Next** (when the graphics are ready; otherwise the segmentation port or 2.6). Your icons and graphics in place | waits on the graphics | The app looks as designed |
-| — | Segmentation on the phone: port vg_android's on-device model | | vg_flutter's recordings carry labels again |
+| — | Segmentation on the phone: vg_android's model (DeepLabV3, ADE20K) through vg_core, not ported Kotlin: a LiteRT backend (`vg_core_litert`, GPU else CPU, Android only) and `vg_segmenter_*` in the C API (version 3); the recorder labels depth images on a segmentation thread, as many as it keeps up with | ✅ vg_core `78194c0` (branch `stage2/segmentation`, #21); vg_flutter `9254ed3` (branch `app/segmentation`, #4); ⏳ on the phone | vg_flutter's recordings carry labels again |
 | 2.6 | Over the camera, drawn in the camera's GL renderer: first the walked boundary as a line on the ground (Jacob's idea, 2026-12-04: inspect it in-world), then the ground states | | You can check the boundary and what the phone thinks is ground by looking |
 | stretch | The site's 3D model over the camera | | You can see what's mapped from where you stand |
 | 2.7 | Wrap-up: docs; D14 for the ground steps and D17 within a run | | Docs match the code |

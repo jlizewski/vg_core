@@ -652,3 +652,50 @@ TEST(CApi, RunsThePipelineFromARecording) {
   EXPECT_EQ(std::count(hole_cells, hole_cells + n, std::uint8_t{1}), 0);  // Nothing left unseen.
   vg_live_guidance_free(live);
 }
+
+TEST(CApi, SegmenterNeedsARuntimeAndAKnownModel) {
+  vg_segmenter_options options{};
+  options.model_path = "deeplabv3_mnv2_ade20k.tflite";
+  options.model = "no_such_model";
+  vg_segmenter* segmenter = nullptr;
+  EXPECT_EQ(vg_segmenter_open(&options, &segmenter), VG_ERROR_CONFIG);
+  EXPECT_NE(std::string(vg_last_error()).find("no_such_model"), std::string::npos);
+  options.model = "deeplabv3_mnv2_ade20k";
+#ifndef VG_CORE_TEST_LITERT
+  // The desktop library has no runtime built in (LiteRT is Android's).
+  EXPECT_EQ(vg_segmenter_open(&options, &segmenter), VG_ERROR_FAILED);
+  EXPECT_NE(std::string(vg_last_error()).find("no segmentation runtime"), std::string::npos);
+#endif
+  EXPECT_EQ(segmenter, nullptr);
+  EXPECT_EQ(vg_segmenter_open(nullptr, &segmenter), VG_ERROR_INVALID_ARGUMENT);
+  EXPECT_STREQ(vg_segmenter_backend(nullptr), "");
+  vg_segmenter_free(nullptr);
+}
+
+TEST(CApi, UprightRotationFollowsTheWorldsUp) {
+  auto pose = [](const Eigen::Matrix3d& camera_axes_in_world) {
+    const Eigen::Quaterniond q(camera_axes_in_world);
+    vg_pose p{};
+    p.orientation[0] = q.x();
+    p.orientation[1] = q.y();
+    p.orientation[2] = q.z();
+    p.orientation[3] = q.w();
+    return p;
+  };
+  // Held in landscape, level: the image's down (camera y) is the world's down.
+  Eigen::Matrix3d landscape;
+  landscape.col(0) = Eigen::Vector3d(1, 0, 0);
+  landscape.col(1) = Eigen::Vector3d(0, 0, -1);
+  landscape.col(2) = Eigen::Vector3d(0, 1, 0);
+  const vg_pose level = pose(landscape);
+  EXPECT_EQ(vg_upright_rotation(&level), 0);
+  // Held in portrait (ARCore's sensor image on its side): the image's right
+  // (camera x) points down, so up is toward its left edge: turn 90 clockwise.
+  Eigen::Matrix3d portrait;
+  portrait.col(0) = Eigen::Vector3d(0, 0, -1);
+  portrait.col(1) = Eigen::Vector3d(-1, 0, 0);
+  portrait.col(2) = Eigen::Vector3d(0, 1, 0);
+  const vg_pose upright = pose(portrait);
+  EXPECT_EQ(vg_upright_rotation(&upright), 90);
+  EXPECT_EQ(vg_upright_rotation(nullptr), 0);
+}

@@ -19,6 +19,7 @@ over the C++ library. Decision: [D11](decisions.md#d11-a-c-api-for-the-app-bindi
 | Sites | `vg_site_*` | Listing a site's walks and how they lined up |
 | Site layers | `vg_site_layers_*` | The ground's states and grids, the boundary, feature elements, ground-fill guidance and the user's edits with their reviews: what guided mapping shows over the site |
 | Live guidance | `vg_live_guidance_*` | Holes closing as the phone sees them during a ground fill, and where to go next |
+| Segmentation | `vg_segmenter_*`, `vg_upright_rotation` | Labeling each depth image with vg's classes while recording (API version 3). The model runs on a runtime built into the library: LiteRT on Android (`VG_CORE_BUILD_LITERT`, a .tflite model, on the GPU where it can be); elsewhere opening a segmenter fails |
 | Pipeline jobs | `vg_replay`, `vg_map_stages`, `vg_site_add`, `vg_site_make_maps`, `vg_site_make_ground`, `vg_site_add_edit`, `vg_site_delete_edit` | Building maps after a walk; re-tuning them; correcting a site's layers |
 
 The jobs are the same code the command-line apps run: `vg replay`, `vg map`
@@ -27,9 +28,8 @@ and `vg site` call the functions in
 A job run from an app gives the same result as the same job on the command
 line.
 
-Not covered yet, and added as the apps need them: segmentation (it needs a
-callback-based `InferenceBackend`), the garden model, and cancelling or
-reporting the progress of a job beyond its log.
+Not covered yet, and added as the apps need them: the garden model, and
+cancelling or reporting the progress of a job beyond its log.
 
 ## Rules
 
@@ -246,6 +246,7 @@ cmake --build --preset debug --target vg_core_c
 | [src/c_api/recorder.cpp](../src/c_api/recorder.cpp) | `vg_recorder_*` over `io::SessionWriter` |
 | [src/c_api/session.cpp](../src/c_api/session.cpp) | `vg_session_*` over `io::SessionReader` |
 | [src/c_api/live_guidance.cpp](../src/c_api/live_guidance.cpp) | `vg_live_guidance_*` over `LiveGuidance` |
+| [src/c_api/segmenter.cpp](../src/c_api/segmenter.cpp) | `vg_segmenter_*` over `Segmenter`, with the LiteRT backend ([src/litert/litert_backend.cpp](../src/litert/litert_backend.cpp)) when built in |
 | [src/c_api/map_builder.cpp](../src/c_api/map_builder.cpp) | `vg_map_builder_*` over `MapBuilder` and `PoseJumpFilter` |
 | [src/c_api/maps.cpp](../src/c_api/maps.cpp) | Grids, packages, sites |
 | [src/c_api/layers.cpp](../src/c_api/layers.cpp) | `vg_site_layers_*` over `load_site_layers`, and the layers' jobs |
