@@ -44,9 +44,10 @@ Things only you can do, most pressing first.
       about 19% first, as on the PC.
 - [ ] **Merge the open pull requests**, in this order, vg_core's with a
       **merge commit** (not squash or rebase: vg_flutter's submodule points
-      at their commits): vg_core #20, #21 (segmentation), #22 (overlay);
-      then vg_flutter #1, #2 (edits), #3 (export), #4 (segmentation), #5
-      (overlay); each based on the one before; vg_vision #3 any time.
+      at their commits): vg_core #20, #21 (segmentation), #22 (overlay),
+      #23 (docs); then vg_flutter #1, #2 (edits), #3 (export), #4
+      (segmentation), #5 (overlay), #6 (README); each based on the one
+      before; vg_vision #3 any time.
 - [ ] **Mark the leaf pile on the phone** (2.5d), from `app/site-edits`
       (`flutter run`): open the yard, the pencil (top right), **Not ground**,
       tap the pile's corners on the map, a note, **Save** (10-20 s while the
@@ -120,7 +121,7 @@ Things only you can do, most pressing first.
 | — | Segmentation on the phone: vg_android's model (DeepLabV3, ADE20K) through vg_core, not ported Kotlin: a LiteRT backend (`vg_core_litert`, GPU else CPU, Android only) and `vg_segmenter_*` in the C API (version 3); the recorder labels depth images on a segmentation thread, as many as it keeps up with | ✅ vg_core `78194c0` (branch `stage2/segmentation`, #21); vg_flutter `9254ed3` (branch `app/segmentation`, #4); ⏳ on the phone | vg_flutter's recordings carry labels again |
 | 2.6 | Over the camera, drawn in the camera's GL renderer: the boundary as a ribbon on the ground (Jacob's idea, 2026-12-04: inspect it in-world) and the ground states as a see-through surface, in a camera palette, with switches; in the AR session's world once a step of the run is in the site (`site_overlay`, `vg_site_overlay_*`); `vg site overlay` draws it on a recording's images to check on the PC (the 12-04 yard: on the fence and lawn edge) | ✅ vg_core `284b9b0` (branch `stage2/overlay`, #22); vg_flutter `08e88ab` (branch `app/overlay`, #5); ⏳ on the phone | You can check the boundary and what the phone thinks is ground by looking |
 | stretch | The site's 3D model over the camera | | You can see what's mapped from where you stand |
-| 2.7 | Wrap-up: the docs brought up to date with the code (the app's README rewritten; the phone app and guided mapping designs, roadmap, capture format, semantics, code tour, architecture's bindings); D14 decided for the boundary and ground, D17 within a run | ✅ vg_core branch `stage2/wrap-up`; vg_flutter branch `app/wrap-up` | Docs match the code |
+| 2.7 | Wrap-up: the docs brought up to date with the code (the app's README rewritten; the phone app and guided mapping designs, roadmap, capture format, semantics, code tour, architecture's bindings); D14 decided for the boundary and ground, D17 within a run | ✅ vg_core `58d047f` (#23); vg_flutter `9eeef36` (#6) | Docs match the code |
 
 Stage 2 is built, but for 2.5f (the graphics) and the stretch; what's left
 is the phone checks above. Next, Jacob's call: plan stage 3 (structures:
