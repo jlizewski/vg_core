@@ -186,17 +186,22 @@ SiteOverlay make_site_overlay(const GroundLayer& ground, const std::vector<Bound
 
 SiteOverlay site_overlay(const std::filesystem::path& site_dir, const std::string& tracking_frame,
                          const SiteOverlayConfig& config) {
-  const auto dir = site_dir / ground_layer_file::kDir;
-  if (!std::filesystem::is_regular_file(dir / ground_layer_file::kState)) {
-    throw std::runtime_error("site overlay: " + site_dir.string() +
-                             " has no ground layer yet (vg site ground)");
-  }
   const std::optional<MapTransform> placement =
       Site(site_dir).placement_of_tracking_frame(tracking_frame);
   if (!placement) {
     throw std::runtime_error("site overlay: no walk of " + site_dir.string() +
                              " was recorded in tracking frame '" + tracking_frame +
                              "', so the site can't be placed in it");
+  }
+  return site_overlay(site_dir, *placement, config);
+}
+
+SiteOverlay site_overlay(const std::filesystem::path& site_dir, const MapTransform& site_from_world,
+                         const SiteOverlayConfig& config) {
+  const auto dir = site_dir / ground_layer_file::kDir;
+  if (!std::filesystem::is_regular_file(dir / ground_layer_file::kState)) {
+    throw std::runtime_error("site overlay: " + site_dir.string() +
+                             " has no ground layer yet (vg site ground)");
   }
   GroundLayer ground;
   ground.heights = load_height_map(dir / ground_layer_file::kHeights);
@@ -209,7 +214,7 @@ SiteOverlay site_overlay(const std::filesystem::path& site_dir, const std::strin
     ground.state.push_back(std::isnan(v) ? GroundState::Outside
                                          : static_cast<GroundState>(static_cast<int>(v)));
   }
-  return make_site_overlay(ground, load_site_layers(site_dir).boundary, *placement, config);
+  return make_site_overlay(ground, load_site_layers(site_dir).boundary, site_from_world, config);
 }
 
 }  // namespace vg

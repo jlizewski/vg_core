@@ -4,9 +4,13 @@
 // that the overlay lands where it should.
 //
 //   vg_site_overlay <site_dir> <session.mcap> <out_dir> [--every SECONDS] [--max N]
+//                   [--visit RECORDED]
 //
 // The recording must be one of the site's walks, or recorded in the same
-// tracking session as one: that places the site in its world. Writes
+// tracking session as one: that places the site in its world. With --visit
+// (a visit's recorded time, YYYYMMDD-HHMMSS, as `vg site list` shows it),
+// that visit's placement is used instead: for recordings with no tracking
+// frame, and for checking a visit's placement by eye. Writes
 // overlay_<t>.jpg every --every seconds (default 5) of tracked images, at most
 // --max (default 12). Boundary white (assumed stretches magenta, edited blue);
 // ground cells see-through: measured light cyan, filled purple, covered red,
@@ -31,6 +35,7 @@
 
 #include "vg_core/io/image_decode.hpp"
 #include "vg_core/io/session_reader.hpp"
+#include "vg_core/site.hpp"
 #include "vg_core/site_overlay.hpp"
 
 namespace {
@@ -154,10 +159,30 @@ int main(int argc, char** argv) {
     const std::filesystem::path out = argv[3];
     const double every = flag(argc, argv, "--every", 5.0);
     const int max_images = static_cast<int>(flag(argc, argv, "--max", 12));
+    std::string visit;
+    for (int i = 1; i + 1 < argc; ++i) {
+      if (std::string(argv[i]) == "--visit") {
+        visit = argv[i + 1];
+      }
+    }
     std::filesystem::create_directories(out);
 
     vg::io::SessionReader reader(recording);
     std::optional<vg::SiteOverlay> overlay;
+    if (!visit.empty()) {
+      // Recordings from before format 0.2 have no session info (and no
+      // tracking frame): the visit's placement is known up front.
+      const vg::Site s(site);
+      const auto& visits = s.visits();
+      const auto found = std::find_if(visits.begin(), visits.end(),
+                                      [&](const vg::SiteVisit& v) { return v.recorded == visit; });
+      if (found == visits.end()) {
+        throw std::runtime_error("the site has no visit recorded " + visit);
+      }
+      overlay = vg::site_overlay(site, found->site_from_map);
+      std::cout << "visit " << visit << ": boundary " << overlay->boundary.size() << " points, "
+                << overlay->cells.size() << " cells\n";
+    }
     Eigen::Isometry3d body_from_camera = Eigen::Isometry3d::Identity();
     std::optional<vg::CameraIntrinsics> intrinsics;
     std::optional<vg::PoseStamped> pose;
@@ -171,10 +196,12 @@ int main(int argc, char** argv) {
         break;
       }
       if (const auto* info = std::get_if<vg::io::SessionInfo>(&*m)) {
-        overlay = vg::site_overlay(site, info->tracking_frame);
-        std::cout << "tracking frame " << info->tracking_frame << ": boundary "
-                  << overlay->boundary.size() << " points, " << overlay->cells.size()
-                  << " cells\n";
+        if (visit.empty()) {
+          overlay = vg::site_overlay(site, info->tracking_frame);
+          std::cout << "tracking frame " << info->tracking_frame << ": boundary "
+                    << overlay->boundary.size() << " points, " << overlay->cells.size()
+                    << " cells\n";
+        }
       } else if (const auto* tf = std::get_if<vg::io::StaticTransforms>(&*m)) {
         for (const auto& t : tf->transforms) {
           if (t.parent_frame == "body" && t.child_frame == "cam/rgb") {

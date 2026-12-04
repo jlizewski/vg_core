@@ -71,4 +71,10 @@ SiteOverlay make_site_overlay(const GroundLayer& ground, const std::vector<Bound
 SiteOverlay site_overlay(const std::filesystem::path& site_dir, const std::string& tracking_frame,
                          const SiteOverlayConfig& config = {});
 
+// The overlay of the site in site_dir for a world placed in it by
+// site_from_world (a visit's placement, or a candidate's while
+// relocalizing). Throws std::runtime_error if the site has no ground layer.
+SiteOverlay site_overlay(const std::filesystem::path& site_dir, const MapTransform& site_from_world,
+                         const SiteOverlayConfig& config = {});
+
 }  // namespace vg
