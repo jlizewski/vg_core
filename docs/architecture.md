@@ -122,16 +122,16 @@ edits, see [design/garden-model.md](design/garden-model.md#sync)). Map data is
 simpler: walks are added, never edited, so the owner just registers whatever
 arrives.
 
-## Bindings (planned)
+## Bindings
 
 Each app reaches vg_core differently:
 
-| App | Language | How it calls vg_core |
-| --- | --- | --- |
-| vg_flutter UI (Android, iOS, desktop) | Dart | `dart:ffi` over the C API |
-| vg_flutter capture plugins | Kotlin, Swift | JNI / Swift's C interop over the C API |
-| ROS2 | C++ | Directly |
-| VG Home | Python (to sit beside Home Assistant) | pybind11 module |
+| App | Language | How it calls vg_core | Status |
+| --- | --- | --- | --- |
+| vg_flutter UI (Android, iOS, desktop) | Dart | `dart:ffi` over the C API (hand-written bindings) | Built |
+| vg_flutter capture plugins | Kotlin, Swift | JNI / Swift's C interop over the C API | Kotlin built; Swift with iOS |
+| ROS2 | C++ | Directly | Planned |
+| VG Home | Python (to sit beside Home Assistant) | pybind11 module | Planned |
 
 Most of these go through the **C API** (`vg_core_c`): a small, stable set of
 `extern "C"` functions over the C++ classes. One C API serves Dart, Swift,

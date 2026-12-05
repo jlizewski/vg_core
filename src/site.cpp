@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <limits>
 #include <locale>
@@ -326,19 +327,30 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
         break;
       }
     }
+    // Its tracking session's placement: a visit's of the same session, else
+    // where relocalization placed the session.
+    std::optional<MapTransform> session;
+    std::string session_source;
     if (same != nullptr) {
-      result = fit(package, map, input, config, log, same->site_from_map);
+      session = same->site_from_map;
+      session_source = "the same tracking session as " + same->package.generic_string();
+    } else if (config.use_tracking_frame) {
+      session = relocalized_placement(frame);
+      session_source = "a tracking session relocalization placed";
+    }
+    if (session) {
+      result = fit(package, map, input, config, log, *session);
       if (result.accepted || !result.judged) {
         // Too little to judge isn't evidence against the tracking session.
-        log << "site: " << package.string() << " was recorded in the same tracking session as "
-            << same->package.generic_string() << ": placed in its frame"
+        log << "site: " << package.string() << " was recorded in " << session_source
+            << ": placed in its frame"
             << (result.judged ? "" : " (too little to check the fit there)") << std::endl;
         result.accepted = true;
         result.problem.clear();
       } else {
-        log << "site: " << package.string() << " shares a tracking session with "
-            << same->package.generic_string() << " but doesn't fit well in its frame ("
-            << result.problem << "); searching" << std::endl;
+        log << "site: " << package.string() << " was recorded in " << session_source
+            << " but doesn't fit well in its frame (" << result.problem << "); searching"
+            << std::endl;
         RegistrationResult searched = fit(package, map, input, config, log);
         if (searched.accepted) {
           // A placement that fits convincingly elsewhere: the tracker jumped.
@@ -377,49 +389,135 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
   return result;
 }
 
-RegistrationResult Site::fit(const std::filesystem::path& package, MapPackage& map,
-                             const RegistrationInput& input, const RegistrationConfig& config,
-                             std::ostream& log, const std::optional<MapTransform>& known) const {
+RegistrationInput Site::visit_input(std::size_t visit, std::ostream& log) const {
+  return reference(log, [visit](std::size_t i) { return i == visit; }).input;
+}
+
+LocalizabilityMap Site::make_localizability_layer(std::ostream& log,
+                                                 const LocalizabilityConfig& config) const {
   const auto start = std::chrono::steady_clock::now();
-  // The reference: every visit so far, in the site frame.
-  RegistrationInput reference;
-  std::vector<std::pair<HeightMap, MapTransform>> features;
-  std::vector<std::pair<HeightMap, MapTransform>> terrains;
-  // A prior from GPS, through the visit with the best GPS heading: the
-  // site's yaw of that visit plus the turn from its heading to this
-  // package's, and this package's origin placed from that visit's by their
-  // GPS positions.
-  RegistrationPrior prior;
-  const auto& geo = map.metadata().geo;
-  for (const SiteVisit& v : visits_) {
-    const auto dir = package_dir(v);
-    MapPackage earlier(dir, log);
-    const auto& other = earlier.metadata().geo;
-    if (config.use_gps && geo && other && std::isfinite(geo->heading_sigma) &&
-        std::isfinite(other->heading_sigma)) {
-      const double sigma = std::hypot(geo->heading_sigma, other->heading_sigma);
-      if (!prior.yaw || sigma < prior.yaw_sigma) {
-        prior.yaw = v.site_from_map.yaw + geo->heading - other->heading;
-        prior.yaw_sigma = sigma;
-        // This package's origin east and north of the visit's (m), then
-        // in the visit's frame (enu = Rz(heading) world), then the site's.
-        constexpr double kMetersPerDegree = 111'320.0;
-        const Eigen::Vector2d enu((geo->longitude - other->longitude) * kMetersPerDegree *
-                                      std::cos(other->latitude * kPi / 180.0),
-                                  (geo->latitude - other->latitude) * kMetersPerDegree);
-        const Eigen::Vector2d world = Eigen::Rotation2Dd(-other->heading) * enu;
-        prior.origin = v.site_from_map.apply_xy(world);
-        prior.origin_sigma = config.gps_position_sigma;
+  // Each visit's day; one with no recorded time is a day of its own.
+  std::vector<std::string> day(visits_.size());
+  std::vector<std::string> days;
+  for (std::size_t i = 0; i < visits_.size(); ++i) {
+    day[i] = visits_[i].recorded.size() >= 8 ? visits_[i].recorded.substr(0, 8)
+                                             : "visit-" + std::to_string(i);
+    if (std::find(days.begin(), days.end(), day[i]) == days.end()) days.push_back(day[i]);
+  }
+  if (days.size() < 2) {
+    throw std::runtime_error("site: localizability needs walks from two days or more");
+  }
+  // The grid: the whole site's features.
+  const SiteReference whole = this->reference(log);
+  const HeightMap& f = whole.input.features;
+  const double spacing = config.spacing > 0.0 ? config.spacing : 2.0;
+  const int width = std::max(1, static_cast<int>(std::ceil(f.width * f.cell_size / spacing)));
+  const int height = std::max(1, static_cast<int>(std::ceil(f.height * f.cell_size / spacing)));
+  LocalizabilityMap map;
+  for (const std::string& d : days) {
+    const SiteReference others =
+        this->reference(log, [&](std::size_t i) { return day[i] != d; });
+    for (std::size_t v = 0; v < visits_.size(); ++v) {
+      if (day[v] != d) continue;
+      const RegistrationInput walk = visit_input(v, log);
+      auto patches = try_patches(others.input, walk, patch_centers(walk.features, f.origin, config),
+                                 config);
+      for (auto& p : patches) {
+        p.source = static_cast<int>(v);
+        map.patches.push_back(p);
       }
     }
+  }
+  map.scores = patch_scores(map.patches, f.origin, width, height, config);
+  const auto dir = dir_ / "layers" / "localizability";
+  std::filesystem::create_directories(dir);
+  save_height_map(map.scores, dir / "localizability.asc");
+  std::ofstream csv(dir / "patches.csv");
+  csv.imbue(std::locale::classic());
+  csv << "x,y,walk,tried,right,rival_ratio,inliers_30cm,score\n";
+  int tried = 0;
+  int right = 0;
+  for (const LocalizabilityPatch& p : map.patches) {
+    csv << p.center.x() << ',' << p.center.y() << ','
+        << (p.source >= 0 ? visits_[static_cast<std::size_t>(p.source)].recorded : std::string())
+        << ',' << p.tried << ',' << p.right << ','
+        << p.rival_ratio << ',' << p.inliers_30cm << ',' << p.score << '\n';
+    tried += p.tried ? 1 : 0;
+    right += p.right ? 1 : 0;
+  }
+  log << "site: localizability of " << map.patches.size() << " patches (" << tried
+      << " with enough to match, " << right << " placed right) in " << seconds_since(start)
+      << " s, to " << dir.string() << std::endl;
+  return map;
+}
+
+SiteReference Site::reference(std::ostream& log) const {
+  return reference(log, [](std::size_t) { return true; });
+}
+
+SiteReference Site::reference(std::ostream& log,
+                              const std::function<bool(std::size_t)>& include) const {
+  SiteReference out;
+  std::vector<std::pair<HeightMap, MapTransform>> features;
+  std::vector<std::pair<HeightMap, MapTransform>> terrains;
+  for (std::size_t i = 0; i < visits_.size(); ++i) {
+    const SiteVisit& v = visits_[i];
+    if (!include(i)) {
+      out.visit_geo.emplace_back();
+      continue;
+    }
+    const auto dir = package_dir(v);
+    MapPackage earlier(dir, log);
+    out.visit_geo.push_back(earlier.metadata().geo);
     for (const Eigen::Vector3d& p : earlier.occupied_centers()) {
-      reference.points.push_back(v.site_from_map.apply(p));
+      out.input.points.push_back(v.site_from_map.apply(p));
     }
     features.emplace_back(load_height_map(dir / package_file::kFeatures), v.site_from_map);
     terrains.emplace_back(load_height_map(dir / package_file::kTerrain), v.site_from_map);
   }
-  reference.features = resample(features, false).latest;
-  reference.terrain = resample(terrains, true).latest;
+  out.input.features = resample(features, false).latest;
+  out.input.terrain = resample(terrains, true).latest;
+  return out;
+}
+
+RegistrationPrior Site::gps_prior(const SiteReference& reference,
+                                  const std::optional<GeoReference>& geo,
+                                  const RegistrationConfig& config) const {
+  RegistrationPrior prior;
+  if (!config.use_gps || !geo || !std::isfinite(geo->heading_sigma)) {
+    return prior;
+  }
+  for (std::size_t i = 0; i < visits_.size() && i < reference.visit_geo.size(); ++i) {
+    const SiteVisit& v = visits_[i];
+    const auto& other = reference.visit_geo[i];
+    if (!other || !std::isfinite(other->heading_sigma)) {
+      continue;
+    }
+    const double sigma = std::hypot(geo->heading_sigma, other->heading_sigma);
+    if (!prior.yaw || sigma < prior.yaw_sigma) {
+      prior.yaw = v.site_from_map.yaw + geo->heading - other->heading;
+      prior.yaw_sigma = sigma;
+      // The map's origin east and north of the visit's (m), then in the
+      // visit's frame (enu = Rz(heading) world), then the site's.
+      constexpr double kMetersPerDegree = 111'320.0;
+      const Eigen::Vector2d enu((geo->longitude - other->longitude) * kMetersPerDegree *
+                                    std::cos(other->latitude * kPi / 180.0),
+                                (geo->latitude - other->latitude) * kMetersPerDegree);
+      const Eigen::Vector2d world = Eigen::Rotation2Dd(-other->heading) * enu;
+      prior.origin = v.site_from_map.apply_xy(world);
+      prior.origin_sigma = config.gps_position_sigma;
+    }
+  }
+  return prior;
+}
+
+RegistrationResult Site::fit(const std::filesystem::path& package, MapPackage& map,
+                             const RegistrationInput& input, const RegistrationConfig& config,
+                             std::ostream& log, const std::optional<MapTransform>& known) const {
+  const auto start = std::chrono::steady_clock::now();
+  const SiteReference site_reference = this->reference(log);
+  const RegistrationInput& reference = site_reference.input;
+  const RegistrationPrior prior = gps_prior(site_reference, map.metadata().geo, config);
 
   if (known) {
     const RegistrationResult result = evaluate_alignment(reference, input, *known, config);
@@ -1147,7 +1245,70 @@ std::optional<MapTransform> Site::placement_of_tracking_frame(const std::string&
       return v->site_from_map;
     }
   }
+  return relocalized_placement(frame);
+}
+
+namespace {
+
+constexpr const char* kRelocalized = "relocalized.csv";
+
+// relocalized.csv: tracking_frame,yaw_deg,x,y,z per line after the header.
+std::vector<std::pair<std::string, MapTransform>> read_relocalized(
+    const std::filesystem::path& file) {
+  std::vector<std::pair<std::string, MapTransform>> out;
+  std::ifstream in(file);
+  std::string line;
+  std::getline(in, line);
+  while (std::getline(in, line)) {
+    std::istringstream fields(line);
+    fields.imbue(std::locale::classic());
+    std::string frame;
+    if (!std::getline(fields, frame, ',')) continue;
+    double yaw = 0.0;
+    MapTransform t;
+    char comma = 0;
+    if (fields >> yaw >> comma >> t.translation.x() >> comma >> t.translation.y() >> comma >>
+        t.translation.z()) {
+      t.yaw = yaw * kPi / 180.0;
+      out.emplace_back(frame, t);
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+std::optional<MapTransform> Site::relocalized_placement(const std::string& frame) const {
+  if (frame.empty()) {
+    return std::nullopt;
+  }
+  for (const auto& [f, t] : read_relocalized(dir_ / kRelocalized)) {
+    if (f == frame) {
+      return t;
+    }
+  }
   return std::nullopt;
+}
+
+void Site::place_tracking_frame(const std::string& frame,
+                                const MapTransform& site_from_world) const {
+  if (frame.empty() || frame.find(',') != std::string::npos ||
+      frame.find('\n') != std::string::npos) {
+    throw std::invalid_argument("site: a tracking frame can't be empty or hold a comma");
+  }
+  auto all = read_relocalized(dir_ / kRelocalized);
+  all.erase(std::remove_if(all.begin(), all.end(),
+                           [&](const auto& entry) { return entry.first == frame; }),
+            all.end());
+  all.emplace_back(frame, site_from_world);
+  std::filesystem::create_directories(dir_);
+  std::ofstream out(dir_ / kRelocalized);
+  out.imbue(std::locale::classic());
+  out << std::setprecision(10) << "tracking_frame,yaw_deg,x,y,z\n";
+  for (const auto& [f, t] : all) {
+    out << f << ',' << t.yaw * 180.0 / kPi << ',' << t.translation.x() << ',' << t.translation.y()
+        << ',' << t.translation.z() << '\n';
+  }
 }
 
 }  // namespace vg

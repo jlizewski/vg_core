@@ -75,6 +75,7 @@ See [pipeline/semantics.md](pipeline/semantics.md).
 | [semantics.hpp](../include/vg_core/semantics.hpp) | The seven classes and class masks. |
 | [segmentation.hpp](../include/vg_core/segmentation.hpp) | `Segmenter`: image → class per depth pixel, the same on every platform. `InferenceBackend` is the one platform-specific piece. |
 | [onnx_backend.hpp](../include/vg_core/onnx_backend.hpp) | ONNX Runtime backend (separate `vg_core_onnx` target), for labeling on a PC. |
+| [litert_backend.hpp](../include/vg_core/litert_backend.hpp) | LiteRT backend (separate `vg_core_litert` target, Android only), for labeling on the phone, on its GPU where it can. |
 | [label_consistency.hpp](../include/vg_core/label_consistency.hpp) | Scores how steady a model's labels are against the map's votes, with no ground truth. |
 
 ### Sites
@@ -91,6 +92,7 @@ See [pipeline/sites.md](pipeline/sites.md).
 | [guidance.hpp](../include/vg_core/guidance.hpp) | `plan_guidance`: the unknown holes in the ground, where to stand to see each, and when the ground is done. |
 | [live_guidance.hpp](../include/vg_core/live_guidance.hpp) | `LiveGuidance`: the site's holes closing as a walk's live map sees them, and the next spot to go to. |
 | [site_layers.hpp](../include/vg_core/site_layers.hpp) | `load_site_layers`: a site's layers read back from disk (boundary, features, guidance, edits and reviews), for the apps. |
+| [site_overlay.hpp](../include/vg_core/site_overlay.hpp) | `site_overlay`: the boundary and the ground's cells placed in an AR session's world, for drawing over the camera. |
 | [surface_mesh.hpp](../include/vg_core/surface_mesh.hpp) | Grids as triangle meshes, written as glTF (`model.glb`). |
 
 ### Files

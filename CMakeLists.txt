@@ -30,6 +30,10 @@ endif()
 option(VG_CORE_BUILD_ONNX
   "Build vg_core_onnx (segmentation with ONNX Runtime, downloaded) and vg segment"
   ${_vg_core_onnx_default})
+# Phone segmentation (LiteRT, on the GPU where it can be) for the C API's
+# vg_segmenter_*: Android only, off unless the app turns it on.
+option(VG_CORE_BUILD_LITERT
+  "Build vg_core_litert (segmentation with LiteRT, downloaded; Android only)" OFF)
 # The C API for apps in other languages (docs/c-api.md). Needs vg_core_io and
 # vg_core_config. Shared for FFI (Dart, Python, desktop); apps that link it
 # statically (iOS) turn VG_CORE_C_SHARED off.
@@ -57,6 +61,7 @@ add_library(vg_core
   src/height_map_io.cpp
   src/label_consistency.cpp
   src/live_guidance.cpp
+  src/localizability.cpp
   src/live_height_map.cpp
   src/map_builder.cpp
   src/map_package.cpp
@@ -65,8 +70,10 @@ add_library(vg_core
   src/semantics.cpp
   src/solar.cpp
   src/registration.cpp
+  src/relocalizer.cpp
   src/site.cpp
   src/site_layers.cpp
+  src/site_overlay.cpp
   src/sky.cpp
   src/sun_map.cpp
   src/surface_mesh.cpp
@@ -126,6 +133,17 @@ if(VG_CORE_BUILD_IO)
     vg_core_set_warnings(vg_core_onnx)
   endif()
 
+  # Segmentation on Android phones: an InferenceBackend running .tflite models
+  # with LiteRT (include/vg_core/litert_backend.hpp).
+  if(VG_CORE_BUILD_LITERT)
+    include(cmake/LiteRtDependencies.cmake)
+    add_library(vg_core_litert src/litert/litert_backend.cpp)
+    add_library(vg_core::vg_core_litert ALIAS vg_core_litert)
+    target_link_libraries(vg_core_litert PUBLIC vg_core PRIVATE litert::litert litert::gpu)
+    set_target_properties(vg_core_litert PROPERTIES CXX_EXTENSIONS OFF)
+    vg_core_set_warnings(vg_core_litert)
+  endif()
+
   # Mapping settings: every tunable parameter of the map package pipeline,
   # read from YAML files and command-line flags. Kept out of vg_core so the
   # mapping library has no YAML dependency.
@@ -149,8 +167,11 @@ if(VG_CORE_BUILD_IO)
       src/c_api/library.cpp
       src/c_api/map_builder.cpp
       src/c_api/maps.cpp
+      src/c_api/overlay.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp
+      src/c_api/relocalizer.cpp
+      src/c_api/segmenter.cpp
       src/c_api/session.cpp)
     if(VG_CORE_C_SHARED)
       add_library(vg_core_c SHARED ${_vg_core_c_sources})
@@ -166,6 +187,12 @@ if(VG_CORE_BUILD_IO)
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>)
     target_link_libraries(vg_core_c PRIVATE vg_core_config)
+    # vg_segmenter_* runs models where a runtime is built in (LiteRT on
+    # Android); elsewhere opening one fails.
+    if(TARGET vg_core_litert)
+      target_link_libraries(vg_core_c PRIVATE vg_core_litert)
+      target_compile_definitions(vg_core_c PRIVATE VG_CORE_C_LITERT)
+    endif()
     set_target_properties(vg_core_c PROPERTIES
       CXX_EXTENSIONS OFF
       CXX_VISIBILITY_PRESET hidden
@@ -185,6 +212,9 @@ if(VG_CORE_BUILD_IO)
       endif()
       add_executable(${app} ${source})
       target_link_libraries(${app} PRIVATE vg_core_config)
+      if(app STREQUAL "vg_site_overlay")
+        target_link_libraries(${app} PRIVATE vg_stb)  # Writes JPEGs.
+      endif()
       if(app STREQUAL "vg_segment")
         target_link_libraries(${app} PRIVATE vg_core_onnx)
         # Where `vg models export` puts models: the default place to look.

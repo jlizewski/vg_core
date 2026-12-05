@@ -332,7 +332,9 @@ shrinks the result to the depth image. Only running the model differs per
 platform, behind `vg::InferenceBackend`: on the desktop it's ONNX Runtime
 (`vg_core_onnx`, [onnx_backend.hpp](include/vg_core/onnx_backend.hpp); the
 `VG_CORE_BUILD_ONNX` CMake option, on by default in a desktop checkout, fetches a
-pinned release).
+pinned release); on Android it's LiteRT (`vg_core_litert`,
+[litert_backend.hpp](include/vg_core/litert_backend.hpp); `VG_CORE_BUILD_LITERT`,
+which the app's build turns on), reached through the C API's `vg_segmenter_*`.
 
 That lets a recording be relabeled on this computer, e.g. with another model or
 class mapping, and the results compared without walking the yard again:
@@ -500,7 +502,12 @@ vg site ground garden-site                     # the ground layer: every walk co
                                                # features; the boundary from boundary walks
 vg site edit garden-site boundary "x y;x y" gate  # a correction (also ground / not_ground areas)
 vg site delete-edit garden-site edit-1         # take a correction back
+vg site localizability garden-site             # where a new walk's first metres can be placed (stage 5)
 vg live guidance garden-site rec.vgcap.mcap    # a ground fill's holes closing as the phone would see them
+vg reloc eval truth.csv walks/ out/ --recordings DIR  # relocalization on recorded walks (stage 5)
+vg reloc report out/ truth.csv walks/ --rules  # judged where the walker stood; other clear rules
+vg site overlay garden-site rec.vgcap.mcap out/  # the boundary and ground drawn on its camera images
+                                               # (--visit WALK: at that walk's placement)
 ```
 
 - The first walk added sets the site's frame. Each later one is registered

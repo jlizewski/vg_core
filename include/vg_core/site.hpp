@@ -31,6 +31,7 @@
 // site.csv refers to them (relative to the site when it can).
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -38,8 +39,10 @@
 
 #include "vg_core/boundary.hpp"
 #include "vg_core/features.hpp"
+#include "vg_core/geo_reference.hpp"
 #include "vg_core/ground_layer.hpp"
 #include "vg_core/guidance.hpp"
+#include "vg_core/localizability.hpp"
 #include "vg_core/registration.hpp"
 #include "vg_core/sky.hpp"
 #include "vg_core/surface_mesh.hpp"
@@ -56,6 +59,14 @@ inline constexpr const char* kChanges = "changes.asc";
 inline constexpr const char* kModel = "model.glb";
 inline constexpr const char* kGroundState = "ground_state.asc";
 }  // namespace site_file
+
+// The site's walks combined as one map to register against: every visit's
+// occupied voxels, features and terrain in the site frame, and each visit's
+// place on the Earth (from its GPS) for priors.
+struct SiteReference {
+  RegistrationInput input;
+  std::vector<std::optional<GeoReference>> visit_geo;  // Per visit, in order.
+};
 
 struct SiteVisit {
   // The package directory, as given (absolute, or relative to the site).
@@ -129,8 +140,45 @@ class Site {
   // Where the tracking frame (a recording's session info tracking_frame)
   // sits in the site: the placement of the latest visit recorded in it, so a
   // walk still running in that tracking session is in the site frame too
-  // (D17). nullopt if no visit has it (or frame is empty).
+  // (D17); else where relocalization placed it (place_tracking_frame()).
+  // nullopt if neither (or frame is empty).
   std::optional<MapTransform> placement_of_tracking_frame(const std::string& frame) const;
+
+  // Relocalization placed the tracking frame (site from its world), before
+  // any walk recorded in it is added: kept in relocalized.csv (one placement
+  // per frame, the latest), so live guidance, the overlay and adding its
+  // walks place it there (a walk is checked against it, as against a visit
+  // of the same session).
+  void place_tracking_frame(const std::string& frame, const MapTransform& site_from_world) const;
+  std::optional<MapTransform> relocalized_placement(const std::string& frame) const;
+
+  // Every visit so far, combined, as registration takes it (what a new walk
+  // is lined up against). Loads each visit's package.
+  SiteReference reference(std::ostream& log) const;
+  // The same of only the visits include() keeps (visit index); visit_geo
+  // keeps one entry per visit, empty for those left out.
+  SiteReference reference(std::ostream& log,
+                          const std::function<bool(std::size_t)>& include) const;
+  // One visit's map as registration takes it, in the site frame.
+  RegistrationInput visit_input(std::size_t visit, std::ostream& log) const;
+
+  // What GPS says about where a map placed on the Earth by geo sits in the
+  // site, through the visit with the best GPS heading: its yaw plus the turn
+  // between their headings, and the map's origin placed by their positions.
+  // Empty without GPS on both sides, or with config.use_gps off.
+  // The localizability layer (localizability.hpp) from the site's walks:
+  // each walk's patches against a site of the other days' walks (each visit's
+  // day from its recorded time; one without is a day of its own), scores
+  // averaged per cell: layers/localizability/localizability.asc (0-1, on a
+  // grid of config.spacing) and patches.csv (each patch: center, the walk
+  // it's from, tried, right, rival_ratio, inliers_30cm, score). Needs walks
+  // from two days or more. Returns it.
+  LocalizabilityMap make_localizability_layer(std::ostream& log,
+                                              const LocalizabilityConfig& config = {}) const;
+
+  RegistrationPrior gps_prior(const SiteReference& reference,
+                              const std::optional<GeoReference>& geo,
+                              const RegistrationConfig& config) const;
 
  private:
   void save() const;

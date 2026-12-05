@@ -102,6 +102,8 @@ after a long one works best.
 ```
 garden-site/
   site.csv     the visits, oldest first
+  relocalized.csv  AR sessions placed by relocalization before any of
+                   their walks was added (tracking_frame, yaw_deg, x, y, z)
   current/     the site's maps in the site frame
     surface.asc, ground.asc, terrain.asc, features.asc, semantic.asc
     visit.asc     which visit (1 = first) each cell came from
@@ -114,6 +116,7 @@ garden-site/
     boundary/     the site's edge, from its boundary walks, with edits
     features/     posts, lines and blocks, matched across visits
     guidance/     where to go and look to finish the ground
+    localizability/  where a new walk's first metres can be placed
 ```
 
 `site.csv` lists each visit's package path (relative to the site when
@@ -378,6 +381,29 @@ ground layer, states, features and guidance cell for cell, and the same
 boundary (once ties in its running median were broken the same way on every
 standard library); the surface maps differ by about 1e-6 m in a few dozen
 cells.
+
+## The overlay over the camera
+
+While walking, the phone can draw the site over its camera image, so the
+user can check by looking what the site thinks its boundary and ground are
+(`include/vg_core/site_overlay.hpp`, `vg_site_overlay_*` in the C API): the
+boundary as a line on the ground (white; assumed stretches magenta, edited
+ones blue) and the ground layer's cells as a see-through surface on the
+ground (measured light cyan, filled purple, covered red, unknown yellow: a
+palette that shows against grass, leaves and soil rather than the map's).
+
+Both are placed in the running AR session's world, which works once a walk
+recorded in that session is in the site (D17), as for live guidance: in a
+run, from the step after the first one is added. Heights come from the
+ground layer; holes and the boundary, which runs where the measured ground
+ends, take the height of the measured ground nearest them, spread outward
+cell by cell. Each cell corner sits at the mean height of the cells around
+it, so neighbors meet and the cells draw as one surface without cracks.
+
+`vg site overlay SITE RECORDING OUT_DIR` draws the overlay onto a recording's
+own camera images, at its recorded poses, as the phone would show it: for
+checking on the PC. On the 12-04 yard (a boundary walk and a ground fill),
+the boundary ran along the fence and the edge of the lawn in every frame.
 
 ## What sites don't do yet
 

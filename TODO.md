@@ -26,22 +26,11 @@ Things only you can do, most pressing first.
       session was left out of the site (fixed: `1ec9aec`), and live guidance
       on real phone data agreed with adding the fill on 87% of cells, never
       calling one seen that stayed unknown.
-- [ ] **Next daylight test, with the new build.** First install it:
-      `flutter run` from vg_flutter's `app/identify` (`app/guided-run` plus
-      the Identify experiment below) (it has everything:
-      sites, the map, the guided run); check the app's About shows vg_core
-      with C API 2, and that the home screen lists sites. Then:
-  1. **New site** (e.g. "yard"), **Start a run**. The run suggests a
-     **boundary walk**: record it round the yard and stop.
-  2. Wait while it's added ("Adding the last step to the site…", 10-20 s).
-     The run then suggests a **ground fill**; start it. A panel shows the
-     holes left and an arrow to the next spot; a minimap (top right) shows
-     the site around you, ahead up. Follow the arrow.
-  3. Stop; after it's added, the run says what's left or that the ground is
-     done. Try **Repeat**, and a fill until done.
-  4. Back on the site's page: the map shows the boundary and the ground.
-  5. `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/sites`
-     plus `recordings` and `logs`, and send me the paths.
+- [x] ~~Next daylight test, with the new build~~ (2026-12-04): the run
+      worked end to end: a boundary walk (106 m, closing within 32 cm),
+      added, then a ground fill to done; the site's map matched. Feedback
+      from it became 2.5c+ (the minimap filling in, the arrow aiming ahead,
+      the tilt gauge) and 2.6 (the boundary over the camera).
 - [ ] **Try Identify (Pl@ntNet's model on the phone)**, any time, from the
       same build. Once, from `vg_vision` (PowerShell):
       `python scripts/get_base_model.py`, then
@@ -53,15 +42,39 @@ Things only you can do, most pressing first.
       is in it (VgDart). First check: `example.jpg` from that folder
       (`adb push` it to the phone's Pictures) should give *Serapias neglecta*
       about 19% first, as on the PC.
-- [ ] **Merge the open pull requests**, in this order: vg_core #20 (with a
-      **merge commit**, not squash or rebase: vg_flutter's submodule points
-      at its commits), then vg_flutter #1, then vg_flutter's `app/site-edits`
-      PR (it's based on #1's branch), and vg_vision #3 any time.
+- [ ] **Merge the open pull requests**, in this order, vg_core's with a
+      **merge commit** (not squash or rebase: vg_flutter's submodule points
+      at their commits): vg_core #20, #21 (segmentation), #22 (overlay),
+      #23 (docs); then vg_flutter #1, #2 (edits), #3 (export), #4
+      (segmentation), #5 (overlay), #6 (README); each based on the one
+      before; vg_vision #3 any time.
 - [ ] **Mark the leaf pile on the phone** (2.5d), from `app/site-edits`
       (`flutter run`): open the yard, the pencil (top right), **Not ground**,
       tap the pile's corners on the map, a note, **Save** (10-20 s while the
       map is remade). The pile's cells should turn covered; the edit is
       listed under the walks, and **Delete** takes it back out.
+- [ ] **Export the yard from the phone** (2.5e), from `app/site-export`:
+      the yard's share button (top right), Export, send the zip to the PC
+      (Drive, Quick Share, or `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/exports`).
+      Unzip it to a folder and open it:
+      `python -m vg_tools.cli dashboard --recordings <folder>/recordings --sites <folder>/sites`.
+      Back on the phone, the app offers to delete the recordings: only say
+      yes once the zip is on the PC.
+- [ ] **Labels on the phone** (segmentation), from `app/segmentation`:
+      record any walk (a minute is enough). The recording's result line
+      should say "Labels on N of M depth images (LiteRT GPU, X ms each)";
+      if it says "No labels" or "LiteRT CPU (GPU failed: ...)", send me that
+      line. Then `adb pull` the recording and the `logs` folder; on the PC
+      `python -m vg_tools.cli mcap stats <recording>.vgcap.mcap` should show
+      the labels.
+- [ ] **The overlay on the phone** (2.6), from `app/overlay`: in the yard,
+      Start a run and record a boundary walk (or any step). Once it's added,
+      the camera shows the site: the boundary as a white line on the ground
+      (magenta where assumed) and the ground tinted (light cyan measured,
+      yellow holes), with Boundary / Ground switches at the top right. Check
+      the line sits on the fence / lawn edge and stays put as you walk and
+      turn; note anything that floats, drifts or is offset (a screenshot
+      helps). Then pull the `logs` folder ("Overlay for frame" lines).
 - [ ] **A steep-tilt walk** (2 minutes, any step): hold the phone steeper
       than usual, 60-80 degrees below the horizon (looking near your feet),
       then `adb pull` the recording. No walk so far went past 60 degrees, so
@@ -73,10 +86,9 @@ Things only you can do, most pressing first.
       in-app icons as SVG on a 24 px grid, named by meaning; put them in
       `vg_flutter/assets/` and I'll wire them in (phone-app.md, "Graphics
       and icons").
-- [ ] **Deleting vg_android**: fine any time, but keep its repository (or a
-      tag) so its on-device segmentation can be ported to vg_flutter: until
-      then vg_flutter's recordings have no labels (no canopy from sky
-      evidence, no classes).
+- [ ] **Deleting vg_android**: fine any time now: its segmentation runs in
+      vg_flutter through vg_core (once the labels check on the phone passes).
+      Keeping its repository archived costs nothing.
 - [ ] *Optional:* mark the leaf pile and the lawn chairs on `yard-guided` as
       *not ground* in the dashboard (Sites → Edit → not ground → click round
       each → Save edit). Guidance then stops sending you to them.
@@ -104,12 +116,69 @@ Things only you can do, most pressing first.
 | 2.5c+ | From the first guided-run test (2026-12-04; the run worked: boundary walk, added, ground fill, done; one 120 m² hole after the boundary): the minimap fills in (unseen yellow, seen green; `vg_live_guidance_cells`), and the arrow aims at the nearest unseen patch ahead instead of the plan's fixed spots (on two real fills its turns matched unguided walkers 36% and 42% vs 18% and 27%) | ✅ vg_core `7a98764`, `8dab8c7` (branch `stage2/live-cells`); vg_flutter `336120a`, `dc161cd` (branch `app/minimap-fill`); ⏳ a fill on the phone | Unseen hole cells are yellow on the minimap and change as you look |
 | 2.5c+ | Phone tilt: studied (`vg mcap tilt`, 25 walks: below 30 degrees maps under 3/4 of the ground and jumps 2-5x as often; 40-60 best; nothing past 60); now a tilt gauge on the recorder, green 40-55, amber 30-40 and 55-65 (upper end provisional) | ✅ study `c609bb5` (vg_core `stage2/tilt-study`); gauge vg_flutter `app/tilt-gauge`; ⏳ on the phone, and the steep walk | The recorder shows whether the phone's tilt is good for mapping |
 | 2.5d | Review and edits on the map: the site page's Edit mode (not ground / ground / boundary, tap the corners, undo, note, save; the layers are remade), and its edits listed with what the walks since say about them, each deletable | ✅ vg_flutter `7280c8f` (branch `app/site-edits`); ⏳ on the phone | You can mark the leaf pile as not ground on the phone |
-| 2.5e | **Next.** Export (zip, share); recordings kept until then | | The dashboard opens a site exported from the phone |
-| 2.5f | Your icons and graphics in place | waits on the graphics | The app looks as designed |
-| — | Segmentation on the phone: port vg_android's on-device model | | vg_flutter's recordings carry labels again |
-| 2.6 | Over the camera, drawn in the camera's GL renderer: first the walked boundary as a line on the ground (Jacob's idea, 2026-12-04: inspect it in-world), then the ground states | | You can check the boundary and what the phone thinks is ground by looking |
+| 2.5e | Export: the site page's share button zips the site (and, if chosen, its recordings) as `sites/<site>/` + `recordings/`, through the share sheet; then offers to delete the recordings the site no longer needs (never the only copy of a walk that didn't line up) | ✅ vg_flutter `5a1494d` (branch `app/site-export`); the 12-04 yard with its recordings (2.3 GB) zips in 4 s on the PC, unzips identical, the dashboard reads it; ⏳ on the phone | The dashboard opens a site exported from the phone |
+| 2.5f | **Next** (when the graphics are ready; otherwise the segmentation port or 2.6). Your icons and graphics in place | waits on the graphics | The app looks as designed |
+| — | Segmentation on the phone: vg_android's model (DeepLabV3, ADE20K) through vg_core, not ported Kotlin: a LiteRT backend (`vg_core_litert`, GPU else CPU, Android only) and `vg_segmenter_*` in the C API (version 3); the recorder labels depth images on a segmentation thread, as many as it keeps up with | ✅ vg_core `78194c0` (branch `stage2/segmentation`, #21); vg_flutter `9254ed3` (branch `app/segmentation`, #4); ⏳ on the phone | vg_flutter's recordings carry labels again |
+| 2.6 | Over the camera, drawn in the camera's GL renderer: the boundary as a ribbon on the ground (Jacob's idea, 2026-12-04: inspect it in-world) and the ground states as a see-through surface, in a camera palette, with switches; in the AR session's world once a step of the run is in the site (`site_overlay`, `vg_site_overlay_*`); `vg site overlay` draws it on a recording's images to check on the PC (the 12-04 yard: on the fence and lawn edge) | ✅ vg_core `284b9b0` (branch `stage2/overlay`, #22); vg_flutter `08e88ab` (branch `app/overlay`, #5); ⏳ on the phone | You can check the boundary and what the phone thinks is ground by looking |
 | stretch | The site's 3D model over the camera | | You can see what's mapped from where you stand |
-| 2.7 | Wrap-up: docs; D14 for the ground steps and D17 within a run | | Docs match the code |
+| 2.7 | Wrap-up: the docs brought up to date with the code (the app's README rewritten; the phone app and guided mapping designs, roadmap, capture format, semantics, code tour, architecture's bindings); D14 decided for the boundary and ground, D17 within a run | ✅ vg_core `58d047f` (#23); vg_flutter `9eeef36` (#6) | Docs match the code |
+
+Stage 2 is built, but for 2.5f (the graphics) and the stretch; what's left
+is the phone checks above.
+
+## Next: stage 5, relocalization (planning)
+
+Plan: [docs/design/relocalization.md](docs/design/relocalization.md)
+(Draft). A new run finds the site while it walks, by matching its live map
+against the site, guided toward parts that match well and confirmed on the
+overlay; then the overlay, live guidance and adding steps work from the
+start.
+
+- [x] ~~Jacob: the six decisions~~ (2026-12-04): as recommended (automatic
+      in a run's first step, always confirmed on the overlay at first, the
+      compass as a ±30° prior, visual recognition only if needed, the target
+      60 m / 80% / never wrong, Jacob records return visits for 5.5-5.6).
+- [x] ~~5.1, the truth set~~ (2026-12-04): 14 walks of the yard over six days
+      (10-09 to 12-04) placed in one frame, in `vg_sites/reloc/`
+      (`truth.csv`); GPS placed two October walks 3-4 m off on the way.
+      The 2026-11-20/21 recordings are of another place: a second site,
+      if it's useful.
+- [x] ~~5.2, the relocalizer and `vg reloc eval`~~ (2026-12-04): with GPS
+      as a prior that can't vouch for a fit (a new registration setting),
+      and a placement clear once the best fit agrees over two tries, 17 of
+      39 trials placed right within 60 m (44%), none wrongly; the 80% target
+      isn't met, and the data caps it near 67%. A simulated compass didn't
+      help: the ambiguity is position, not heading.
+- [x] ~~Jacob: where next for stage 5~~ (2026-12-04): guide the walk (5.3).
+- [x] ~~5.3, the localizability map~~ (2026-12-05): `vg site localizability`;
+      each walk's patches against the other days' walks. It predicts which
+      trials place (AUC 0.72; trials walking where it's high placed right
+      within 60 m 9 of 13 times, against 17 of 39 from anywhere). The first
+      try, discs of the site's own map matched back against it, didn't
+      (AUC 0.51). On the dashboard: a site layer, and a Localizability button.
+- [x] ~~5.4, the C API~~ (2026-12-05): `vg_relocalizer_*` fed from the live
+      map builder, the candidate's overlay, `vg_site_place_tracking_frame`
+      (kept in relocalized.csv; live guidance, the overlay and adding steps
+      honor it), the localizability layer. Found and fixed on the way: a
+      windowed build wrote the whole walk's path. Re-measured as the phone
+      computes it: 12 of 39 trials placed right within 60 m (31%, was 44%),
+      none wrongly.
+- [x] ~~5.5, the phone~~ (2026-12-05): built (vg_flutter `app/relocalization`);
+      not yet tried in the yard.
+- [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
+      works), from vg_flutter `app/relocalization`, on a day other than the
+      site's walks:
+  1. The yard's page: **Find where to start** (minutes; leave the app open),
+     then **Where to start**: green where a run can find its place.
+  2. **Start a run** from a green area and record the first step (a stretch
+     of boundary). The panel says "Finding where you are in the site"; walk
+     past beds, fences and posts.
+  3. If it says "Found where you are in the site?": check the white line
+     lies on the fence; **It lines up** or **Not right**.
+  4. Note how far you'd walked when it found it (or that it didn't), and
+     whether it was right; then pull the `logs` folder (`VgRelocalize`
+     lines: each try, how long it took).
+  Start a few runs from different places, green and not.
 
 ## Follow-ups
 
@@ -119,8 +188,14 @@ Small things noticed along the way, not yet scheduled.
   session (going Home does); the whole app is portrait-only.
 - vg_flutter: tagging a recording renames its files, so walks already built
   from it name the old file in their manifest.
-- vg_flutter: the preview is a platform view around vg_android's GL renderer;
-  if 2.6's overlay needs more, render to a Flutter texture instead.
+- vg_flutter: the overlay and live guidance only work once a step of the
+  run is in the site (the session's world is placed by it); relocalization
+  (stage 5) would place a run from its start.
+- vg_flutter: labeling is always on with depth; vg_android had a model / off
+  selector. Add a setting if labeling slows or heats the phone.
+- vg_flutter: the APK carries LiteRT and the model (about 11 MB per ABI) and
+  ONNX Runtime for Identify (about 18 MB); one runtime would do if Identify
+  stays.
 - `recording-20261118-122823` (the false start before boundary1) has its own
   tracking frame and isn't in `yard-guided`.
 - Night recordings (2026-11-20): depth confidence mostly under 64/255,
@@ -135,9 +210,6 @@ Small things noticed along the way, not yet scheduled.
   adding the fill left 8.1 m² (it misses some cells the full pipeline
   resolves from every frame, not just keyframes). Fine for guidance; could
   be tuned with phone data.
-- Live guidance can't start for a ground fill until the boundary walk (or
-  another walk of the run) has been added to the site; the app doesn't wait
-  for it yet.
 - The release build is rebuilt by the first `vg` app run after C++ changes
   (several minutes after a big change); the dashboard's first job shows it.
 
@@ -145,5 +217,6 @@ Small things noticed along the way, not yet scheduled.
 
 From [the rollout](docs/design/guided-mapping.md#rollout): 3 structures
 (footprints, stations, roofline tracing), 4 skyline and canopy, 5
-relocalization (a research track alongside). D14 and D17 stay Proposed until
-their stages are built.
+relocalization (a research track alongside). D14 is decided for the boundary
+and the ground and D17 within a run; the rest of each stays Proposed until
+its stage is built.

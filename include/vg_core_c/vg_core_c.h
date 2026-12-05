@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 2
+#define VG_C_API_VERSION 3
 
 typedef int32_t vg_status;
 enum {
@@ -661,6 +661,163 @@ VG_API vg_status vg_site_add_edit(const char* site_dir, int32_t kind, const doub
  * VG_ERROR_CONFIG if the site has no such edit. Since API version 2. */
 VG_API vg_status vg_site_delete_edit(const char* site_dir, const char* id, vg_log_fn log,
                                      void* user_data);
+
+/* ---- Site overlay ------------------------------------------------------- */
+
+/* What to draw over the camera image (include/vg_core/site_overlay.hpp): the
+ * site's boundary as a line on the ground and its ground states as cells on
+ * the ground, in the world frame of a tracking session (vg's: z up, meters),
+ * so the user can check them by looking. Works once a walk recorded in that
+ * session is in the site (as for live guidance). Since API version 3. */
+typedef struct vg_site_overlay vg_site_overlay;
+
+typedef struct vg_overlay_point {
+  double x, y, z;
+  int32_t edge; /* VG_EDGE_* of the stretch it's on */
+} vg_overlay_point;
+
+typedef struct vg_overlay_cell {
+  double x, y, z; /* the cell's center, on the ground */
+  /* Its corners (x, y, z each), counter-clockwise; neighbors share theirs, so
+   * the cells draw as one surface over the ground. */
+  double corners[4][3];
+  int32_t state; /* VG_GROUND_* (never VG_GROUND_OUTSIDE) */
+} vg_overlay_cell;
+
+/* VG_ERROR_FAILED if the site has no ground layer yet or no walk recorded in
+ * tracking_frame. */
+VG_API vg_status vg_site_overlay_open(const char* site_dir, const char* tracking_frame,
+                                      vg_site_overlay** out);
+VG_API void vg_site_overlay_free(vg_site_overlay* overlay);
+/* The boundary as a closed line (the last point repeats the first), with a
+ * point every 25 cm or so; count 0 with no boundary. Owned by the overlay. */
+VG_API vg_status vg_site_overlay_boundary(const vg_site_overlay* overlay,
+                                          const vg_overlay_point** points, size_t* count);
+/* The ground cells inside the boundary, squares of cell_size meters whose
+ * sides run along yaw (radians, counter-clockwise from the world's x) and
+ * across it. Owned by the overlay. */
+VG_API vg_status vg_site_overlay_cells(const vg_site_overlay* overlay,
+                                       const vg_overlay_cell** cells, size_t* count,
+                                       double* cell_size, double* yaw);
+
+/* ---- Relocalization ---------------------------------------------------- */
+
+/* Placing a new walk in the site while it's walked, before any of it is
+ * added (docs/design/relocalization.md): every few meters, the live map so
+ * far (a vg_map_builder fed the walk) is registered against the site, and a
+ * placement is clear once its best fit stays the same over two tries, each
+ * fitting well. Show the candidate over the camera (vg_site_overlay_open_placed)
+ * for the user to confirm, then vg_site_place_tracking_frame(): live guidance,
+ * the overlay and adding the walk's steps place the run there. Where to start
+ * walking: the site's localizability layer (vg_site_make_localizability,
+ * then vg_grid_load of layers/localizability/localizability.asc: 0 to 1,
+ * higher places better). Since API version 3. */
+typedef struct vg_relocalizer vg_relocalizer;
+
+/* A placement of a walk's world in the site: site_from_world, turned yaw
+ * (radians, counter-clockwise about z) and shifted. */
+typedef struct vg_site_placement {
+  double yaw;
+  double x, y, z;
+} vg_site_placement;
+
+typedef struct vg_relocalization_state {
+  int32_t placed;              /* the placement is clear */
+  vg_site_placement placement; /* when placed */
+  double placed_at_m;          /* meters walked when it became clear */
+  double walked_m;             /* meters walked so far (the live map's path) */
+  int32_t tries;
+  /* The last try's best fit, clear or not: a candidate. */
+  int32_t has_candidate;
+  vg_site_placement candidate;
+  double overlap;      /* share of the live map within 1 m of the site */
+  double inliers_30cm; /* share of that within 0.3 m */
+  double rival_ratio;  /* points lined up over the best rival's (0: no rival) */
+} vg_relocalization_state;
+
+/* Loads the site's walks as the reference (seconds, for a site of many
+ * walks). VG_ERROR_FAILED if the site has no walks. */
+VG_API vg_status vg_relocalizer_open(const char* site_dir, vg_relocalizer** out);
+VG_API void vg_relocalizer_free(vg_relocalizer* relocalizer);
+/* A compass heading for the walk's world in the site (site_from_world yaw,
+ * radians) and its 1-sigma: narrows the heading search; it can't make a fit
+ * clear on its own. */
+VG_API vg_status vg_relocalizer_set_heading(vg_relocalizer* relocalizer, double yaw,
+                                            double sigma);
+/* A GPS fix of the walk, on the same clock as the poses fed to the live map:
+ * orders near ties; it can't make a fit clear on its own. */
+VG_API vg_status vg_relocalizer_add_gps(vg_relocalizer* relocalizer, const vg_gps_fix* fix);
+/* One try with the live map as it is now (seconds: call it off the UI
+ * thread, every few meters walked). The state is the relocalizer's so far. */
+VG_API vg_status vg_relocalizer_try(vg_relocalizer* relocalizer, const vg_map_builder* live,
+                                    vg_relocalization_state* out);
+/* The user says the clear placement is wrong (it doesn't line up over the
+ * camera): dropped, and not made clear again; the tries go on. */
+VG_API vg_status vg_relocalizer_reject(vg_relocalizer* relocalizer);
+/* The user accepted the placement of the AR session tracking_frame: kept
+ * with the site (relocalized.csv). */
+VG_API vg_status vg_site_place_tracking_frame(const char* site_dir, const char* tracking_frame,
+                                              const vg_site_placement* placement);
+/* The site's overlay placed by a candidate, to confirm it over the camera
+ * (as vg_site_overlay_open, which places it by a tracking frame). */
+VG_API vg_status vg_site_overlay_open_placed(const char* site_dir,
+                                             const vg_site_placement* placement,
+                                             vg_site_overlay** out);
+/* vg site localizability: the site's localizability layer, from its walks
+ * of two days or more (minutes). */
+VG_API vg_status vg_site_make_localizability(const char* site_dir, vg_log_fn log,
+                                             void* user_data);
+
+/* ---- Segmentation ------------------------------------------------------ */
+
+/* Labels depth images with vg_semantic_class values from the camera image
+ * taken with them (include/vg_core/segmentation.hpp: the image turned
+ * upright, the model run, its classes mapped to vg's and shrunk to the depth
+ * image), for vg_depth_frame.labels. The model runs where the library has a
+ * runtime built in: LiteRT on Android (.tflite models, on the GPU where the
+ * phone can run them there). Elsewhere vg_segmenter_open fails.
+ *
+ * Make, use and free a segmenter on one thread: LiteRT's GPU delegate belongs
+ * to the thread that made it. Since API version 3. */
+typedef struct vg_segmenter vg_segmenter;
+
+typedef struct vg_segmenter_options {
+  const char* model_path; /* the model file, e.g. deeplabv3_mnv2_ade20k.tflite */
+  /* Which model it is, for its normalization and classes:
+   * "deeplabv3_mnv2_ade20k" or "segformer_b0_ade20k". */
+  const char* model;
+  int32_t gpu;     /* nonzero: try the GPU first, then the CPU */
+  int32_t threads; /* CPU threads when on the CPU; 0 for the runtime's default */
+} vg_segmenter_options;
+
+typedef struct vg_segment_timing {
+  double preprocess_ms;  /* camera image to model input */
+  double inference_ms;   /* the model */
+  double postprocess_ms; /* scores to depth labels */
+} vg_segment_timing;
+
+/* VG_ERROR_CONFIG for an unknown model name; VG_ERROR_FAILED if the model
+ * can't be loaded or run, or no runtime is built in. */
+VG_API vg_status vg_segmenter_open(const vg_segmenter_options* options, vg_segmenter** out);
+VG_API void vg_segmenter_free(vg_segmenter* segmenter);
+/* Where the model runs, e.g. "LiteRT GPU" or "LiteRT CPU (GPU failed: ...)".
+ * Owned by the segmenter. */
+VG_API const char* vg_segmenter_backend(const vg_segmenter* segmenter);
+/* Labels a depth_width x depth_height depth image from the NV21 camera image
+ * taken with it (width x height, rows packed: the Y plane, then interleaved V
+ * and U at half resolution). rotation_cw (0, 90, 180 or 270) turns the camera
+ * image upright (vg_upright_rotation). Writes depth_width * depth_height
+ * VG_CLASS_* values to labels, row-major in the camera's orientation as the
+ * depth image is. timing may be NULL. */
+VG_API vg_status vg_segmenter_label_nv21(vg_segmenter* segmenter, const uint8_t* nv21,
+                                         int32_t width, int32_t height, int32_t rotation_cw,
+                                         int32_t depth_width, int32_t depth_height,
+                                         uint8_t* labels, vg_segment_timing* timing);
+/* How far to turn a camera image clockwise (0, 90, 180 or 270) to make it
+ * upright: the image edge the world's up (+z) points toward goes to the top.
+ * world_from_camera in vg's camera frame (OpenCV's: x right, y down). Since
+ * API version 3. */
+VG_API int32_t vg_upright_rotation(const vg_pose* world_from_camera);
 
 #ifdef __cplusplus
 }

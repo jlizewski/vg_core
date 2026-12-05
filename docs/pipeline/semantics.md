@@ -46,7 +46,12 @@ own models; it won't be done by growing this list.
    cells it covers have, back in the camera's orientation.
 
 The phone writes the result into the recording as
-`/cam/<name>/depth/labels` ([capture-format.md](../capture-format.md)). On a
+`/cam/<name>/depth/labels` ([capture-format.md](../capture-format.md)).
+vg_flutter labels through the C API (`vg_segmenter_*`, on vg_core's LiteRT
+backend, `vg_core_litert`, on the GPU where the phone can run the model) on
+a thread of its own, one image being labeled and one waiting: depth images
+beyond that are recorded without labels rather than holding up the
+recording. On a
 PC, `vg segment` relabels a recording with another model so models can be
 compared on the same walk.
 

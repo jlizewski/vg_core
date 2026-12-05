@@ -620,15 +620,32 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
   result.inliers_30cm = best.inliers_30cm;
   result.median_distance = best.median_distance;
   if (alignments.size() > 1) {
-    result.rival_yaw = alignments[1]->t.yaw;
-    result.rival_ratio = best.weight / std::max(1e-9, alignments[1]->weight);
+    if (config.rivals_weighed_by_prior) {
+      result.rival_yaw = alignments[1]->t.yaw;
+      result.rival_ratio = best.weight / std::max(1e-9, alignments[1]->weight);
+    } else {
+      // The geometry alone: the chosen fit against the strongest other
+      // alignment by points lined up.
+      const Fit* rival = nullptr;
+      for (const Fit* a : alignments) {
+        if (a != &best && (rival == nullptr || a->inliers > rival->inliers)) {
+          rival = a;
+        }
+      }
+      result.rival_yaw = rival->t.yaw;
+      result.rival_ratio = static_cast<double>(best.inliers) /
+                           std::max(1.0, static_cast<double>(rival->inliers));
+    }
   }
 
   std::ostringstream problem;
   if (result.rival_ratio > 0.0 && result.rival_ratio < config.min_rival_ratio) {
     problem << "ambiguous: turned " << best.t.yaw * 180.0 / kPi << " deg it fits only "
             << result.rival_ratio << " times as well as turned " << result.rival_yaw * 180.0 / kPi
-            << " deg" << (result.used_prior || prior.origin ? ", even with GPS" : " (no GPS used)")
+            << " deg"
+            << (!(result.used_prior || prior.origin) ? " (no GPS used)"
+                : config.rivals_weighed_by_prior     ? ", even with GPS"
+                                                     : " (by the geometry alone)")
             << " (a walk seeing more of the site, or more of one place's surroundings, helps)";
   } else if (result.overlap < config.min_overlap) {
     problem << "too little overlap: " << 100.0 * result.overlap << "% of the walk is within "

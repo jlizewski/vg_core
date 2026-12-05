@@ -32,7 +32,9 @@ add_executable(vg_core_tests
   map_package_test.cpp
   pose_jumps_test.cpp
   registration_test.cpp
+  relocalizer_test.cpp
   segmentation_test.cpp
+  site_overlay_test.cpp
   site_test.cpp
   sky_test.cpp
   solar_test.cpp
