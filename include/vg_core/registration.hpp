@@ -112,10 +112,10 @@ struct RegistrationConfig {
   // search and picks between alignments, but the ratio is the chosen fit's
   // own points lined up over its best rival's: a prior can't make a fit
   // clear that the geometry doesn't, and one it picks over a better-fitting
-  // alignment is refused (ratio under 1). Relocalization turns this off:
-  // weighed, short walks were placed metres off with the right heading
-  // (docs/design/relocalization.md).
-  bool rivals_weighed_by_prior = true;
+  // alignment is refused (ratio under 1). Off by default: weighed, short walks
+  // were placed metres off with the right heading, and sites added walks
+  // whose placement depended on the reference (docs/pipeline/sites.md).
+  bool rivals_weighed_by_prior = false;
   // ... at least this share of the new map's points must lie within 1 m of
   // the reference (the maps overlap)...
   double min_overlap = 0.2;

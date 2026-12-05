@@ -322,7 +322,7 @@ site:
   # Whether the rival ratio weighs each fit by its agreement with GPS. If not,
   # GPS still narrows the search and breaks near ties, but a fit is only clear
   # if it lines up more points than its rivals by the geometry alone.
-  rivals_weighed_by_prior: true
+  rivals_weighed_by_prior: false
   # Share of the new walk that must lie within 1 m of the site's map.
   min_overlap: 0.2
   # Share of that overlap that must lie within 0.3 m once aligned.

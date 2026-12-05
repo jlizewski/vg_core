@@ -179,22 +179,23 @@ TEST(RegistrationTest, GpsPositionPicksBetweenPlacesThatFitAlike) {
   EXPECT_FALSE(blind.accepted);
   EXPECT_NE(blind.problem.find("ambiguous"), std::string::npos) << blind.problem;
 
-  // GPS puts the walk's origin within a few meters of the truth.
+  // GPS puts the walk's origin within a few meters of the truth; with the
+  // rival ratio weighed by it, that settles which bed.
   vg::RegistrationPrior prior;
   prior.yaw = world_from_map.yaw + 0.03;
   prior.yaw_sigma = 0.05;
   prior.origin = world_from_map.translation.head<2>() + Eigen::Vector2d(2.0, -1.5);
   prior.origin_sigma = 4.0;
-  const auto r = vg::register_map(reference, map, {}, prior);
+  vg::RegistrationConfig weighed;
+  weighed.rivals_weighed_by_prior = true;
+  const auto r = vg::register_map(reference, map, weighed, prior);
   ASSERT_TRUE(r.accepted) << r.problem;
   // One bed pins it down less tightly than a yard.
   EXPECT_LT((r.reference_from_map.translation - world_from_map.translation).norm(), 0.15);
 
-  // With the rival ratio by the geometry alone, GPS still picks the right
-  // bed, but can't make it clear: the two fit alike.
-  vg::RegistrationConfig unweighed;
-  unweighed.rivals_weighed_by_prior = false;
-  const auto g = vg::register_map(reference, map, unweighed, prior);
+  // By the geometry alone (the default), GPS still picks the right bed, but
+  // can't make it clear: the two fit alike.
+  const auto g = vg::register_map(reference, map, {}, prior);
   EXPECT_LT((g.reference_from_map.translation - world_from_map.translation).norm(), 0.15);
   EXPECT_FALSE(g.accepted);
   EXPECT_NE(g.problem.find("geometry alone"), std::string::npos) << g.problem;
