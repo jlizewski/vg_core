@@ -371,7 +371,8 @@ dashboard (D13), then moved to the phone.
    only blocks return visits): a localizability map, matching on feature
    elements and classes, compass prior, candidates with overlay confirmation,
    and an evaluation harness built from the experiment above. *Delivers*:
-   return visits that update layers.
+   return visits that update layers. Planned in
+   [relocalization.md](relocalization.md) (Draft, 2026-12-04).
 
 ## Open questions
 

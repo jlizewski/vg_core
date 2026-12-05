@@ -1,0 +1,197 @@
+# Relocalization: placing a new run in the site (guided mapping stage 5)
+
+Status: Draft · Updated: 2026-12-04
+
+## Summary
+
+Today a run can only be placed in the site once its first step has been
+recorded and added (D17): until then the phone doesn't know where the site
+is, so there is no overlay, no live guidance, and every run starts with a
+stretch of boundary walk just so it can be placed. Stage 5 lets a run find
+the site **while it walks**: the phone matches its live map against the
+site's ground and feature elements every couple of seconds, guides the user
+toward parts of the site that match well, and once a placement is clear,
+shows it over the camera for the user to confirm. From then on the run is
+placed as if a step had been added: the overlay, live guidance and adding
+steps all work from the start.
+
+This is D17's second half ("relocalize by a guided walk, confirmed by
+overlay"), and the first stage that needs no new layer: it uses the ground
+layer, the feature elements, the live map, the overlay (2.6) and the
+registration the site already has.
+
+## What it unlocks
+
+- **The overlay and live guidance from a run's start**, not after the first
+  step is added (10-20 s after a boundary stretch).
+- **No boundary stretch at the start of every run**: a run can start with a
+  ground fill, or (later) a station.
+- **Return visits**: a run weeks later, in another season, updates the
+  layers, and the site can say what changed.
+- **Stations** (stages 3 and 4: skyline, structures, canopy) need the phone
+  to know where it stands before recording, to guide the user to a station.
+
+## What we know
+
+From the 2026-11-16 experiment
+([guided-mapping.md](guided-mapping.md#relocalization-what-we-measured)):
+pieces of one walk registered against a site of another, same day.
+
+- **Map matching works where something stands**: an accepted fit was right
+  every time without GPS (median 0.1-0.2 m, under 1°), but flat lawn has
+  nothing to match, and short pieces were mostly refused as ambiguous
+  (20 s: 1 of 14 accepted; 60 s / ~40 m: 7 of 12).
+- **Where matters more than how long**: some stretches registered at every
+  length, others at none. Hence guiding the walk to good places (a
+  *localizability map*).
+- **GPS must not decide**: with GPS, a third of the pieces were placed 4-12 m
+  off with high confidence (the right heading in the wrong place, along
+  repeating structure). It can order candidates.
+- **Within a run, the session is better than a search** (D17, built): a fill
+  searched for was once accepted 2.6 m off.
+
+What has changed since, and helps:
+
+- **Feature elements** (posts, lines, blocks, matched across walks) and a
+  ground layer combined over every walk: a cleaner reference than one walk's
+  features.
+- **The compass**: recordings carry the magnetometer since 2026-11-20 (format
+  0.2). A heading prior is worth much more than a position prior: the
+  measured failures were ambiguities 44-158° apart.
+- **The live map on the phone** (`vg_map_builder_*`, as live guidance uses)
+  and the overlay (2.6), drawn from any placement.
+- **Data**: the same yard recorded on several days, each recording its own
+  AR session: 2026-11-09 (8 walks), 2026-11-18 (5), 2026-11-20/21 (a dozen,
+  some short tests and some at night) and 2026-12-04 (2), plus recordings
+  from early October still to check. Enough to measure relocalization across
+  days (and a month of autumn) offline, with no new walks.
+
+## Design
+
+### Matching a growing live map
+
+While a run's first step is recorded (whatever it is), a **relocalizer**
+takes the live map as it grows and, every couple of seconds on a background
+thread:
+
+1. Makes the map's features (what stands over its terrain) and terrain, as
+   `register_map` uses, from the live height map.
+2. Registers them against the site's reference (its combined features and
+   terrain, as `vg site add` uses), with the **compass** narrowing the
+   heading search when the site and the run both have a magnetometer
+   heading, and GPS ordering near-ties, as today.
+3. Keeps **candidates**: the best few placements and how well each fits.
+
+A placement is **clear** when it passes the site's refusal checks (rival
+ratio, overlap, inliers: [pipeline/sites.md](../pipeline/sites.md#refusing-doubtful-fits)) **and** stays the best as the
+map grows: the same placement, within 0.5 m and 3°, winning on consecutive
+tries over at least a few meters walked. Short maps are mostly ambiguous;
+waiting for agreement is cheaper than a wrong placement, which would
+mislead every later step.
+
+### Guiding the walk: the localizability map
+
+Per cell of the site: how likely a short walk through it is to place the
+run, computed by the site from its own walks (cut into pieces, each
+registered against the rest, as the 11-16 experiment did by hand) and kept
+as a layer (`layers/localizability/`). The phone's first instruction in a
+new session is "walk toward the shed / along the fence", to the nearest
+well-matching area, with the map showing it, until a placement is clear.
+
+### Confirming on the overlay
+
+The best candidate is drawn over the camera, with 2.6's code: if the
+boundary lies on the fence and the ground's cells on the lawn, it's right.
+The user accepts it or asks for the next candidate (matching usually narrows
+to two or three). Whether a strong placement needs confirming at all is a
+decision below.
+
+### Once placed
+
+The run's AR session gets a placement in the site (its tracking frame to the
+site frame), kept with the site as a **provisional** visit: live guidance,
+the overlay and the next step's adding use it exactly as they use a step
+already added (D17, built). When the step is added, it's checked against the
+placement (`evaluate_alignment()`, as for walks of one session) and the
+provisional placement is replaced by the walk's own.
+
+If no placement is clear after a set distance (about 60 m walked), the run
+falls back to today's way: it's placed once its first step is added, and the
+app says so.
+
+### Not in this stage
+
+- **Visual place recognition** (matching camera images against keyframes
+  saved with the site's walks): a candidate if geometry alone isn't enough on
+  open lawn. Kept as a research track, measured with the same harness.
+- Non-rigid correction of drift within a run.
+- Relocalizing into a different site (picking the site from GPS is enough).
+
+## Measuring it first: the harness
+
+Before any phone work, a harness answers "would this have placed that
+walk, how soon, and was it right?" on recordings we have:
+
+- **Truth**: one site of every walk of the yard, from all days, placed by
+  `vg site add` and checked (fit statistics, and `vg site overlay` images on
+  each walk). Walks it refuses are left out of the truth set.
+- **Trials**: for each day, a site of the other days' walks; each walk of
+  the left-out day is replayed as the phone would, and the relocalizer is
+  run on its live map every 2 s. Also from several starting points along
+  each walk, as if the user had started there.
+- **Report**: per trial, the time and distance walked until the first clear
+  placement, whether it was right (within 0.5 m and 3° of the truth), and
+  the candidates along the way; overall, the share placed within 30 m and
+  60 m, and the wrong placements (the number that must be zero). Per
+  starting area: the localizability map's check.
+- `vg reloc eval SITE RECORDING... ` on the PC, like `vg live guidance`.
+
+## Rollout
+
+| # | Task | Done when |
+| --- | --- | --- |
+| 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason |
+| 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly |
+| 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area) |
+| 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it |
+| 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added |
+| 5.6 | **Return visit**: a run on another day, start to end, with the layers updated | D17 decided for relocalization |
+
+5.1-5.3 need no phone and no new walks: they can start now.
+
+## Decisions for Jacob
+
+1. **When it runs.** (a) Automatically, in the background of whatever step
+   a run starts with; or (b) as an explicit first step ("Find the site:
+   walk toward the shed"), with its own screen. *Recommended: (a), with the
+   guidance shown only while not yet placed*: no extra step to learn, and
+   the walk isn't wasted.
+2. **Confirming.** (a) Always ask the user to confirm on the overlay; or (b)
+   accept on its own when the placement is strong, and show it (the user can
+   reject). *Recommended: (a) at first*, until the harness and a few real
+   runs show how often strong placements are wrong; then (b).
+3. **The compass.** Use the magnetometer's heading as a prior (needs the
+   site's north, from its walks' magnetometer: the 11-20 walks on). Phones'
+   compasses are off near metal (a shed, a fence). *Recommended: yes, as a
+   narrowing prior with a wide margin (±30°), never a decider*, like GPS.
+4. **Visual place recognition.** Start it now as a research track, or only
+   if the harness shows geometry isn't enough. *Recommended: only if
+   needed*; the harness will say.
+5. **Target.** What counts as good enough for 5.2? *Proposed: placed
+   within 60 m walked in 80% of trials, never wrongly.*
+6. **Test walks.** Later (5.5, 5.6) it needs return visits recorded on
+   purpose: short runs started from different places in the yard, on a
+   few days. 5.1-5.3 need none.
+
+## Open questions
+
+- How far does a live map drift over the first 40-60 m, and does matching a
+  drifting map need the recent part weighted more?
+- How much does the yard change across seasons (leaves, plants grown or cut,
+  furniture moved), and do feature elements that were retired need leaving
+  out of the reference?
+- Can the relocalizer run on the phone fast enough every 2 s, with the live
+  map and labeling running too? (`register_map` on a full walk takes about
+  1 s on the PC.)
+- Should the localizability map also shape where boundary walks go, so new
+  sites are easy to return to?
