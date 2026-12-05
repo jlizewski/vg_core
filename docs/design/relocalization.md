@@ -1,6 +1,6 @@
 # Relocalization: placing a new run in the site (guided mapping stage 5)
 
-Status: Draft · Updated: 2026-12-04
+Status: Accepted (decisions 2026-12-04) · Updated: 2026-12-04
 
 ## Summary
 
@@ -140,17 +140,46 @@ walk, how soon, and was it right?" on recordings we have:
   run on its live map every 2 s. Also from several starting points along
   each walk, as if the user had started there.
 - **Report**: per trial, the time and distance walked until the first clear
-  placement, whether it was right (within 0.5 m and 3° of the truth), and
+  placement, whether it was right (within 1 m and 3° of the truth: the
+  truth itself is uncertain by up to about 0.6 m, see below), and
   the candidates along the way; overall, the share placed within 30 m and
   60 m, and the wrong placements (the number that must be zero). Per
   starting area: the localizability map's check.
 - `vg reloc eval SITE RECORDING... ` on the PC, like `vg live guidance`.
 
+### The truth set (5.1, built 2026-12-04)
+
+Every usable walk of the yard was replayed: 24, from 2026-10-09 to
+2026-12-04 (the 2026-11-20/21 recordings turned out to be of another place,
+and are left out). The yard's 17 were added to one site twice, with GPS
+hints and without. Seven agreed to within 7 cm and 0.5° (the **anchors**:
+the two long 11-09 walks, 10-09, the first 11-18 run and the 12-04 run).
+Each other walk was then added to the anchors alone, with and without GPS,
+so the order walks were added in couldn't decide its placement.
+
+| Walks | Truth | Uncertainty |
+| --- | --- | --- |
+| The 7 anchors | as placed (no GPS) | 0.01-0.07 m, ≤0.5° |
+| 10-10, 10-16 | placed without GPS, the same against both references | 0.57 m (10-10), 0.08 m |
+| 11-18, second run (2 walks), and its third fill | placed without GPS | 0.06-0.17 m, ≤1.1° |
+| 11-09-120459 (a short walk) | placed only with GPS, the same against both references | 0.12 m |
+| 4 short 11-09 walks | **left out**: with GPS they moved 0.5-3 m with the reference; without, refused | |
+
+So 14 walks over six days, in `vg_sites/reloc/` (`truth.csv`, and a README
+on how it was built). On the way, GPS did what the 11-16 experiment saw: it
+placed 10-10 and 10-16 2.7-3.8 m off, with worse fits than the GPS-free
+placements, and passing the checks; and walks only GPS could place moved by
+metres with the reference. GPS stays out of deciding.
+
+`vg site overlay --visit <walk>` draws a site on a walk's camera images at
+that walk's placement (for recordings with no tracking frame, and for
+checking a placement by eye).
+
 ## Rollout
 
 | # | Task | Done when |
 | --- | --- | --- |
-| 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason |
+| 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason: **done** (14 walks, six days) |
 | 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly |
 | 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area) |
 | 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it |
@@ -159,29 +188,25 @@ walk, how soon, and was it right?" on recordings we have:
 
 5.1-5.3 need no phone and no new walks: they can start now.
 
-## Decisions for Jacob
+## Decisions
 
-1. **When it runs.** (a) Automatically, in the background of whatever step
-   a run starts with; or (b) as an explicit first step ("Find the site:
-   walk toward the shed"), with its own screen. *Recommended: (a), with the
-   guidance shown only while not yet placed*: no extra step to learn, and
-   the walk isn't wasted.
-2. **Confirming.** (a) Always ask the user to confirm on the overlay; or (b)
-   accept on its own when the placement is strong, and show it (the user can
-   reject). *Recommended: (a) at first*, until the harness and a few real
-   runs show how often strong placements are wrong; then (b).
-3. **The compass.** Use the magnetometer's heading as a prior (needs the
-   site's north, from its walks' magnetometer: the 11-20 walks on). Phones'
-   compasses are off near metal (a shed, a fence). *Recommended: yes, as a
-   narrowing prior with a wide margin (±30°), never a decider*, like GPS.
-4. **Visual place recognition.** Start it now as a research track, or only
-   if the harness shows geometry isn't enough. *Recommended: only if
-   needed*; the harness will say.
-5. **Target.** What counts as good enough for 5.2? *Proposed: placed
-   within 60 m walked in 80% of trials, never wrongly.*
-6. **Test walks.** Later (5.5, 5.6) it needs return visits recorded on
-   purpose: short runs started from different places in the yard, on a
-   few days. 5.1-5.3 need none.
+Taken by Jacob on 2026-12-04, as recommended:
+
+1. **When it runs: automatically**, in the background of whatever step a
+   run starts with, with the guidance toward good areas shown only while the
+   run isn't placed yet. No separate "find the site" step.
+2. **Confirming: always on the overlay at first.** Accepting strong
+   placements on their own comes later, once the harness and a few real runs
+   show how often strong placements are wrong.
+3. **The compass: a narrowing prior**, ±30° around the magnetometer's
+   heading, never a decider (as GPS). Compasses are off near metal.
+4. **Visual place recognition: only if needed**, if the harness shows
+   geometry isn't enough.
+5. **Target for 5.2: placed within 60 m walked in 80% of trials, never
+   wrongly.**
+6. **Test walks: Jacob records return visits for 5.5 and 5.6** (short runs
+   started from different places, on a few days); 5.1-5.3 use the walks we
+   have.
 
 ## Open questions
 

@@ -134,11 +134,17 @@ against the site, guided toward parts that match well and confirmed on the
 overlay; then the overlay, live guidance and adding steps work from the
 start.
 
-- [ ] **Jacob: the six decisions** at the end of the plan (when it runs,
-      confirming, the compass, visual recognition, the target, test walks).
-- Then 5.1 (a truth set from every day's walks of the yard), 5.2 (the
-  relocalizer and `vg reloc eval` on the PC), 5.3 (the localizability map):
-  no phone or new walks needed.
+- [x] ~~Jacob: the six decisions~~ (2026-12-04): as recommended (automatic
+      in a run's first step, always confirmed on the overlay at first, the
+      compass as a ±30° prior, visual recognition only if needed, the target
+      60 m / 80% / never wrong, Jacob records return visits for 5.5-5.6).
+- [x] ~~5.1, the truth set~~ (2026-12-04): 14 walks of the yard over six days
+      (10-09 to 12-04) placed in one frame, in `vg_sites/reloc/`
+      (`truth.csv`); GPS placed two October walks 3-4 m off on the way.
+      The 2026-11-20/21 recordings are of another place: a second site,
+      if it's useful.
+- [ ] **Next: 5.2**, the relocalizer and `vg reloc eval` on the PC; then 5.3,
+      the localizability map. No phone or new walks needed.
 
 ## Follow-ups
 
