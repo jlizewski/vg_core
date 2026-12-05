@@ -74,10 +74,6 @@ Things only you can do, most pressing first.
       the line sits on the fence / lawn edge and stays put as you walk and
       turn; note anything that floats, drifts or is offset (a screenshot
       helps). Then pull the `logs` folder ("Overlay for frame" lines).
-- [ ] **A steep-tilt walk** (2 minutes, any step): hold the phone steeper
-      than usual, 60-80 degrees below the horizon (looking near your feet),
-      then `adb pull` the recording. No walk so far went past 60 degrees, so
-      the tilt gauge's upper limit is a guess until this.
 - [x] ~~Design decisions for the Flutter app~~ (2026-11-21): in
       [docs/design/phone-app.md](docs/design/phone-app.md), D18.
 - [ ] **Icons and graphics** for the app, whenever they're ready: launcher
@@ -169,6 +165,19 @@ start.
       weight 1: 14 of 39 trials right within 60 m (36%, from 31%), none
       wrongly; heights in the coarse search didn't help. `vg reloc eval
       --cache` now makes a matcher change a few minutes to measure.
+- [x] ~~First relocalization in the yard~~ (2026-12-05): placed twice (one
+      after 97 m, right; one after 47 m, a near miss, 7°); see
+      relocalization.md. The logs were lost to a layout error (fixed,
+      vg_flutter #9). "Find where to start" failed on the phone: try it
+      again with #9's build, and pull the logs.
+- [x] ~~A steep-tilt walk~~ (2026-12-05, `yard2`, 72-77°): better depth (two
+      to three times as many confident readings) but half the ground per
+      frame. The gauge's green 40-55 stands; above 65 is slow rather than
+      bad: worth making the upper amber wider (to 70?) — Jacob's call.
+- [ ] **Kick-starters for relocalization** (Jacob's idea): a GPS circle on
+      the map the user drags to where they are, as a switchable hint; later
+      structures. Planned in relocalization.md; first measured offline with
+      simulated taps. Not started.
 - [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
       works), on a day other than the
       site's walks:
