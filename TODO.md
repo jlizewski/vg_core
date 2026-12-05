@@ -214,12 +214,17 @@ points on structure: the house wall, the fences). So the plan adds
 **facades** (a wall's base line and the height along it, traced against
 the sky) and builds them first; footprints wait for a site with a shed.
 
-- [ ] **Jacob: the six decisions** in structures.md (facades first; what
-      counts; tracing by segmentation; 30 cm at the eaves; the profile
-      along the facade only; structures before the skyline and sun map).
-      Also useful: a few heights measured by hand (the eaves, a fence
-      top) as the check for 3.1.
-- [ ] 3.1, rooflines from the existing walks (offline, can start now).
+- [x] ~~Jacob: the six decisions~~ (2026-12-05): as recommended.
+- [x] ~~3.1, rooflines from the existing walks~~ (2026-12-05): `vg roofline`.
+      Where checkable (fence tops, which depth maps too) the rooflines are
+      unbiased (-0.01 m) and off by 0.21 m within 5 m of the camera, 0.31 m
+      overall; walks agree to 0.1-0.3 m. But walks rarely see a structure's
+      top (sky in 10-20% of frames): the house's top by one walk only
+      (3.2-4.7 m). The boundary's structure stretches are mostly fences: the
+      base comes from the semantic map's structure cells instead.
+- [ ] **Jacob: a few heights by hand** (the house's eaves at two or three
+      places, a fence top), the check for the house's rooflines.
+- [ ] 3.2, the structures layer.
 
 ## Follow-ups
 
