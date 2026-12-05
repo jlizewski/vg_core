@@ -111,6 +111,10 @@ class Relocalizer {
   // Meters walked when it became clear.
   double placed_at() const { return placed_at_; }
   const std::vector<RelocalizationTry>& tries() const { return tries_; }
+  // Where a GPS position (degrees) is in the site (site_position_of_gps):
+  // where to draw GPS's circle for the user to drag to where they are.
+  std::optional<Eigen::Vector2d> site_position_of_gps(double latitude, double longitude) const;
+  const RelocalizationConfig& config() const { return config_; }
 
  private:
   const Site& site_;

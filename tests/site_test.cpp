@@ -471,4 +471,30 @@ TEST(SiteModelTest, ShowsTheGroundLayerWhatStandsOnItAndTheBoundary) {
   fs::remove_all(root);
 }
 
+TEST(SiteGps, PlacesAGpsPositionThroughTheWalksGps) {
+  // Two walks: one with a loose heading, one with a sure one, turned 90
+  // degrees in the site. A point 10 m north of the sure walk's origin lands
+  // through that walk: with heading -90 deg (enu = Rz(heading) world) its
+  // world's +x points south, so north is world -x, then turned into the site.
+  std::vector<vg::SiteVisit> visits(2);
+  visits[1].site_from_map.yaw = 3.14159265358979323846 / 2.0;
+  visits[1].site_from_map.translation = Eigen::Vector3d(5.0, 1.0, 0.0);
+  std::vector<std::optional<vg::GeoReference>> geo(2);
+  geo[0] = vg::GeoReference{};
+  geo[0]->latitude = 45.0;
+  geo[0]->heading_sigma = 1.0;
+  geo[1] = vg::GeoReference{};
+  geo[1]->latitude = 45.0;
+  geo[1]->longitude = -75.0;
+  geo[1]->heading = -3.14159265358979323846 / 2.0;
+  geo[1]->heading_sigma = 0.05;
+  const double north = 10.0 / 111'320.0;
+  const auto p = vg::site_position_of_gps(visits, geo, 45.0 + north, -75.0);
+  ASSERT_TRUE(p.has_value());
+  // World (-10, 0), turned 90 degrees: (0, -10), shifted.
+  EXPECT_NEAR(p->x(), 5.0, 0.01);
+  EXPECT_NEAR(p->y(), -9.0, 0.01);
+  EXPECT_FALSE(vg::site_position_of_gps(visits, {std::nullopt, std::nullopt}, 45.0, -75.0));
+}
+
 }  // namespace

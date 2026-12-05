@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 3
+#define VG_C_API_VERSION 4
 
 typedef int32_t vg_status;
 enum {
@@ -733,6 +733,12 @@ typedef struct vg_relocalization_state {
   double overlap;      /* share of the live map within 1 m of the site */
   double inliers_30cm; /* share of that within 0.3 m */
   double rival_ratio;  /* points lined up over the best rival's (0: no rival) */
+  /* With a position hint (since API version 4): the best fit putting the
+   * walker outside the hint's circle, over the candidate's (0: none), and
+   * whether that refused the try (the walk fits better away from where the
+   * user said they are: tell them, and let them move the hint). */
+  double outside_ratio;
+  int32_t hint_disagrees;
 } vg_relocalization_state;
 
 /* Loads the site's walks as the reference (seconds, for a site of many
@@ -744,6 +750,23 @@ VG_API void vg_relocalizer_free(vg_relocalizer* relocalizer);
  * clear on its own. */
 VG_API vg_status vg_relocalizer_set_heading(vg_relocalizer* relocalizer, double yaw,
                                             double sigma);
+/* A kick-starter (since API version 4): the user says that a point of the
+ * walk's world (world_x, world_y: e.g. where the camera was when they set
+ * it) is at (site_x, site_y) in the site, to within radius meters (e.g. by
+ * dragging GPS's circle on the site's map to where they stand). Tries choose
+ * among placements putting it inside the circle, and are refused when one
+ * outside fits clearly better (hint_disagrees). It can't make a fit clear on
+ * its own. A new call replaces the hint; radius 0 removes it. */
+VG_API vg_status vg_relocalizer_set_position(vg_relocalizer* relocalizer, double site_x,
+                                             double site_y, double world_x, double world_y,
+                                             double radius);
+/* Where a GPS position (degrees) is in the site, through the site's walks'
+ * GPS: where to draw GPS's circle on the site's map (a few meters off, as
+ * phone GPS is). VG_ERROR_FAILED if no walk of the site has GPS. Since API
+ * version 4. */
+VG_API vg_status vg_relocalizer_site_position_of_gps(const vg_relocalizer* relocalizer,
+                                                     double latitude, double longitude,
+                                                     double* site_x, double* site_y);
 /* A GPS fix of the walk, on the same clock as the poses fed to the live map:
  * orders near ties; it can't make a fit clear on its own. */
 VG_API vg_status vg_relocalizer_add_gps(vg_relocalizer* relocalizer, const vg_gps_fix* fix);

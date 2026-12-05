@@ -385,7 +385,7 @@ Follow-ups: a step of a relocalized session could be refined from the
 accepted placement (a fine fit started there) rather than only checked,
 so a near miss like run 3 is corrected once the step is added.
 
-### Kick-starters (Jacob's idea, 2026-12-05; planned, not started)
+### Kick-starters (Jacob's idea, 2026-12-05; the map screen built, not yet tried)
 
 Help for the search's start, as switchable modules, each giving a hint of
 where the walker is, never the answer:
@@ -457,6 +457,20 @@ geometry that can't find the right place can't contradict a wrong tap. So
 a tap is safe to offer when it is honest to within the circle, and nearly
 so otherwise; the screen should make the circle generous (8 m) and say
 when a try was refused for disagreeing with it.
+
+**The map screen (2026-12-05)**: C API version 4 adds
+`vg_relocalizer_set_position` (a site point and the walk's world point it
+is, a radius; 0 removes it), `vg_relocalizer_site_position_of_gps` (where a
+GPS position is in the site, through the site walk with the surest GPS
+heading: the circle's middle), and `outside_ratio` / `hint_disagrees` in the
+state. On the phone (vg_flutter), while searching, the relocalization panel
+offers "Mark where I am": the site's map with GPS's circle (blue, updated
+every few seconds) and the user's mark (green, 8 m circle), moved by a tap
+or a press and drag; "I'm here" ties the mark to the camera's position at
+that moment. A try refused for disagreeing says so on the panel ("the site
+doesn't match around where you marked"), with "Move my mark" and, on the
+map, "Clear my mark". The hint is one kick-starter; structures (later) would
+set the same prior.
 
 ## Rollout
 
