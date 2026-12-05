@@ -56,9 +56,16 @@ class Workspace:
 
     def recording(self, name: str) -> Path:
         path = self.recordings / name
-        if not name.endswith(RECORDING_SUFFIX) or "/" in name or "\\" in name or not path.is_file():
+        if not name.endswith(RECORDING_SUFFIX) or "/" in name or "\\" in name:
             raise ValueError(f"no recording {name}")
-        return path
+        if path.is_file():
+            return path
+        # Renamed since (tagged: shed-recording-...): the one of the same stamp.
+        stamp = _stamp(name)
+        found = sorted(self.recordings.glob(f"*recording-{stamp}{RECORDING_SUFFIX}")) if stamp else []
+        if len(found) != 1:
+            raise ValueError(f"no recording {name}")
+        return found[0]
 
     def site(self, name: str) -> Path:
         if not valid_name(name):
@@ -88,7 +95,9 @@ def list_recordings(ws: Workspace) -> list[dict]:
     used: dict[str, list[str]] = {}
     for site in list_sites(ws):
         for walk in site["walks"]:
-            used.setdefault(walk["session"], []).append(f"{site['name']}/{walk['name']}")
+            # By stamp: a recording tagged after its walk was built is renamed.
+            used.setdefault(walk["stamp"] or walk["session"], []).append(
+                f"{site['name']}/{walk['name']}")
     out = []
     for path in ws.recordings.glob("*" + RECORDING_SUFFIX):
         stamp = _stamp(path.name)
@@ -99,7 +108,7 @@ def list_recordings(ws: Workspace) -> list[dict]:
             "tag": tags.get(stamp, ""),
             "size_mb": round(path.stat().st_size / 1e6, 1),
             "labels_csv": labels_csv.is_file(),
-            "walks": used.get(path.name, []),
+            "walks": used.get(stamp or path.name, []),
         })
     out.sort(key=lambda r: r["stamp"], reverse=True)
     return out
