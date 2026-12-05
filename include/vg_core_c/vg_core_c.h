@@ -662,6 +662,44 @@ VG_API vg_status vg_site_add_edit(const char* site_dir, int32_t kind, const doub
 VG_API vg_status vg_site_delete_edit(const char* site_dir, const char* id, vg_log_fn log,
                                      void* user_data);
 
+/* ---- Site overlay ------------------------------------------------------- */
+
+/* What to draw over the camera image (include/vg_core/site_overlay.hpp): the
+ * site's boundary as a line on the ground and its ground states as cells on
+ * the ground, in the world frame of a tracking session (vg's: z up, meters),
+ * so the user can check them by looking. Works once a walk recorded in that
+ * session is in the site (as for live guidance). Since API version 3. */
+typedef struct vg_site_overlay vg_site_overlay;
+
+typedef struct vg_overlay_point {
+  double x, y, z;
+  int32_t edge; /* VG_EDGE_* of the stretch it's on */
+} vg_overlay_point;
+
+typedef struct vg_overlay_cell {
+  double x, y, z; /* the cell's center, on the ground */
+  /* Its corners (x, y, z each), counter-clockwise; neighbors share theirs, so
+   * the cells draw as one surface over the ground. */
+  double corners[4][3];
+  int32_t state; /* VG_GROUND_* (never VG_GROUND_OUTSIDE) */
+} vg_overlay_cell;
+
+/* VG_ERROR_FAILED if the site has no ground layer yet or no walk recorded in
+ * tracking_frame. */
+VG_API vg_status vg_site_overlay_open(const char* site_dir, const char* tracking_frame,
+                                      vg_site_overlay** out);
+VG_API void vg_site_overlay_free(vg_site_overlay* overlay);
+/* The boundary as a closed line (the last point repeats the first), with a
+ * point every 25 cm or so; count 0 with no boundary. Owned by the overlay. */
+VG_API vg_status vg_site_overlay_boundary(const vg_site_overlay* overlay,
+                                          const vg_overlay_point** points, size_t* count);
+/* The ground cells inside the boundary, squares of cell_size meters whose
+ * sides run along yaw (radians, counter-clockwise from the world's x) and
+ * across it. Owned by the overlay. */
+VG_API vg_status vg_site_overlay_cells(const vg_site_overlay* overlay,
+                                       const vg_overlay_cell** cells, size_t* count,
+                                       double* cell_size, double* yaw);
+
 /* ---- Segmentation ------------------------------------------------------ */
 
 /* Labels depth images with vg_semantic_class values from the camera image

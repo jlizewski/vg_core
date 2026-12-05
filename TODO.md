@@ -55,9 +55,9 @@ Things only you can do, most pressing first.
       about 19% first, as on the PC.
 - [ ] **Merge the open pull requests**, in this order, vg_core's with a
       **merge commit** (not squash or rebase: vg_flutter's submodule points
-      at their commits): vg_core #20, then #21 (segmentation, based on #20);
-      then vg_flutter #1, #2 (edits), #3 (export), #4 (segmentation), each
-      based on the one before; vg_vision #3 any time.
+      at their commits): vg_core #20, #21 (segmentation), #22 (overlay);
+      then vg_flutter #1, #2 (edits), #3 (export), #4 (segmentation), #5
+      (overlay); each based on the one before; vg_vision #3 any time.
 - [ ] **Mark the leaf pile on the phone** (2.5d), from `app/site-edits`
       (`flutter run`): open the yard, the pencil (top right), **Not ground**,
       tap the pile's corners on the map, a note, **Save** (10-20 s while the
@@ -77,6 +77,14 @@ Things only you can do, most pressing first.
       line. Then `adb pull` the recording and the `logs` folder; on the PC
       `python -m vg_tools.cli mcap stats <recording>.vgcap.mcap` should show
       the labels.
+- [ ] **The overlay on the phone** (2.6), from `app/overlay`: in the yard,
+      Start a run and record a boundary walk (or any step). Once it's added,
+      the camera shows the site: the boundary as a white line on the ground
+      (magenta where assumed) and the ground tinted (light cyan measured,
+      yellow holes), with Boundary / Ground switches at the top right. Check
+      the line sits on the fence / lawn edge and stays put as you walk and
+      turn; note anything that floats, drifts or is offset (a screenshot
+      helps). Then pull the `logs` folder ("Overlay for frame" lines).
 - [ ] **A steep-tilt walk** (2 minutes, any step): hold the phone steeper
       than usual, 60-80 degrees below the horizon (looking near your feet),
       then `adb pull` the recording. No walk so far went past 60 degrees, so
@@ -122,7 +130,7 @@ Things only you can do, most pressing first.
 | 2.5e | Export: the site page's share button zips the site (and, if chosen, its recordings) as `sites/<site>/` + `recordings/`, through the share sheet; then offers to delete the recordings the site no longer needs (never the only copy of a walk that didn't line up) | ✅ vg_flutter `5a1494d` (branch `app/site-export`); the 12-04 yard with its recordings (2.3 GB) zips in 4 s on the PC, unzips identical, the dashboard reads it; ⏳ on the phone | The dashboard opens a site exported from the phone |
 | 2.5f | **Next** (when the graphics are ready; otherwise the segmentation port or 2.6). Your icons and graphics in place | waits on the graphics | The app looks as designed |
 | — | Segmentation on the phone: vg_android's model (DeepLabV3, ADE20K) through vg_core, not ported Kotlin: a LiteRT backend (`vg_core_litert`, GPU else CPU, Android only) and `vg_segmenter_*` in the C API (version 3); the recorder labels depth images on a segmentation thread, as many as it keeps up with | ✅ vg_core `78194c0` (branch `stage2/segmentation`, #21); vg_flutter `9254ed3` (branch `app/segmentation`, #4); ⏳ on the phone | vg_flutter's recordings carry labels again |
-| 2.6 | Over the camera, drawn in the camera's GL renderer: first the walked boundary as a line on the ground (Jacob's idea, 2026-12-04: inspect it in-world), then the ground states | | You can check the boundary and what the phone thinks is ground by looking |
+| 2.6 | Over the camera, drawn in the camera's GL renderer: the boundary as a ribbon on the ground (Jacob's idea, 2026-12-04: inspect it in-world) and the ground states as a see-through surface, in a camera palette, with switches; in the AR session's world once a step of the run is in the site (`site_overlay`, `vg_site_overlay_*`); `vg site overlay` draws it on a recording's images to check on the PC (the 12-04 yard: on the fence and lawn edge) | ✅ vg_core `284b9b0` (branch `stage2/overlay`, #22); vg_flutter `08e88ab` (branch `app/overlay`, #5); ⏳ on the phone | You can check the boundary and what the phone thinks is ground by looking |
 | stretch | The site's 3D model over the camera | | You can see what's mapped from where you stand |
 | 2.7 | Wrap-up: docs; D14 for the ground steps and D17 within a run | | Docs match the code |
 
