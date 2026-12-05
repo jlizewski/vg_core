@@ -299,7 +299,13 @@ gap was a bug in windowed builds, found this way: a map of part of a walk
 (build.from/to) still wrote the whole walk's path, which the terrain stage
 fits to, so 5.2's windows knew where the walk went next. Fixed (only the
 window's path is written); 5.2's numbers were a little optimistic at short
-distances, and are re-measured with the live input.
+distances. Re-measured with the live input (`vg reloc eval --input live`,
+GPS, the relocalizer's rule), as the phone will compute it: **12 of 39
+trials placed right within 60 m (31%)**, 7 near, none gross (was 17, 44%,
+with the whole path); the best fit was ever right within 60 m in 26 trials,
+as before, and no other rule did much better (13). So the honest figure
+for map matching from anywhere on this yard is about a third; starting
+where the localizability map is high is what 5.3 showed helps.
 
 ### On the phone (5.5, built 2026-12-05; not yet tried in the yard)
 
@@ -328,7 +334,7 @@ distances, and are re-measured with the live input.
 | # | Task | Done when |
 | --- | --- | --- |
 | 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason: **done** (14 walks, six days) |
-| 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly: **built; 44% within 60 m, none wrongly** (see above) |
+| 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly: **built; 44% within 60 m, none wrongly; 31% re-measured as the phone computes it (5.4)** |
 | 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area): **done: it does (AUC 0.72)**; on the dashboard's map (its Localizability button makes it) |
 | 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it: **done** |
 | 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added: **built**; ⏳ the yard |

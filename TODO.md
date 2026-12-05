@@ -160,8 +160,9 @@ start.
       map builder, the candidate's overlay, `vg_site_place_tracking_frame`
       (kept in relocalized.csv; live guidance, the overlay and adding steps
       honor it), the localizability layer. Found and fixed on the way: a
-      windowed build wrote the whole walk's path (5.2 was a little
-      optimistic at short distances; being re-measured).
+      windowed build wrote the whole walk's path. Re-measured as the phone
+      computes it: 12 of 39 trials placed right within 60 m (31%, was 44%),
+      none wrongly.
 - [x] ~~5.5, the phone~~ (2026-12-05): built (vg_flutter `app/relocalization`);
       not yet tried in the yard.
 - [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
