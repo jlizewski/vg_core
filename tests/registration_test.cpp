@@ -280,6 +280,30 @@ TEST(RegistrationTest, AWrongWalkerHintIsRefusedNotFollowed) {
   EXPECT_NE(wrong.problem.find("hint"), std::string::npos) << wrong.problem;
 }
 
+TEST(RegistrationTest, RefinesAKnownAlignmentThatsALittleOff) {
+  // Relocalization placed a walk from its first meters, 0.4 m and 3 degrees
+  // off: the fine fit from there, with the whole walk, lines it up.
+  const auto reference = walk({});
+  const auto world_from_map = transform(25, 3.0, -2.0, 0.0);
+  const auto map = walk(world_from_map);
+  vg::MapTransform start = world_from_map;
+  start.yaw += 3.0 * 3.14159265358979323846 / 180.0;
+  start.translation += Eigen::Vector3d(0.3, -0.25, 0.0);
+  const auto r = vg::refine_alignment(reference, map, start);
+  EXPECT_TRUE(r.accepted) << r.problem;
+  EXPECT_LT((r.reference_from_map.translation - world_from_map.translation).head<2>().norm(), 0.1);
+  EXPECT_NEAR(r.reference_from_map.yaw, world_from_map.yaw, 0.5 * 3.14159265358979323846 / 180.0);
+  EXPECT_GT(r.moved, 0.2);
+  EXPECT_NEAR(r.turned, -3.0 * 3.14159265358979323846 / 180.0, 0.5 * 3.14159265358979323846 / 180.0);
+
+  // Placed at the wrong place, 6 m off: refining can't save it.
+  start = world_from_map;
+  start.translation += Eigen::Vector3d(6.0, 0.0, 0.0);
+  const auto wrong = vg::refine_alignment(reference, map, start);
+  EXPECT_GT((wrong.reference_from_map.translation - world_from_map.translation).head<2>().norm(),
+            1.0);
+}
+
 TEST(RegistrationTest, RefusesWalksThatDontOverlap) {
   const auto reference = walk({}, [](double x, double) { return x < 7.0; });
   const auto r = vg::register_map(reference, walk({}, [](double x, double) { return x > 9.0; }));

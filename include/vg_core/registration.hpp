@@ -68,6 +68,15 @@ struct RegistrationConfig {
   // site (their recordings' tracking_frame match) is placed as that visit,
   // with no search, if it fits there (see Site::add).
   bool use_tracking_frame = true;
+  // A walk of a tracking session relocalization placed (Site::
+  // place_tracking_frame) is refined from that placement with the fine fit
+  // (refine_alignment()): the placement came from the walk's first meters.
+  // A refinement moving the walk's points more than max_refine_move meters
+  // on average, or turning it more than max_refine_turn_deg, disagrees with
+  // relocalization: the walk is searched for as any other.
+  bool refine_relocalized = true;
+  double max_refine_move = 1.5;
+  double max_refine_turn_deg = 5.0;
   // 1-sigma error of a walk's GPS position relative to another's, in meters.
   // Walks minutes apart share most of their GPS error: three on one day
   // landed 2.7-4.2 m from where GPS put them.
@@ -167,6 +176,10 @@ struct RegistrationResult {
   // With a walker hint: the support of the best fit putting the walker outside
   // the circle over the chosen one's (0 if none fit there).
   double outside_ratio = 0.0;
+  // refine_alignment(): how far the fine fit moved the map's points from the
+  // alignment it started at, on average (m), and turned it (radians).
+  double moved = 0.0;
+  double turned = 0.0;
   // Whether it passed the acceptance checks; why not, if it didn't.
   bool accepted = false;
   std::string problem;
@@ -206,6 +219,15 @@ struct RegistrationPrior {
 RegistrationResult evaluate_alignment(const RegistrationInput& reference,
                                       const RegistrationInput& map, const MapTransform& alignment,
                                       const RegistrationConfig& config = {});
+
+// The fine fit from a known alignment, with no search, judged as
+// evaluate_alignment() judges one, and how far it moved (moved, turned). E.g.
+// a walk relocalization placed from its first meters, refined with the whole
+// walk once it's added (the placement can be a little off: a short live map
+// pins its heading loosely).
+RegistrationResult refine_alignment(const RegistrationInput& reference,
+                                    const RegistrationInput& map, const MapTransform& start,
+                                    const RegistrationConfig& config = {});
 
 // Registers map into reference.
 RegistrationResult register_map(const RegistrationInput& reference, const RegistrationInput& map,

@@ -183,6 +183,13 @@ start.
       0.9): honest taps lose nothing; wrong taps' forced placements 8-9 ->
       0-1. Map screen built (C API 4; vg_flutter "Mark where I am", 8 m
       circle). Next: Jacob tries it in the yard.
+- [x] ~~5.6, return visits~~ (2026-12-05): a relocalized run's first step
+      is refined from the accepted placement with the whole step
+      (refine_alignment), not only checked there; later steps follow it.
+      Over the truth set's tries: right placements 0.42 -> 0.29 m mean
+      error over the walk, 29 of 63 near ones become right, none made
+      worse by more than 9 cm; it neither rescues nor catches wrong places
+      (the clear rule's job). The check is a whole return visit in the yard.
 - [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
       works), on a day other than the
       site's walks:

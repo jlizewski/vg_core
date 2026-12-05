@@ -198,7 +198,8 @@ class Site {
   RegistrationResult fit(const std::filesystem::path& package, MapPackage& map,
                          const RegistrationInput& input, const RegistrationConfig& config,
                          std::ostream& log,
-                         const std::optional<MapTransform>& known = std::nullopt) const;
+                         const std::optional<MapTransform>& known = std::nullopt,
+                         bool refine = false) const;
 
   std::filesystem::path dir_;
   std::vector<SiteVisit> visits_;
