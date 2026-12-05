@@ -1,6 +1,6 @@
 # Stage 3: structures
 
-Status: **Draft** (2026-12-05), for Jacob's decisions. Follows
+Status: **Accepted** (2026-12-05: the six decisions as recommended); 3.1 done. Follows
 [guided-mapping.md](guided-mapping.md) (step 4, "Structures", and rollout
 stage 3), with what the yard's data says about it.
 
@@ -44,7 +44,7 @@ first one built, since it's what the yard has.
 
 | Kind | What it is | Where it comes from | In the yard |
 | --- | --- | --- | --- |
-| **Facade** | a wall's base line in the site frame, and the height of what stands on it along its length (a roofline profile: eaves, gables, a fence's top) | the base: a boundary *structure* stretch, or a wall line in the features layer; the height: traced from stations | the house wall, the fences |
+| **Facade** | a wall's base line in the site frame, and the height of what stands on it along its length (a roofline profile: eaves, gables, a fence's top) | the base: the semantic map's structure cells (3.1: the boundary's structure stretches are mostly fences); the height: traced from stations | the house wall, the fences |
 | **Footprint** | a closed polygon, extruded to a height with a roof profile | a big covered region of the ground layer, refined by the vertical surfaces at its edge; the height: traced from stations on one or two sides | none (a shed or garage elsewhere) |
 
 A facade is what's seen of a structure from the site: one face. For the
@@ -90,6 +90,45 @@ top in many frames (they're looking down at the ground, but not always), so
 a profile can be made from the walks alone, offline. That's the first thing
 to try (3.1): it needs no new recordings, and it says how good the
 segmentation's boundary is before a station is designed around it.
+
+## 3.1: rooflines from the existing walks (2026-12-05)
+
+`vg roofline <site> <out> --recordings DIR`: each walk replayed; per frame
+and image column, where structure meets the sky's lowest edge (structure
+within 3 pixels under it: a fringe of tree or unknown pixels often lies
+between), a ray into the site; where it meets a wall's base (the first
+structure cell of the site's semantic map along it), the roofline's height
+there above the ground layer. On `yard-guided` (five walks, 11-18) and the
+12-05 `yard` (three relocalization walks with labels; the 12-04 walks had
+none):
+
+- **The walks rarely look at a structure's top.** Labels are 160 x 90 (the
+  depth image's). Sky is in 10-20% of the 11-18 walks' frames (42% of a
+  12-05 walk's): the camera looks down, as the tilt gauge asks. Per walk,
+  128-289 image columns have structure under the sky's edge (781 and 639 on
+  the 12-05 walks), against 26-94 with tree (2231 and 823 on 12-05: trees
+  make most of the yard's skyline).
+- **The heights are right where they can be checked.** Most hits on the
+  11-18 walks are fence tops (0.6-1.4 m), which depth maps too: against the
+  site's feature heights at the same place, the rooflines are unbiased
+  (median -0.01 m) and off by 0.31 m (median; 0.21 m within 5 m of the
+  camera, 0.70 m at the 90th percentile; 402 hits). Walks agree with each
+  other to 0.1-0.3 m where several saw the same 2 m of fence.
+- **The house's top was seen by one walk only**: 3.2-4.7 m, 7-14 m away
+  (a 12-05 walk that looked up more), so nothing to check it against yet;
+  there the rooflines are a metre above depth's features, as they should
+  be (depth only reaches the wall's lower part). Jacob's hand-measured
+  eaves are the check.
+- **The boundary's structure stretches are the wrong base.** They're mostly
+  fences: rays to the house's roofline cross the boundary elsewhere (with
+  the whole boundary as the base, 799 of a walk's 938 rays met it; with its
+  structure stretches, 38). The semantic map's structure cells work: the
+  base is where the ray first meets one.
+
+So: the method works (unbiased, 0.2-0.3 m near), but tall structures need
+stations (3.3-3.4) to be seen at all, and a facade's base comes from the
+semantic map's structure cells (and the 3D map's vertical surfaces), not
+from the boundary.
 
 ## The structures layer
 
