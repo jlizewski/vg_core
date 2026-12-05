@@ -205,6 +205,22 @@ start.
      lines: each try, how long it took).
   Start a few runs from different places, green and not.
 
+## Next: stage 3, structures (planning)
+
+Plan: [docs/design/structures.md](docs/design/structures.md) (Draft,
+2026-12-05). The yard has no free-standing structure (its biggest covered
+region is 1.6 m²); its structures are at the edge (79 of 189 boundary
+points on structure: the house wall, the fences). So the plan adds
+**facades** (a wall's base line and the height along it, traced against
+the sky) and builds them first; footprints wait for a site with a shed.
+
+- [ ] **Jacob: the six decisions** in structures.md (facades first; what
+      counts; tracing by segmentation; 30 cm at the eaves; the profile
+      along the facade only; structures before the skyline and sun map).
+      Also useful: a few heights measured by hand (the eaves, a fence
+      top) as the check for 3.1.
+- [ ] 3.1, rooflines from the existing walks (offline, can start now).
+
 ## Follow-ups
 
 Small things noticed along the way, not yet scheduled.
