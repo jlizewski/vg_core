@@ -1,0 +1,137 @@
+// The C API's relocalization: vg::Relocalizer behind a handle, fed from a
+// live map builder; placing a tracking frame; the localizability layer.
+
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <sstream>
+#include <vector>
+
+#include "common.hpp"
+#include "map_builder_handle.hpp"
+#include "vg_core/geo_reference.hpp"
+#include "vg_core/relocalizer.hpp"
+#include "vg_core/site.hpp"
+
+using vg::c_api::guard;
+using vg::c_api::require;
+
+struct vg_relocalizer {
+  vg_relocalizer(std::filesystem::path dir, std::ostream& log)
+      : site(std::move(dir)), relocalizer(site, vg::RelocalizationConfig{}, log) {}
+  vg::Site site;
+  vg::Relocalizer relocalizer;
+  std::optional<vg::HeadingPrior> heading;
+  std::vector<vg::GpsFix> fixes;
+};
+
+namespace {
+
+vg_site_placement to_c(const vg::MapTransform& t) {
+  return {t.yaw, t.translation.x(), t.translation.y(), t.translation.z()};
+}
+
+}  // namespace
+
+vg_status vg_relocalizer_open(const char* site_dir, vg_relocalizer** out) {
+  return guard([&] {
+    const auto dir = vg::c_api::path_of(site_dir, "site_dir");
+    require(out, "out");
+    if (vg::Site(dir).visits().empty()) {
+      throw std::runtime_error("relocalizer: " + dir.string() + " has no walks to place against");
+    }
+    std::ostringstream log;
+    *out = new vg_relocalizer(dir, log);
+  });
+}
+
+void vg_relocalizer_free(vg_relocalizer* relocalizer) { delete relocalizer; }
+
+vg_status vg_relocalizer_set_heading(vg_relocalizer* relocalizer, double yaw, double sigma) {
+  return guard([&] {
+    require(relocalizer, "relocalizer");
+    if (!(sigma > 0.0) || !std::isfinite(yaw)) {
+      throw std::invalid_argument("heading: yaw must be finite and sigma positive");
+    }
+    relocalizer->heading = vg::HeadingPrior{yaw, sigma};
+  });
+}
+
+vg_status vg_relocalizer_add_gps(vg_relocalizer* relocalizer, const vg_gps_fix* fix) {
+  return guard([&] {
+    require(relocalizer, "relocalizer");
+    require(fix, "fix");
+    vg::GpsFix gps;
+    gps.timestamp = fix->timestamp_ns;
+    gps.latitude = fix->latitude;
+    gps.longitude = fix->longitude;
+    gps.altitude = fix->altitude;
+    for (int r = 0; r < 3; ++r) {
+      for (int c = 0; c < 3; ++c) {
+        gps.position_covariance(r, c) = fix->position_covariance[r * 3 + c];
+      }
+    }
+    relocalizer->fixes.push_back(gps);
+  });
+}
+
+vg_status vg_relocalizer_try(vg_relocalizer* relocalizer, const vg_map_builder* live,
+                             vg_relocalization_state* out) {
+  return guard([&] {
+    require(relocalizer, "relocalizer");
+    require(live, "live");
+    require(out, "out");
+    // The live map as registration takes it, from its volume and path.
+    std::vector<Eigen::Vector3d> path;
+    path.reserve(live->path.size());
+    double walked = 0.0;
+    for (std::size_t i = 0; i < live->path.size(); ++i) {
+      path.push_back(live->path[i].world_from_frame.translation());
+      if (i > 0) {
+        walked += (path[i] - path[i - 1]).head<2>().norm();
+      }
+    }
+    const vg::RegistrationInput input =
+        vg::live_registration_input(live->builder.volume(), path);
+    const auto geo = vg::estimate_geo_reference(relocalizer->fixes, live->path);
+    const vg::RelocalizationTry& t =
+        relocalizer->relocalizer.attempt(input, geo, walked, relocalizer->heading);
+
+    vg_relocalization_state state{};
+    const auto& placement = relocalizer->relocalizer.placement();
+    state.placed = placement ? 1 : 0;
+    if (placement) {
+      state.placement = to_c(*placement);
+      state.placed_at_m = relocalizer->relocalizer.placed_at();
+    }
+    state.walked_m = walked;
+    state.tries = static_cast<int32_t>(relocalizer->relocalizer.tries().size());
+    state.has_candidate = t.result.judged ? 1 : 0;
+    state.candidate = to_c(t.result.reference_from_map);
+    state.overlap = t.result.overlap;
+    state.inliers_30cm = t.result.inliers_30cm;
+    state.rival_ratio = t.result.rival_ratio;
+    *out = state;
+  });
+}
+
+vg_status vg_site_place_tracking_frame(const char* site_dir, const char* tracking_frame,
+                                       const vg_site_placement* placement) {
+  return guard([&] {
+    const auto dir = vg::c_api::path_of(site_dir, "site_dir");
+    require(tracking_frame, "tracking_frame");
+    require(placement, "placement");
+    vg::MapTransform t;
+    t.yaw = placement->yaw;
+    t.translation = Eigen::Vector3d(placement->x, placement->y, placement->z);
+    vg::Site(dir).place_tracking_frame(tracking_frame, t);
+  });
+}
+
+vg_status vg_site_make_localizability(const char* site_dir, vg_log_fn log, void* user_data) {
+  return guard([&] {
+    const auto dir = vg::c_api::path_of(site_dir, "site_dir");
+    vg::c_api::Log out(log, user_data);
+    vg::Site(dir).make_localizability_layer(out.stream());
+  });
+}

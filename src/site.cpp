@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <limits>
 #include <locale>
@@ -326,19 +327,30 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
         break;
       }
     }
+    // Its tracking session's placement: a visit's of the same session, else
+    // where relocalization placed the session.
+    std::optional<MapTransform> session;
+    std::string session_source;
     if (same != nullptr) {
-      result = fit(package, map, input, config, log, same->site_from_map);
+      session = same->site_from_map;
+      session_source = "the same tracking session as " + same->package.generic_string();
+    } else if (config.use_tracking_frame) {
+      session = relocalized_placement(frame);
+      session_source = "a tracking session relocalization placed";
+    }
+    if (session) {
+      result = fit(package, map, input, config, log, *session);
       if (result.accepted || !result.judged) {
         // Too little to judge isn't evidence against the tracking session.
-        log << "site: " << package.string() << " was recorded in the same tracking session as "
-            << same->package.generic_string() << ": placed in its frame"
+        log << "site: " << package.string() << " was recorded in " << session_source
+            << ": placed in its frame"
             << (result.judged ? "" : " (too little to check the fit there)") << std::endl;
         result.accepted = true;
         result.problem.clear();
       } else {
-        log << "site: " << package.string() << " shares a tracking session with "
-            << same->package.generic_string() << " but doesn't fit well in its frame ("
-            << result.problem << "); searching" << std::endl;
+        log << "site: " << package.string() << " was recorded in " << session_source
+            << " but doesn't fit well in its frame (" << result.problem << "); searching"
+            << std::endl;
         RegistrationResult searched = fit(package, map, input, config, log);
         if (searched.accepted) {
           // A placement that fits convincingly elsewhere: the tracker jumped.
@@ -1233,7 +1245,70 @@ std::optional<MapTransform> Site::placement_of_tracking_frame(const std::string&
       return v->site_from_map;
     }
   }
+  return relocalized_placement(frame);
+}
+
+namespace {
+
+constexpr const char* kRelocalized = "relocalized.csv";
+
+// relocalized.csv: tracking_frame,yaw_deg,x,y,z per line after the header.
+std::vector<std::pair<std::string, MapTransform>> read_relocalized(
+    const std::filesystem::path& file) {
+  std::vector<std::pair<std::string, MapTransform>> out;
+  std::ifstream in(file);
+  std::string line;
+  std::getline(in, line);
+  while (std::getline(in, line)) {
+    std::istringstream fields(line);
+    fields.imbue(std::locale::classic());
+    std::string frame;
+    if (!std::getline(fields, frame, ',')) continue;
+    double yaw = 0.0;
+    MapTransform t;
+    char comma = 0;
+    if (fields >> yaw >> comma >> t.translation.x() >> comma >> t.translation.y() >> comma >>
+        t.translation.z()) {
+      t.yaw = yaw * kPi / 180.0;
+      out.emplace_back(frame, t);
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+std::optional<MapTransform> Site::relocalized_placement(const std::string& frame) const {
+  if (frame.empty()) {
+    return std::nullopt;
+  }
+  for (const auto& [f, t] : read_relocalized(dir_ / kRelocalized)) {
+    if (f == frame) {
+      return t;
+    }
+  }
   return std::nullopt;
+}
+
+void Site::place_tracking_frame(const std::string& frame,
+                                const MapTransform& site_from_world) const {
+  if (frame.empty() || frame.find(',') != std::string::npos ||
+      frame.find('\n') != std::string::npos) {
+    throw std::invalid_argument("site: a tracking frame can't be empty or hold a comma");
+  }
+  auto all = read_relocalized(dir_ / kRelocalized);
+  all.erase(std::remove_if(all.begin(), all.end(),
+                           [&](const auto& entry) { return entry.first == frame; }),
+            all.end());
+  all.emplace_back(frame, site_from_world);
+  std::filesystem::create_directories(dir_);
+  std::ofstream out(dir_ / kRelocalized);
+  out.imbue(std::locale::classic());
+  out << std::setprecision(10) << "tracking_frame,yaw_deg,x,y,z\n";
+  for (const auto& [f, t] : all) {
+    out << f << ',' << t.yaw * 180.0 / kPi << ',' << t.translation.x() << ',' << t.translation.y()
+        << ',' << t.translation.z() << '\n';
+  }
 }
 
 }  // namespace vg

@@ -59,9 +59,13 @@ BuildSummary build_map_package(const std::filesystem::path& session,
           first_reading = timestamp_of(m);
         }
         if (std::holds_alternative<DepthImage>(m) && first_reading && !poses.empty()) {
-          camera_path.emplace_back(
-              static_cast<double>(timestamp_of(m) - *first_reading) * 1e-9,
-              poses.back().world_from_frame.translation());
+          // The path walked while depth was fused: only the window's, so a
+          // map of part of a walk (build.from/to) doesn't know where the
+          // rest went (the terrain stage fits to it).
+          const double t = static_cast<double>(timestamp_of(m) - *first_reading) * 1e-9;
+          if (t >= options.from && t <= options.to) {
+            camera_path.emplace_back(t, poses.back().world_from_frame.translation());
+          }
         }
         if (std::holds_alternative<DepthImage>(m) && first_reading) {
           const double t = static_cast<double>(timestamp_of(m) - *first_reading) * 1e-9;

@@ -15,13 +15,10 @@ struct vg_site_overlay {
   double yaw = 0.0;
 };
 
-vg_status vg_site_overlay_open(const char* site_dir, const char* tracking_frame,
-                               vg_site_overlay** out) {
-  return guard([&] {
-    const auto site = vg::c_api::path_of(site_dir, "site_dir");
-    require(tracking_frame, "tracking_frame");
-    require(out, "out");
-    const vg::SiteOverlay overlay = vg::site_overlay(site, tracking_frame);
+namespace {
+
+// The handle of an overlay.
+vg_site_overlay* to_handle(const vg::SiteOverlay& overlay) {
     auto* o = new vg_site_overlay;
     o->boundary.reserve(overlay.boundary.size());
     for (const auto& p : overlay.boundary) {
@@ -44,7 +41,31 @@ vg_status vg_site_overlay_open(const char* site_dir, const char* tracking_frame,
     }
     o->cell_size = overlay.cell_size;
     o->yaw = overlay.yaw;
-    *out = o;
+    return o;
+}
+
+}  // namespace
+
+vg_status vg_site_overlay_open(const char* site_dir, const char* tracking_frame,
+                               vg_site_overlay** out) {
+  return guard([&] {
+    const auto site = vg::c_api::path_of(site_dir, "site_dir");
+    require(tracking_frame, "tracking_frame");
+    require(out, "out");
+    *out = to_handle(vg::site_overlay(site, tracking_frame));
+  });
+}
+
+vg_status vg_site_overlay_open_placed(const char* site_dir, const vg_site_placement* placement,
+                                      vg_site_overlay** out) {
+  return guard([&] {
+    const auto site = vg::c_api::path_of(site_dir, "site_dir");
+    require(placement, "placement");
+    require(out, "out");
+    vg::MapTransform t;
+    t.yaw = placement->yaw;
+    t.translation = Eigen::Vector3d(placement->x, placement->y, placement->z);
+    *out = to_handle(vg::site_overlay(site, t));
   });
 }
 

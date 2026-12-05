@@ -732,3 +732,139 @@ TEST(CApi, UprightRotationFollowsTheWorldsUp) {
   EXPECT_EQ(vg_upright_rotation(&upright), 90);
   EXPECT_EQ(vg_upright_rotation(nullptr), 0);
 }
+
+// A long raised bed, 3 x 1.5 m and 0.6 m high: enough standing over the
+// ground to register against (the small bed() is too little), and a camera
+// walking round it 3 m away.
+vg::test::Scene long_bed() {
+  vg::test::Scene scene;
+  scene.box = vg::test::Box{{-1.0, -0.75, 0.0}, {2.0, 0.75, 0.6}};
+  return scene;
+}
+
+std::vector<Eigen::Isometry3d> walk_round_long_bed(int n) {
+  std::vector<Eigen::Isometry3d> poses;
+  for (int i = 0; i < n; ++i) {
+    const double a = 2.0 * 3.14159265358979323846 * i / n;
+    const Eigen::Vector3d eye(0.5 + 3.0 * std::cos(a), 3.0 * std::sin(a), 1.6);
+    poses.push_back(
+        vg::test::look_at(eye, Eigen::Vector3d(0.5, 0.0, 0.0), Eigen::Vector3d::UnitZ()));
+  }
+  return poses;
+}
+
+TEST(CApi, RelocalizesALiveWalkAndPlacesItsSession) {
+  // A site of one walk round the long bed.
+  TempDir dir("vg_c_api_reloc");
+  const auto session = dir.path() / "walk.vgcap.mcap";
+  const int frames = 36;
+  const auto poses = walk_round_long_bed(frames);
+  {
+    vg_session_info info{};
+    info.producer = "vg_core tests";
+    info.platform = "synthetic";
+    info.session_type = VG_SESSION_GROUND_FILL;
+    info.tracking_frame = "first-session";
+    vg_recorder* recorder = nullptr;
+    ASSERT_EQ(vg_recorder_open(utf8(session).c_str(), &info, &recorder), VG_OK) << vg_last_error();
+    const vg_intrinsics k = to_c(vg::test::test_intrinsics());
+    ASSERT_EQ(vg_recorder_write_calibration(recorder, 0, "rgb", &k), VG_OK);
+    for (int i = 0; i < frames; ++i) {
+      const std::int64_t t = (i + 1) * kSecond;
+      const vg_pose pose = to_c(poses[static_cast<std::size_t>(i)]);
+      ASSERT_EQ(vg_recorder_write_pose(recorder, t, &pose), VG_OK);
+      const vg::DepthFrame rendered =
+          vg::test::render_depth(long_bed(), poses[static_cast<std::size_t>(i)]);
+      const vg_depth_frame frame = depth_frame(t, rendered);
+      ASSERT_EQ(vg_recorder_write_depth(recorder, "rgb", &frame), VG_OK);
+    }
+    ASSERT_EQ(vg_recorder_close(recorder), VG_OK) << vg_last_error();
+    vg_recorder_free(recorder);
+  }
+  const std::string package = utf8(dir.path() / "walk");
+  const char* replay_settings[] = {"--set", "pipeline=voxels,surface,ground,terrain"};
+  ASSERT_EQ(vg_replay(utf8(session).c_str(), package.c_str(), replay_settings, 2, nullptr, nullptr,
+                      nullptr),
+            VG_OK)
+      << vg_last_error();
+  const std::string site = utf8(dir.path() / "site");
+  const char* packages[] = {package.c_str()};
+  ASSERT_EQ(vg_site_add(site.c_str(), packages, 1, 0, nullptr, 0, nullptr, nullptr, nullptr),
+            VG_OK)
+      << vg_last_error();
+  ASSERT_EQ(vg_site_make_ground(site.c_str(), nullptr, 0, nullptr, nullptr), VG_OK)
+      << vg_last_error();
+
+  // The same walk in a new AR session, whose world sits turned 30 degrees and
+  // shifted in the site: site_from_world.
+  const double yaw = 30.0 * 3.14159265358979323846 / 180.0;
+  Eigen::Isometry3d site_from_world = Eigen::Isometry3d::Identity();
+  site_from_world.linear() = Eigen::AngleAxisd(yaw, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  site_from_world.translation() = Eigen::Vector3d(2.0, -1.0, 0.0);
+  vg_map_builder_config config;
+  ASSERT_EQ(vg_map_builder_config_defaults(&config), VG_OK);
+  vg_map_builder* builder = nullptr;
+  ASSERT_EQ(vg_map_builder_new(&config, &builder), VG_OK) << vg_last_error();
+  for (int i = 0; i < frames; ++i) {
+    const std::int64_t t = (i + 1) * kSecond;
+    const vg_pose pose = to_c(site_from_world.inverse() * poses[static_cast<std::size_t>(i)]);
+    ASSERT_EQ(vg_map_builder_add_pose(builder, t, &pose), VG_OK);
+    const vg::DepthFrame rendered =
+        vg::test::render_depth(long_bed(), poses[static_cast<std::size_t>(i)]);
+    const vg_depth_frame frame = depth_frame(t, rendered);
+    ASSERT_EQ(vg_map_builder_add_depth(builder, "rgb", &frame), VG_OK);
+  }
+  ASSERT_EQ(vg_map_builder_flush(builder), VG_OK);
+
+  vg_relocalizer* relocalizer = nullptr;
+  EXPECT_EQ(vg_relocalizer_open(utf8(dir.path() / "empty").c_str(), &relocalizer),
+            VG_ERROR_FAILED);
+  ASSERT_EQ(vg_relocalizer_open(site.c_str(), &relocalizer), VG_OK) << vg_last_error();
+  // The bed alone is symmetric (turned 180 degrees it fits as well): a
+  // compass heading within 10 degrees settles it.
+  ASSERT_EQ(vg_relocalizer_set_heading(relocalizer, yaw + 0.1, 10.0 * 3.14159265358979323846 / 180.0),
+            VG_OK);
+  EXPECT_EQ(vg_relocalizer_set_heading(relocalizer, 0.0, 0.0), VG_ERROR_INVALID_ARGUMENT);
+  vg_relocalization_state state{};
+  ASSERT_EQ(vg_relocalizer_try(relocalizer, builder, &state), VG_OK) << vg_last_error();
+  EXPECT_EQ(state.placed, 0);  // One try isn't enough.
+  EXPECT_EQ(state.tries, 1);
+  EXPECT_GT(state.walked_m, 5.0);
+  ASSERT_EQ(state.has_candidate, 1);
+  ASSERT_EQ(vg_relocalizer_try(relocalizer, builder, &state), VG_OK) << vg_last_error();
+  ASSERT_EQ(state.placed, 1) << "inliers " << state.inliers_30cm << ", rival " << state.rival_ratio
+                             << ", overlap " << state.overlap << ", candidate " << state.candidate.yaw
+                             << " " << state.candidate.x << " " << state.candidate.y;
+  EXPECT_NEAR(state.placement.yaw, yaw, 3.0 * 3.14159265358979323846 / 180.0);
+  EXPECT_NEAR(state.placement.x, 2.0, 0.15);
+  EXPECT_NEAR(state.placement.y, -1.0, 0.15);
+
+  // The candidate over the camera, then the user accepts it: the session's
+  // overlay and live guidance open, placed there.
+  vg_site_overlay* overlay = nullptr;
+  ASSERT_EQ(vg_site_overlay_open_placed(site.c_str(), &state.placement, &overlay), VG_OK)
+      << vg_last_error();
+  vg_site_overlay_free(overlay);
+  EXPECT_EQ(vg_site_overlay_open(site.c_str(), "new-session", &overlay), VG_ERROR_FAILED);
+  ASSERT_EQ(vg_site_place_tracking_frame(site.c_str(), "new-session", &state.placement), VG_OK)
+      << vg_last_error();
+  ASSERT_EQ(vg_site_overlay_open(site.c_str(), "new-session", &overlay), VG_OK) << vg_last_error();
+  const vg_overlay_cell* cells = nullptr;
+  std::size_t cell_count = 0;
+  ASSERT_EQ(vg_site_overlay_cells(overlay, &cells, &cell_count, nullptr, nullptr), VG_OK);
+  ASSERT_GT(cell_count, 0u);
+  // A cell of the site lands, in the new session's world, where the
+  // placement says: back in the site through site_from_world.
+  const Eigen::Vector3d in_site =
+      site_from_world * Eigen::Vector3d(cells[0].x, cells[0].y, cells[0].z);
+  EXPECT_LT(std::abs(in_site.z()), 0.5);
+  vg_site_overlay_free(overlay);
+  vg_live_guidance* live = nullptr;
+  ASSERT_EQ(vg_live_guidance_open(site.c_str(), "new-session", &live), VG_OK) << vg_last_error();
+  vg_live_guidance_free(live);
+  EXPECT_EQ(vg_site_place_tracking_frame(site.c_str(), "bad,frame", &state.placement),
+            VG_ERROR_INVALID_ARGUMENT);
+
+  vg_relocalizer_free(relocalizer);
+  vg_map_builder_free(builder);
+}

@@ -1,7 +1,12 @@
 #include "vg_core/relocalizer.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
+
+#include "vg_core/height_map.hpp"
+#include "vg_core/voxel_cleanup.hpp"
 
 namespace vg {
 namespace {
@@ -68,6 +73,72 @@ std::optional<MapTransform> clear_placement(const std::vector<RelocalizationTry>
     }
   }
   return latest;
+}
+
+RegistrationInput live_registration_input(const TsdfVolume& volume,
+                                          const std::vector<Eigen::Vector3d>& path,
+                                          const LiveInputConfig& config) {
+  RegistrationInput input;
+  const double voxel = volume.config().voxel_size;
+  // Occupied voxels, specks left out (as MapPackage::occupied()).
+  auto all = volume.occupied_voxels();
+  std::sort(all.begin(), all.end(), [](const Eigen::Vector3i& a, const Eigen::Vector3i& b) {
+    return std::lexicographical_compare(a.data(), a.data() + 3, b.data(), b.data() + 3);
+  });
+  const auto min_voxels =
+      static_cast<std::size_t>(std::ceil(config.min_blob_volume / (voxel * voxel * voxel) - 1e-9));
+  const auto occupied = remove_small_components(all, min_voxels).voxels;
+  input.points.reserve(occupied.size());
+  for (const auto& v : occupied) {
+    input.points.push_back((v.cast<double>().array() + 0.5) * voxel);
+  }
+  if (occupied.empty()) {
+    return input;
+  }
+  // The surface, the ground and the terrain (the surface, ground and terrain
+  // stages).
+  const HeightMap surface = make_height_map(volume.extract_surface_points(), config.cell_size);
+  GroundConfig ground_config = config.ground;
+  ground_config.cell_size = config.cell_size;
+  std::vector<SemanticClass> labels;
+  if (ground_config.use_labels && volume.has_labels()) {
+    labels.reserve(occupied.size());
+    for (const auto& v : occupied) {
+      labels.push_back(volume.label_of(v, config.min_label_votes).value_or(SemanticClass::Unknown));
+    }
+  }
+  std::vector<float> weights;
+  weights.reserve(occupied.size());
+  for (const auto& v : occupied) {
+    weights.push_back(volume.weight_at(v));
+  }
+  const GroundSegmentation split = segment_ground(occupied, voxel, ground_config, labels, weights);
+  const Terrain terrain = fit_terrain(split.ground.heights, split.ground.filled,
+                                      config.terrain.use_path ? path : std::vector<Eigen::Vector3d>{},
+                                      config.terrain);
+  input.terrain = terrain.heights;
+  // Features: the surface over the terrain.
+  input.features = surface;
+  const HeightMap& t = terrain.heights;
+  for (int y = 0; y < input.features.height; ++y) {
+    for (int x = 0; x < input.features.width; ++x) {
+      float& value = input.features.heights[static_cast<std::size_t>(y) *
+                                                static_cast<std::size_t>(input.features.width) +
+                                            static_cast<std::size_t>(x)];
+      const Eigen::Vector2d center =
+          input.features.origin + Eigen::Vector2d(x + 0.5, y + 0.5) * input.features.cell_size;
+      const Eigen::Vector2d f = (center - t.origin) / t.cell_size;
+      const int tx = static_cast<int>(std::floor(f.x()));
+      const int ty = static_cast<int>(std::floor(f.y()));
+      if (std::isnan(value) || tx < 0 || ty < 0 || tx >= t.width || ty >= t.height ||
+          !t.has_data(tx, ty)) {
+        value = std::numeric_limits<float>::quiet_NaN();
+        continue;
+      }
+      value -= static_cast<float>(terrain.model.at(center));
+    }
+  }
+  return input;
 }
 
 }  // namespace vg

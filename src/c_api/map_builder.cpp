@@ -6,26 +6,13 @@
 #include <vector>
 
 #include "common.hpp"
+#include "map_builder_handle.hpp"
 #include "vg_core/config/mapping_config.hpp"
 #include "vg_core/map_builder.hpp"
 #include "vg_core/pose_jumps.hpp"
 
 using vg::c_api::guard;
 using vg::c_api::require;
-
-struct vg_map_builder {
-  vg_map_builder(const vg::MapBuilderConfig& config, bool remove_jumps,
-                 const vg::PoseJumpConfig& jump_config)
-      : builder(config), remove_pose_jumps(remove_jumps), jumps(jump_config) {}
-
-  vg::MapBuilder builder;
-  bool remove_pose_jumps;
-  vg::PoseJumpFilter jumps;
-  // What update() and block_voxels() last handed out.
-  std::vector<vg_height_cell> cells;
-  std::vector<int32_t> blocks;
-  std::vector<int32_t> voxels;
-};
 
 namespace {
 
@@ -136,7 +123,15 @@ vg_status vg_map_builder_add_pose(vg_map_builder* builder, int64_t timestamp_ns,
     vg::PoseStamped pose;
     pose.timestamp = timestamp_ns;
     pose.world_from_frame = vg::c_api::to_isometry(*world_from_body);
-    builder->builder.add_pose(builder->remove_pose_jumps ? builder->jumps.correct(pose) : pose);
+    const vg::PoseStamped corrected =
+        builder->remove_pose_jumps ? builder->jumps.correct(pose) : pose;
+    builder->builder.add_pose(corrected);
+    if (builder->path.empty() ||
+        (corrected.world_from_frame.translation() -
+         builder->path.back().world_from_frame.translation())
+                .norm() >= 0.1) {
+      builder->path.push_back(corrected);
+    }
   });
 }
 

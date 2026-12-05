@@ -4,6 +4,7 @@
 //   vg_reloc_eval <truth.csv> <walks_dir> <out_dir> --recordings DIR [--recordings DIR ...]
 //                 [--step M] [--max M] [--starts N] [--agree N] [--gps on|off]
 //                 [--day YYYYMMDD] [--walk NAME] [--full] [--compass-sim DEG]
+//                 [--input package|live]
 //
 // truth.csv is a truth set (vg_sites/reloc/truth.csv): per walk, its
 // placement in one site frame. For each day, a site of the other days' walks
@@ -22,6 +23,10 @@
 // within 3 degrees: right; more than 3 m or 10 degrees: gross (the wrong
 // place); between: near. (At the walk's world origin, where its recording
 // began, a small turn error grows with the distance from it.)
+//
+// --input live builds each window's 3D map as usual but makes registration's
+// input in memory (live_registration_input(), as the phone does from its
+// live map) instead of with the package stages: to check the two agree.
 //
 // --compass-sim DEG tries a compass that isn't there: a heading prior of
 // the true heading plus a fixed error per trial (normal, DEG typical, a fixed
@@ -57,6 +62,7 @@
 #include "vg_core/map_package.hpp"
 #include "vg_core/relocalizer.hpp"
 #include "vg_core/site.hpp"
+#include "vg_core/volume_io.hpp"
 
 namespace {
 
@@ -275,6 +281,9 @@ int main(int argc, char** argv) {
     const double compass_sim_deg = std::stod(flag(argc, argv, "--compass-sim", "0"));
     std::mt19937 rng(20261204);
     std::normal_distribution<double> compass_error(0.0, compass_sim_deg);
+    const bool live_input = flag(argc, argv, "--input", "package") == "live";
+    bool full_path = false;  // --full-path: the whole walk's path for the terrain (a check).
+    for (int i = 1; i < argc; ++i) full_path = full_path || std::string(argv[i]) == "--full-path";
     bool full = false;
     for (int i = 1; i < argc; ++i) full = full || std::string(argv[i]) == "--full";
     vg::RelocalizationConfig config;
@@ -345,16 +354,29 @@ int main(int argc, char** argv) {
             to_s << std::setprecision(10) << "build.to=" << *to;
             vg::config::replay(*file, package,
                                {"--set", from_s.str(), "--set", to_s.str(), "--pipeline",
-                                "surface,ground,terrain"},
+                                live_input ? "voxels" : "surface,ground,terrain"},
                                quiet);
-            vg::MapPackage map(package, quiet);
             vg::RegistrationInput live;
-            live.points = map.occupied_centers();
-            if (std::filesystem::is_regular_file(package / vg::package_file::kFeatures)) {
-              live.features = vg::load_height_map(package / vg::package_file::kFeatures);
-            }
-            if (std::filesystem::is_regular_file(package / vg::package_file::kTerrain)) {
-              live.terrain = vg::load_height_map(package / vg::package_file::kTerrain);
+            if (live_input) {
+              // As the phone: from the 3D map and the walked path, in memory.
+              std::vector<Eigen::Vector3d> walked_path;
+              for (const auto& p : rec.poses) {
+                const double t = rec.seconds(p.timestamp);
+                if ((t >= start && t <= *to) || full_path) {
+                  walked_path.push_back(p.world_from_frame.translation());
+                }
+              }
+              const vg::SavedMap saved = vg::load_map(package / vg::package_file::kMap);
+              live = vg::live_registration_input(saved.volume, walked_path);
+            } else {
+              vg::MapPackage map(package, quiet);
+              live.points = map.occupied_centers();
+              if (std::filesystem::is_regular_file(package / vg::package_file::kFeatures)) {
+                live.features = vg::load_height_map(package / vg::package_file::kFeatures);
+              }
+              if (std::filesystem::is_regular_file(package / vg::package_file::kTerrain)) {
+                live.terrain = vg::load_height_map(package / vg::package_file::kTerrain);
+              }
             }
             // GPS so far: the fixes and poses in the window only.
             std::vector<vg::GpsFix> fixes;
