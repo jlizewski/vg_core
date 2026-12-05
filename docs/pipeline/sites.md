@@ -72,6 +72,26 @@ well they agree with the GPS heading and position. It never overrules a
 clearly better geometric fit. Walks minutes apart share most of their GPS
 error: three walks on one day landed 2.7–4.2 m from where GPS put them.
 
+How much GPS weighs in the rival check is a setting
+(`site.rivals_weighed_by_prior`). Weighed, a fit GPS agrees with can beat
+its rivals by GPS alone; measured on the yard's 17 walks (2026-12-05, the
+truth set of [design/relocalization.md](../design/relocalization.md)),
+added in one order:
+
+| Rival check | Placed right | Placed wrong | Refused | Added, unverifiable |
+| --- | --- | --- | --- | --- |
+| Weighed by GPS | 11 | 0 | 2 | 4 |
+| By the geometry alone | 9 | 0 | 8 | 0 |
+| No GPS | 10 | 0 | 7 | 0 |
+
+The four walks only the weighed check added are short ones whose placement
+moved 2-3 m with the reference while the truth set was made; added in
+another order, the weighed check also placed two October walks 3-4 m off,
+passing the checks. By the geometry alone it adds none of those, and
+refuses two good walks GPS placed right. A wrong placement misleads every
+later walk, and a refused one can be walked again or forced, so the
+geometry alone is the default; relocalization uses it too.
+
 ### Refusing doubtful fits
 
 A wrongly placed walk would mislead every later one, so a fit is refused
