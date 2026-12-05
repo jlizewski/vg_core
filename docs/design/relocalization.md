@@ -307,6 +307,41 @@ as before, and no other rule did much better (13). So the honest figure
 for map matching from anywhere on this yard is about a third; starting
 where the localizability map is high is what 5.3 showed helps.
 
+### A better matcher (2026-12-05)
+
+Map matching's failure is the right heading in the wrong place, along
+repeating structure. Two ideas, each behind a registration setting, measured
+on 5.2's 39 trials with the live input (`vg reloc eval --cache` keeps each
+try's live map, so a matcher change is measured in minutes from the cache;
+`python -m vg_tools.reloc_experiment NAME [flags]` runs and scores one):
+
+- **Free-space consistency** (`free_space_weight`): where both maps saw
+  the ground they should agree on whether something stands there. A fit's
+  support is the points it lines up times the share of those cells the two
+  agree on, to that power: a wrong place lines up the fence but puts beds
+  where the walk saw lawn.
+- **Heights in the coarse search**: drawing what stands by its height, so a
+  hedge and a bed don't look alike.
+
+| Matcher | Right within 60 m (relocalizer's rule) | Gross | Best zero-gross rule |
+| --- | --- | --- | --- |
+| As before | 12 | 0 | 13 |
+| **Free space, weight 1** | **14** | **0** | 14 |
+| Free space, weight 2 | 16 | 2 | 15 |
+| Free space, weight 4 | 15 | 3 | 11 |
+| Heights in the coarse search | 14 | 2 | 13 |
+| Free space 2 and heights | 16 | 6 | 11 |
+
+The relocalizer now uses free space at weight 1: 14 of 39 trials placed
+right within 60 m (36%, from 31%), none wrongly. A modest gain, picked from
+six on the same trials, so at the edge of noise; but it never placed wrongly,
+costs little, and works on the right failure. Stronger weights placed more
+but let wrong ones through; it raises single tries' confidence (more pass
+the site's per-try checks, wrong ones too), which the agreement over tries
+catches. Heights in the coarse search didn't help, and were taken out. The
+upper bound (the best fit ever right within 60 m: 25-26 of 39) didn't move:
+these sort the candidates better, they don't find new ones.
+
 ### On the phone (5.5, built 2026-12-05; not yet tried in the yard)
 
 - A guided run on a site with walks, not yet placed in it (no step of the

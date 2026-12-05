@@ -123,6 +123,14 @@ struct RegistrationConfig {
   // real walks right fits scored 0.61-0.82 (each walk drifts a little, and
   // plants change) and a wrong one 0.41.
   double min_inliers = 0.5;
+
+  // Free-space consistency: where both maps saw the ground, they should agree
+  // on whether something stands there (features over min_feature_height). A
+  // fit's support is the points it lines up times the share of those cells
+  // the two maps agree on, to this power: a wrong place along repeating
+  // structure lines up the fence but puts beds where the other saw lawn. 0
+  // leaves fits judged by the points they line up alone.
+  double free_space_weight = 0.0;
 };
 
 struct RegistrationResult {
@@ -143,6 +151,9 @@ struct RegistrationResult {
   double inliers_10cm = 0.0;
   double inliers_30cm = 0.0;
   double median_distance = 0.0;
+  // Free-space consistency: of the cells both maps saw, the share that agree
+  // on whether something stands there (1 with none shared).
+  double agreement = 1.0;
   // Whether it passed the acceptance checks; why not, if it didn't.
   bool accepted = false;
   std::string problem;

@@ -164,6 +164,11 @@ start.
       none wrongly.
 - [x] ~~5.5, the phone~~ (2026-12-05): built (vg_flutter #7, in main);
       not yet tried in the yard.
+- [x] ~~A better matcher~~ (2026-12-05): free-space consistency (a fit
+      that puts beds where the walk saw lawn loses), in the relocalizer at
+      weight 1: 14 of 39 trials right within 60 m (36%, from 31%), none
+      wrongly; heights in the coarse search didn't help. `vg reloc eval
+      --cache` now makes a matcher change a few minutes to measure.
 - [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
       works), on a day other than the
       site's walks:

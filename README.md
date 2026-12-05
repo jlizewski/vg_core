@@ -506,6 +506,7 @@ vg site localizability garden-site             # where a new walk's first metres
 vg live guidance garden-site rec.vgcap.mcap    # a ground fill's holes closing as the phone would see them
 vg reloc eval truth.csv walks/ out/ --recordings DIR  # relocalization on recorded walks (stage 5)
 vg reloc report out/ truth.csv walks/ --rules  # judged where the walker stood; other clear rules
+vg reloc eval ... --input live --cache cache/  # keep each try's live map: re-runs take minutes
 vg site overlay garden-site rec.vgcap.mcap out/  # the boundary and ground drawn on its camera images
                                                # (--visit WALK: at that walk's placement)
 ```

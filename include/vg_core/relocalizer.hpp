@@ -27,9 +27,15 @@
 namespace vg {
 
 struct RelocalizationConfig {
-  RelocalizationConfig() { registration.rivals_weighed_by_prior = false; }
+  RelocalizationConfig() {
+    registration.rivals_weighed_by_prior = false;
+    registration.free_space_weight = 1.0;
+  }
   // How each try registers: the site's settings, with GPS or the compass as
-  // a prior that narrows the search but can't make a fit clear.
+  // a prior that narrows the search but can't make a fit clear, and fits
+  // judged by free-space consistency too (on the yard's trials it placed 14
+  // of 39 right within 60 m instead of 12, none wrongly; stronger weights
+  // placed some wrongly).
   RegistrationConfig registration;
   // A placement is clear when the best fits of this many tries in a row
   // (this one and the ones before it) agree to within agree_distance and
