@@ -116,6 +116,14 @@ struct RegistrationConfig {
   // weighed, short walks were placed metres off with the right heading
   // (docs/design/relocalization.md).
   bool rivals_weighed_by_prior = true;
+
+  // Free-space consistency: where both maps saw the ground, they should agree
+  // on whether something stands there (features over min_feature_height). A
+  // fit's support is the points it lines up times the share of those cells
+  // the two maps agree on, to this power: a wrong place along repeating
+  // structure lines up the fence but puts beds where the other saw lawn. 0
+  // leaves fits judged by the points they line up alone.
+  double free_space_weight = 0.0;
   // ... at least this share of the new map's points must lie within 1 m of
   // the reference (the maps overlap)...
   double min_overlap = 0.2;
@@ -143,6 +151,9 @@ struct RegistrationResult {
   double inliers_10cm = 0.0;
   double inliers_30cm = 0.0;
   double median_distance = 0.0;
+  // Free-space consistency: of the cells both maps saw, the share that agree
+  // on whether something stands there (1 with none shared).
+  double agreement = 1.0;
   // Whether it passed the acceptance checks; why not, if it didn't.
   bool accepted = false;
   std::string problem;

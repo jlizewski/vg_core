@@ -4,7 +4,7 @@
 //   vg_reloc_eval <truth.csv> <walks_dir> <out_dir> --recordings DIR [--recordings DIR ...]
 //                 [--step M] [--max M] [--starts N] [--agree N] [--gps on|off]
 //                 [--day YYYYMMDD] [--walk NAME] [--full] [--compass-sim DEG]
-//                 [--input package|live]
+//                 [--input package|live] [--cache DIR] [--free-space W]
 //
 // truth.csv is a truth set (vg_sites/reloc/truth.csv): per walk, its
 // placement in one site frame. For each day, a site of the other days' walks
@@ -27,6 +27,13 @@
 // --input live builds each window's 3D map as usual but makes registration's
 // input in memory (live_registration_input(), as the phone does from its
 // live map) instead of with the package stages: to check the two agree.
+//
+// --cache DIR keeps each try's live map (registration's input) there, by
+// day, walk, start and meters walked, and reads it back on later runs instead
+// of replaying: a matcher change can then be measured in minutes.
+//
+// --free-space W sets the matcher's free-space consistency
+// (RegistrationConfig::free_space_weight; the relocalizer's default is 1).
 //
 // --compass-sim DEG tries a compass that isn't there: a heading prior of
 // the true heading plus a fixed error per trial (normal, DEG typical, a fixed
@@ -237,6 +244,28 @@ double wrap_deg(double a) {
   return a - 180.0;
 }
 
+// A cached live map: features.asc, terrain.asc and points.bin (x, y, z doubles).
+void save_input(const std::filesystem::path& dir, const vg::RegistrationInput& in) {
+  std::filesystem::create_directories(dir);
+  vg::save_height_map(in.features, dir / "features.asc");
+  vg::save_height_map(in.terrain, dir / "terrain.asc");
+  std::ofstream points(dir / "points.bin", std::ios::binary);
+  for (const auto& p : in.points) {
+    points.write(reinterpret_cast<const char*>(p.data()), 3 * sizeof(double));
+  }
+}
+
+std::optional<vg::RegistrationInput> load_input(const std::filesystem::path& dir) {
+  if (!std::filesystem::is_regular_file(dir / "points.bin")) return std::nullopt;
+  vg::RegistrationInput in;
+  in.features = vg::load_height_map(dir / "features.asc");
+  in.terrain = vg::load_height_map(dir / "terrain.asc");
+  std::ifstream points(dir / "points.bin", std::ios::binary);
+  Eigen::Vector3d p;
+  while (points.read(reinterpret_cast<char*>(p.data()), 3 * sizeof(double))) in.points.push_back(p);
+  return in;
+}
+
 Verdict judge(const vg::MapTransform& got, const vg::MapTransform& truth,
               const Eigen::Vector3d& here) {
   Verdict v;
@@ -282,6 +311,7 @@ int main(int argc, char** argv) {
     std::mt19937 rng(20261204);
     std::normal_distribution<double> compass_error(0.0, compass_sim_deg);
     const bool live_input = flag(argc, argv, "--input", "package") == "live";
+    const std::string cache = flag(argc, argv, "--cache", "");
     bool full_path = false;  // --full-path: the whole walk's path for the terrain (a check).
     for (int i = 1; i < argc; ++i) full_path = full_path || std::string(argv[i]) == "--full-path";
     bool full = false;
@@ -290,6 +320,8 @@ int main(int argc, char** argv) {
     config.agree_tries = std::stoi(flag(argc, argv, "--agree", "2"));
     config.registration.use_gps = flag(argc, argv, "--gps", "on") == "on";
     config.registration.use_tracking_frame = false;
+    config.registration.free_space_weight =
+        std::stod(flag(argc, argv, "--free-space", std::to_string(config.registration.free_space_weight)));
 
     const auto truth = read_truth(truth_file);
     std::set<std::string> days;
@@ -349,15 +381,26 @@ int main(int argc, char** argv) {
             walked_last = walked;
             const auto clock = std::chrono::steady_clock::now();
             const auto package = out / "window";
+            std::ostringstream key;
+            key << day << '/' << walk.walk << '/' << static_cast<long long>(std::lround(start))
+                << '/' << static_cast<long long>(std::lround(walked))
+                << (live_input ? "-live" : "-package");
+            const std::filesystem::path cached = cache.empty() ? "" : std::filesystem::path(cache) / key.str();
+            std::optional<vg::RegistrationInput> from_cache;
+            if (!cache.empty()) from_cache = load_input(cached);
             std::ostringstream from_s, to_s;
             from_s << std::setprecision(10) << "build.from=" << start;
             to_s << std::setprecision(10) << "build.to=" << *to;
-            vg::config::replay(*file, package,
-                               {"--set", from_s.str(), "--set", to_s.str(), "--pipeline",
-                                live_input ? "voxels" : "surface,ground,terrain"},
-                               quiet);
+            if (!from_cache) {
+              vg::config::replay(*file, package,
+                                 {"--set", from_s.str(), "--set", to_s.str(), "--pipeline",
+                                  live_input ? "voxels" : "surface,ground,terrain"},
+                                 quiet);
+            }
             vg::RegistrationInput live;
-            if (live_input) {
+            if (from_cache) {
+              live = std::move(*from_cache);
+            } else if (live_input) {
               // As the phone: from the 3D map and the walked path, in memory.
               std::vector<Eigen::Vector3d> walked_path;
               for (const auto& p : rec.poses) {
@@ -378,6 +421,7 @@ int main(int argc, char** argv) {
                 live.terrain = vg::load_height_map(package / vg::package_file::kTerrain);
               }
             }
+            if (!cache.empty() && !from_cache) save_input(cached, live);
             // GPS so far: the fixes and poses in the window only.
             std::vector<vg::GpsFix> fixes;
             std::vector<vg::PoseStamped> poses;

@@ -102,6 +102,34 @@ std::vector<Eigen::Vector3d> feature_points(const HeightMap& map, const Registra
   return points;
 }
 
+// Of the cells both maps saw (features not NaN), how many agree on whether
+// something stands there, and how many don't, with map placed in reference
+// by reference_from_map.
+std::pair<std::size_t, std::size_t> free_space(const HeightMap& reference, const HeightMap& map,
+                                               const MapTransform& reference_from_map,
+                                               double min_height) {
+  std::size_t agree = 0;
+  std::size_t conflict = 0;
+  if (reference.width == 0 || map.width == 0 || !(reference.cell_size > 0.0)) {
+    return {0, 0};
+  }
+  for (int y = 0; y < map.height; ++y) {
+    for (int x = 0; x < map.width; ++x) {
+      const float h = map.at(x, y);
+      if (std::isnan(h)) continue;
+      const Eigen::Vector2d c = reference_from_map.apply_xy(
+          map.origin + Eigen::Vector2d(x + 0.5, y + 0.5) * map.cell_size);
+      const int rx = static_cast<int>(std::floor((c.x() - reference.origin.x()) / reference.cell_size));
+      const int ry = static_cast<int>(std::floor((c.y() - reference.origin.y()) / reference.cell_size));
+      if (rx < 0 || ry < 0 || rx >= reference.width || ry >= reference.height) continue;
+      const float r = reference.at(rx, ry);
+      if (std::isnan(r)) continue;
+      ((h >= min_height) == (r >= min_height) ? agree : conflict) += 1;
+    }
+  }
+  return {agree, conflict};
+}
+
 // The coarse search's raster and its FFT.
 struct Raster {
   Eigen::Vector2d origin;
@@ -513,7 +541,10 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
     double inliers_10cm = 0.0;
     double inliers_30cm = 0.0;
     double median_distance = 0.0;
-    // Points lining up, times how well its heading agrees with GPS.
+    double agreement = 1.0;
+    // Points lining up, times the free-space agreement to its weight.
+    double support = 0.0;
+    // Support, times how well its heading agrees with GPS.
     double weight = 0.0;
   };
   std::vector<Fit> fits;
@@ -581,7 +612,16 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
       fit.inliers_30cm = static_cast<double>(fit.inliers) / n;
       fit.median_distance = median(distances);
     }
-    fit.weight = static_cast<double>(fit.inliers) * gps_likelihood(t);
+    fit.support = static_cast<double>(fit.inliers);
+    if (config.free_space_weight > 0.0) {
+      const auto [agree, conflict] =
+          free_space(reference.features, map.features, t, config.min_feature_height);
+      if (agree + conflict > 0) {
+        fit.agreement = static_cast<double>(agree) / static_cast<double>(agree + conflict);
+      }
+      fit.support *= std::pow(fit.agreement, config.free_space_weight);
+    }
+    fit.weight = fit.support * gps_likelihood(t);
     fits.push_back(fit);
   }
 
@@ -602,7 +642,7 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
     return std::abs(wrap_angle(a.yaw - b.yaw)) > kRivalTurn || apart(a, b) > kRivalDistance;
   };
   std::sort(fits.begin(), fits.end(),
-            [](const Fit& a, const Fit& b) { return a.inliers > b.inliers; });
+            [](const Fit& a, const Fit& b) { return a.support > b.support; });
   std::vector<const Fit*> alignments;
   for (const Fit& fit : fits) {
     if (std::all_of(alignments.begin(), alignments.end(),
@@ -619,6 +659,7 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
   result.inliers_10cm = best.inliers_10cm;
   result.inliers_30cm = best.inliers_30cm;
   result.median_distance = best.median_distance;
+  result.agreement = best.agreement;
   if (alignments.size() > 1) {
     if (config.rivals_weighed_by_prior) {
       result.rival_yaw = alignments[1]->t.yaw;
@@ -628,13 +669,12 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
       // alignment by points lined up.
       const Fit* rival = nullptr;
       for (const Fit* a : alignments) {
-        if (a != &best && (rival == nullptr || a->inliers > rival->inliers)) {
+        if (a != &best && (rival == nullptr || a->support > rival->support)) {
           rival = a;
         }
       }
       result.rival_yaw = rival->t.yaw;
-      result.rival_ratio = static_cast<double>(best.inliers) /
-                           std::max(1.0, static_cast<double>(rival->inliers));
+      result.rival_ratio = best.support / std::max(1.0, rival->support);
     }
   }
 

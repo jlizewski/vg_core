@@ -200,6 +200,30 @@ TEST(RegistrationTest, GpsPositionPicksBetweenPlacesThatFitAlike) {
   EXPECT_NE(g.problem.find("geometry alone"), std::string::npos) << g.problem;
 }
 
+// The twin beds, and a raised bed beside the first only (x 6-8, y 9.5-10.5).
+double twin_beds_one_raised(double x, double y) {
+  if (x >= 6.0 && x < 8.0 && y >= 9.5 && y < 10.5) return 0.6;
+  return twin_beds(x, y);
+}
+
+TEST(RegistrationTest, FreeSpacePicksThePlaceThatDoesntContradictTheWalk) {
+  const auto reference = walk({}, nullptr, twin_beds_one_raised);
+  // A walk round the second bed, seeing open lawn where the raised bed would
+  // be if it were at the first: by the points it lines up, it fits either.
+  const auto world_from_map = transform(30, 9.0, 4.0, 0.0);
+  const auto second_bed = [](double x, double) { return x > 8.5; };
+  const auto map = walk(world_from_map, second_bed, twin_beds_one_raised);
+  vg::RegistrationConfig config;
+  config.free_space_weight = 1.0;
+  const auto r = vg::register_map(reference, map, config);
+  // At the first bed, its lawn lands on the raised bed: the second wins.
+  EXPECT_LT((r.reference_from_map.translation - world_from_map.translation).norm(), 0.15);
+  EXPECT_GT(r.rival_ratio, 1.0);
+  EXPECT_GT(r.agreement, 0.99);  // Where it's placed, nothing contradicts it.
+  const auto plain = vg::register_map(reference, map);
+  EXPECT_DOUBLE_EQ(plain.agreement, 1.0);  // Not measured without it.
+}
+
 TEST(RegistrationTest, RefusesWalksThatDontOverlap) {
   const auto reference = walk({}, [](double x, double) { return x < 7.0; });
   const auto r = vg::register_map(reference, walk({}, [](double x, double) { return x > 9.0; }));
