@@ -107,6 +107,15 @@ struct RegistrationConfig {
   // best rival (another heading or place), each weighed by how well its
   // heading agrees with GPS when there's a heading prior...
   double min_rival_ratio = 1.3;
+  // Whether the rival ratio weighs each fit by its agreement with the prior
+  // (GPS, or a compass heading). If not, the prior still narrows the heading
+  // search and picks between alignments, but the ratio is the chosen fit's
+  // own points lined up over its best rival's: a prior can't make a fit
+  // clear that the geometry doesn't, and one it picks over a better-fitting
+  // alignment is refused (ratio under 1). Relocalization turns this off:
+  // weighed, short walks were placed metres off with the right heading
+  // (docs/design/relocalization.md).
+  bool rivals_weighed_by_prior = true;
   // ... at least this share of the new map's points must lie within 1 m of
   // the reference (the maps overlap)...
   double min_overlap = 0.2;

@@ -175,12 +175,73 @@ metres with the reference. GPS stays out of deciding.
 that walk's placement (for recordings with no tracking frame, and for
 checking a placement by eye).
 
+### The relocalizer and the harness (5.2, built 2026-12-04)
+
+`Relocalizer` (`include/vg_core/relocalizer.hpp`) registers the live map
+against the site's reference (`Site::reference()`) each try, with GPS (or a
+compass heading) as a prior, and keeps the tries. `vg reloc eval` replays
+each truth walk as a walk starting there, from its start and a third and
+two thirds in, the site being the other days' walks at their true
+placements: every 5 m walked (to 80 m) the walk so far is replayed (depth
+from the start point on, GPS from those fixes only) and tried. `vg reloc
+report` judges each try **where the walker stood** (the walk's position
+then, placed by the try and by the truth): right within 1 m and 3°, gross
+(the wrong place) beyond 3 m or 10°, near between. (At the walk's world
+origin, where it began, a turn error grows with the distance from it.)
+With `--full` the trials go on to 80 m, so other clear rules can be replayed
+over the same tries (`vg reloc report --rules`).
+
+14 walks x 3 starts = 39 trials; what was learned:
+
+- **A prior mustn't vouch for a fit.** Registration weighs each fit by its
+  agreement with the prior when judging it against its rivals; for a short
+  walk that let GPS make wrong places look clear: 86 of 301 accepted tries
+  were gross (the wrong place, mostly the right heading), and a simulated
+  compass (true heading plus 10° error) did the same (51 of 163). With the
+  rival ratio by the geometry alone (`rivals_weighed_by_prior: false`; the
+  prior still narrows the search and breaks ties), 3 of 94 and 5 of 95.
+- **Agreement over tries beats a single try's checks.** Of the tries refused
+  (almost all as ambiguous), 100 had the right best fit. Requiring the best
+  fit to stay the same over two tries, each fitting well (70% within 30 cm)
+  and beating its rivals by 1.1x, is the relocalizer's rule now.
+- **Heading isn't the bottleneck; position is.** The simulated compass added
+  nothing over no prior (9 vs 10 trials placed right within 60 m): the
+  remaining ambiguity is the right heading in the wrong place, along
+  repeating structure. The real compass waits until it's needed.
+
+| Run (39 trials) | Best fit ever right within 60 m | Placed right within 60 m, none wrongly (best rule) |
+| --- | --- | --- |
+| No GPS | 22 | 10 (26%) |
+| GPS, rivals by geometry | 26 | **17 (44%)**, 3 near |
+| Compass (simulated), rivals by geometry | 20 | 9 |
+
+**The 80% target isn't met**: 44% with GPS (a rule picked from 36 on these
+same trials, so optimistic), and the data caps it near 67%: in a third of
+the trials the best fit was never right within 60 m. Those are mostly late
+starts and the 11-18 walks, whose part of the yard no other day covered, so
+the reference had nothing there to match: a real site that had mapped it
+would do better, and this measure is pessimistic there.
+
+Where to go next (Jacob's call):
+
+1. **Guide the walk (5.3, the localizability map)**: "where matters more
+   than how long" again: trials starting in some areas placed within 15-30
+   m, others never. Steering the first metres toward well-matching areas
+   raises what the geometry can do.
+2. **Visual place recognition** (decision 4: only if geometry isn't
+   enough). This says it isn't, alone; images could settle the
+   right-heading-wrong-place ambiguity map matching can't.
+3. **A better matcher**: the feature elements (posts, lines, blocks) and
+   the classes, not only features' outlines.
+4. **Revisit the target**, e.g. as "placed right before the first step is
+   added in most runs", once guidance is in.
+
 ## Rollout
 
 | # | Task | Done when |
 | --- | --- | --- |
 | 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason: **done** (14 walks, six days) |
-| 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly |
+| 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly: **built; 44% within 60 m, none wrongly** (see above) |
 | 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area) |
 | 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it |
 | 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added |

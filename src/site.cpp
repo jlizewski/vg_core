@@ -377,49 +377,63 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
   return result;
 }
 
-RegistrationResult Site::fit(const std::filesystem::path& package, MapPackage& map,
-                             const RegistrationInput& input, const RegistrationConfig& config,
-                             std::ostream& log, const std::optional<MapTransform>& known) const {
-  const auto start = std::chrono::steady_clock::now();
-  // The reference: every visit so far, in the site frame.
-  RegistrationInput reference;
+SiteReference Site::reference(std::ostream& log) const {
+  SiteReference out;
   std::vector<std::pair<HeightMap, MapTransform>> features;
   std::vector<std::pair<HeightMap, MapTransform>> terrains;
-  // A prior from GPS, through the visit with the best GPS heading: the
-  // site's yaw of that visit plus the turn from its heading to this
-  // package's, and this package's origin placed from that visit's by their
-  // GPS positions.
-  RegistrationPrior prior;
-  const auto& geo = map.metadata().geo;
   for (const SiteVisit& v : visits_) {
     const auto dir = package_dir(v);
     MapPackage earlier(dir, log);
-    const auto& other = earlier.metadata().geo;
-    if (config.use_gps && geo && other && std::isfinite(geo->heading_sigma) &&
-        std::isfinite(other->heading_sigma)) {
-      const double sigma = std::hypot(geo->heading_sigma, other->heading_sigma);
-      if (!prior.yaw || sigma < prior.yaw_sigma) {
-        prior.yaw = v.site_from_map.yaw + geo->heading - other->heading;
-        prior.yaw_sigma = sigma;
-        // This package's origin east and north of the visit's (m), then
-        // in the visit's frame (enu = Rz(heading) world), then the site's.
-        constexpr double kMetersPerDegree = 111'320.0;
-        const Eigen::Vector2d enu((geo->longitude - other->longitude) * kMetersPerDegree *
-                                      std::cos(other->latitude * kPi / 180.0),
-                                  (geo->latitude - other->latitude) * kMetersPerDegree);
-        const Eigen::Vector2d world = Eigen::Rotation2Dd(-other->heading) * enu;
-        prior.origin = v.site_from_map.apply_xy(world);
-        prior.origin_sigma = config.gps_position_sigma;
-      }
-    }
+    out.visit_geo.push_back(earlier.metadata().geo);
     for (const Eigen::Vector3d& p : earlier.occupied_centers()) {
-      reference.points.push_back(v.site_from_map.apply(p));
+      out.input.points.push_back(v.site_from_map.apply(p));
     }
     features.emplace_back(load_height_map(dir / package_file::kFeatures), v.site_from_map);
     terrains.emplace_back(load_height_map(dir / package_file::kTerrain), v.site_from_map);
   }
-  reference.features = resample(features, false).latest;
-  reference.terrain = resample(terrains, true).latest;
+  out.input.features = resample(features, false).latest;
+  out.input.terrain = resample(terrains, true).latest;
+  return out;
+}
+
+RegistrationPrior Site::gps_prior(const SiteReference& reference,
+                                  const std::optional<GeoReference>& geo,
+                                  const RegistrationConfig& config) const {
+  RegistrationPrior prior;
+  if (!config.use_gps || !geo || !std::isfinite(geo->heading_sigma)) {
+    return prior;
+  }
+  for (std::size_t i = 0; i < visits_.size() && i < reference.visit_geo.size(); ++i) {
+    const SiteVisit& v = visits_[i];
+    const auto& other = reference.visit_geo[i];
+    if (!other || !std::isfinite(other->heading_sigma)) {
+      continue;
+    }
+    const double sigma = std::hypot(geo->heading_sigma, other->heading_sigma);
+    if (!prior.yaw || sigma < prior.yaw_sigma) {
+      prior.yaw = v.site_from_map.yaw + geo->heading - other->heading;
+      prior.yaw_sigma = sigma;
+      // The map's origin east and north of the visit's (m), then in the
+      // visit's frame (enu = Rz(heading) world), then the site's.
+      constexpr double kMetersPerDegree = 111'320.0;
+      const Eigen::Vector2d enu((geo->longitude - other->longitude) * kMetersPerDegree *
+                                    std::cos(other->latitude * kPi / 180.0),
+                                (geo->latitude - other->latitude) * kMetersPerDegree);
+      const Eigen::Vector2d world = Eigen::Rotation2Dd(-other->heading) * enu;
+      prior.origin = v.site_from_map.apply_xy(world);
+      prior.origin_sigma = config.gps_position_sigma;
+    }
+  }
+  return prior;
+}
+
+RegistrationResult Site::fit(const std::filesystem::path& package, MapPackage& map,
+                             const RegistrationInput& input, const RegistrationConfig& config,
+                             std::ostream& log, const std::optional<MapTransform>& known) const {
+  const auto start = std::chrono::steady_clock::now();
+  const SiteReference site_reference = this->reference(log);
+  const RegistrationInput& reference = site_reference.input;
+  const RegistrationPrior prior = gps_prior(site_reference, map.metadata().geo, config);
 
   if (known) {
     const RegistrationResult result = evaluate_alignment(reference, input, *known, config);

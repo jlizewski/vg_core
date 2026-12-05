@@ -69,6 +69,7 @@ add_library(vg_core
   src/semantics.cpp
   src/solar.cpp
   src/registration.cpp
+  src/relocalizer.cpp
   src/site.cpp
   src/site_layers.cpp
   src/site_overlay.cpp
