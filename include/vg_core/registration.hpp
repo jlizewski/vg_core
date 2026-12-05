@@ -116,6 +116,13 @@ struct RegistrationConfig {
   // weighed, short walks were placed metres off with the right heading
   // (docs/design/relocalization.md).
   bool rivals_weighed_by_prior = true;
+  // ... at least this share of the new map's points must lie within 1 m of
+  // the reference (the maps overlap)...
+  double min_overlap = 0.2;
+  // ... and at least this share of those within 0.3 m (they line up). On
+  // real walks right fits scored 0.61-0.82 (each walk drifts a little, and
+  // plants change) and a wrong one 0.41.
+  double min_inliers = 0.5;
 
   // Free-space consistency: where both maps saw the ground, they should agree
   // on whether something stands there (features over min_feature_height). A
@@ -124,13 +131,6 @@ struct RegistrationConfig {
   // structure lines up the fence but puts beds where the other saw lawn. 0
   // leaves fits judged by the points they line up alone.
   double free_space_weight = 0.0;
-  // ... at least this share of the new map's points must lie within 1 m of
-  // the reference (the maps overlap)...
-  double min_overlap = 0.2;
-  // ... and at least this share of those within 0.3 m (they line up). On
-  // real walks right fits scored 0.61-0.82 (each walk drifts a little, and
-  // plants change) and a wrong one 0.41.
-  double min_inliers = 0.5;
 };
 
 struct RegistrationResult {
