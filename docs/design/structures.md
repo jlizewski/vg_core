@@ -1,0 +1,163 @@
+# Stage 3: structures
+
+Status: **Draft** (2026-12-05), for Jacob's decisions. Follows
+[guided-mapping.md](guided-mapping.md) (step 4, "Structures", and rollout
+stage 3), with what the yard's data says about it.
+
+## Summary
+
+Structures are what stands in or at the edge of the site and is too tall
+for the phone's depth to map: the house, a garage, a shed, a tall fence or
+wall. They matter for the sun (they cast most of the shade near them), for
+what's buildable, and as relocalization landmarks that don't change with
+the seasons. Depth sees their base to about 3.5 m up; their tops are beyond
+it, but their outline against the sky is easy to see and segment.
+
+The plan in guided-mapping.md was: a footprint from the ground layer's
+covered regions, stations chosen from it, the user tracing the roofline from
+each, and the footprint extruded to the traced height. The yard's data
+says that's half the picture: **its structures stand at the boundary, not
+inside it**. So this plan adds a second kind, the **facade** (a wall's line,
+with the height of what stands on it along its length), and makes it the
+first one built, since it's what the yard has.
+
+## What the yard's data says (2026-12-05)
+
+- **No free-standing structure inside the boundary.** The ground layer's
+  covered regions are all small: the largest is 1.6 m² (2.1 × 1.8 m, a bed
+  or a pile) in `yard-guided`, 0.3 m² in the 12-05 `yard`. 126 and 52 of
+  them: beds, chairs, compost, not structures to extrude.
+- **The structures are at the edge.** 79 of the 189 points of
+  `yard-guided`'s boundary are on a *structure* edge (a covered cell: a
+  wall, a fence, a hedge); the rest is where the seen ground ends.
+  About 19 m² of the site's cells are labeled structure (829 cells), in a
+  line along the edge: the house wall and the fences.
+- **Their tops are in view, against the sky.** Every walk has sky in most
+  frames (`sky_frames`: 977-1423 of 1016-1524 depth frames per walk), and
+  the segmentation's structure class is moderately consistent between
+  frames (`label_consistency_structure` 0.37-0.61). Structure against sky is
+  the reliable boundary (semantics.md); structure against tree isn't.
+- **What's beyond the boundary** (neighbors' houses and trees) belongs to
+  the skyline (stage 4), not to structures: it's never walked near.
+
+## Two kinds of structure
+
+| Kind | What it is | Where it comes from | In the yard |
+| --- | --- | --- | --- |
+| **Facade** | a wall's base line in the site frame, and the height of what stands on it along its length (a roofline profile: eaves, gables, a fence's top) | the base: a boundary *structure* stretch, or a wall line in the features layer; the height: traced from stations | the house wall, the fences |
+| **Footprint** | a closed polygon, extruded to a height with a roof profile | a big covered region of the ground layer, refined by the vertical surfaces at its edge; the height: traced from stations on one or two sides | none (a shed or garage elsewhere) |
+
+A facade is what's seen of a structure from the site: one face. For the
+sun, that face's height along its line is what decides the shade cast into
+the yard; how deep the building runs behind it matters only for low sun
+from behind it, when the yard is in its shade anyway. A facade can later
+become a footprint's side if the rest is seen (or entered).
+
+Open structures (a deck, a pergola, a carport, a trellis) fit neither:
+entered by the user (a shape from a short list, sized on the overlay), as
+guided-mapping.md says, later.
+
+## How the height is measured
+
+At a station, the user points the camera at the structure and pans along
+its top. In each frame:
+
+1. The segmentation's **structure/sky boundary** (the topmost structure
+   pixel under sky, per image column) gives rays from the camera.
+2. Each ray meets the **facade's vertical plane** (its base line, from the
+   site's map, extruded upward): that's a point of the roofline in the site
+   frame. The base line is within depth's reach (the wall's bottom metre or
+   two is in the 3D map), so the distance to it is measured, not guessed.
+3. Points from many frames are combined per metre along the base line
+   (robust: median), each with its uncertainty, into the height profile.
+
+The error: an elevation error δ at a horizontal distance d gives d·δ in
+height (1° at 6 m: 10 cm), and an error ε in the base line's distance gives
+ε·tan(elevation) (20 cm at 45°: 20 cm). Standing back about as far as the
+structure is tall (45°) balances them; that's where stations go. The
+estimate per metre reports its spread, and the number of frames and
+stations it came from.
+
+**Tracing** is the user panning along the top while the app draws the
+roofline it's found so far over the camera (green where it's sure, a gap
+where it isn't), until the line is complete. Nothing to tap: the
+segmentation does the picking; the user only aims. A fallback for when the
+segmentation fails (structure against a tree): the user drags the line on
+the frame.
+
+Everything a walk already records can be used too: walks see the house's
+top in many frames (they're looking down at the ground, but not always), so
+a profile can be made from the walks alone, offline. That's the first thing
+to try (3.1): it needs no new recordings, and it says how good the
+segmentation's boundary is before a station is designed around it.
+
+## The structures layer
+
+As every layer (guided-mapping.md, *Layers*):
+
+| Part | Structures |
+| --- | --- |
+| **Shape** | elements: facades (base polyline, height per 0.5 m along it, roof profile) and footprints (polygon, height, roof profile); each with an id the user can name |
+| **Evidence** | per session: the roofline points it traced (per frame, with the station), and the base it used; never replaced |
+| **Estimator** | robust height per segment over all evidence; base lines from the boundary's structure stretches and the features' wall lines, merged; footprints from covered regions over a size (10 m²?) |
+| **Uncertainty** | per segment: the spread and how many frames and stations; a segment never traced is *unknown* (a guidance target) |
+| **Guidance** | stations: where to stand to see an unknown segment's top with sky behind it, about as far back as it's tall, and which way to look |
+
+Files: `layers/structures/` (structures.csv: elements; profile.csv: heights
+per segment; evidence/: traces per session), on the dashboard's map
+(facades as lines colored by height, unknown segments dashed) and in the 3D
+model (extruded, with the profile). Edits: set or adjust a segment's
+height, split or join facades, mark one not a structure (a hedge: that's a
+plant, stage 4's canopy).
+
+## Rollout
+
+| # | Task | Done when |
+| --- | --- | --- |
+| 3.1 | **Rooflines from existing walks**, offline: the structure/sky boundary per frame, onto the boundary's structure stretches' planes; a height profile per facade from each walk | Profiles from different walks and days agree (to 30 cm?), and agree with a few heights Jacob measures (the eaves, a fence) |
+| 3.2 | **The structures layer** in core: facades from the boundary and features, the estimator, evidence, edits; `vg site structures`; on the dashboard's map and in the 3D model | The yard's facades with heights from its walks, on the dashboard; edits work |
+| 3.3 | **Stations**: guidance for unknown or doubtful segments (where to stand, which way to look) | Stations for the yard's facades on the dashboard's map, each seeing its segment |
+| 3.4 | **Phone**: the structure station step (a session type that already exists), live tracing over the camera, the extruded facade confirmed on the overlay | In the yard, the house's facade traced from two stations, confirmed over the camera |
+| 3.5 | **Footprints**: free-standing structures from big covered regions, stations around them, extrusion | On a site with a shed or garage (not the yard): its footprint and height |
+| 3.6 | **Into the sun map**: structures cast shade (with the skyline, stage 4) | The sun map shows the house's shade moving across the yard |
+
+3.1 needs no phone and no new walks: it can start now.
+
+## Decisions for Jacob
+
+1. **Facades first** (recommended): the yard has no free-standing
+   structure, and its edge has the house and fences. Footprints (3.5) wait
+   for a site with a shed or garage. *Or*: footprints first, as planned,
+   with a test site elsewhere.
+2. **What counts**: the house, a garage or shed, walls and fences over
+   about 1.2 m (lower ones the 3D map already has whole). Hedges are
+   plants (the canopy's job), even when they bound the site. Neighbors'
+   buildings beyond the boundary go to the skyline (stage 4), not here.
+3. **Tracing by segmentation** (recommended): the user aims and pans; the
+   structure/sky boundary picks the line; dragging the line by hand only
+   as the fallback. *Or*: always by hand (slower, needs no model).
+4. **The accuracy target**: heights within 30 cm at the eaves (a 30 cm
+   error moves a shadow's edge about 30 cm at 45° sun): good enough for
+   planting, not for building. A few heights measured by hand (a tape to
+   a fence top, the eaves from a ladder or the house's plans) are the check.
+5. **Roof shape**: the profile along the facade (eaves, gables, steps) only;
+   the roof's slope away from the facade isn't measured (it shades the
+   yard only when the sun is behind the house). *Or*: a pitch per roof,
+   from a station at the side (harder, later).
+6. **Order against stage 4**: structures (3.1-3.4), then the skyline and
+   the sun map together (3.6 with stage 4) (recommended): the sun map needs
+   both, and the skyline reuses the station step 3.4 builds.
+
+## Open questions
+
+- How often does the segmentation find the structure/sky boundary on the
+  yard's walks, and how far off is it at the eaves (the model was trained
+  on street scenes)? 3.1 answers this.
+- Does a fence's top count as a roofline (it's often against plants or
+  another fence, not sky)? Its height may come from depth instead (most
+  fences are within 3.5 m of a walk's camera).
+- Where a facade meets a tree (structure against tree), is the trace
+  usable, or always dragged by hand?
+- Is a facade's base always a boundary stretch? A wall inside the site
+  (a retaining wall, a garage's side) comes from the features' wall lines
+  instead; are those good enough?
