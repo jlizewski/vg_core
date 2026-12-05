@@ -33,13 +33,19 @@ Relocalizer::Relocalizer(const Site& site, RelocalizationConfig config, std::ost
 const RelocalizationTry& Relocalizer::attempt(const RegistrationInput& live,
                                               const std::optional<GeoReference>& geo,
                                               double walked,
-                                              const std::optional<HeadingPrior>& compass) {
+                                              const std::optional<HeadingPrior>& compass,
+                                              const std::optional<PositionHint>& position) {
   RelocalizationTry t;
   t.walked = walked;
   RegistrationPrior prior = site_.gps_prior(reference_, geo, config_.registration);
   if (compass) {
     prior.yaw = compass->yaw;
     prior.yaw_sigma = compass->sigma;
+  }
+  if (position) {
+    prior.walker = position->site;
+    prior.walker_in_map = position->world;
+    prior.walker_radius = position->radius;
   }
   t.result = register_map(reference_.input, live, config_.registration, prior);
   tries_.push_back(t);

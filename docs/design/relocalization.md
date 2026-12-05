@@ -405,6 +405,33 @@ rivals 2.5-12 m away, which a few metres' circle rules out. Before building
 the screen, it can be measured offline: a simulated tap (the truth plus a
 few metres' error) on the cached trials, as the compass was.
 
+**Measured (2026-12-05)**: `RegistrationPrior::walker` (a point of the map
+within a radius of a site position: where the user says they began) keeps
+the coarse search and the fine fit to that circle; `vg reloc eval
+--tap-sim M` taps the truth plus M m of error per axis, `--tap-wrong M`
+exactly M m off, `--tap-radius R` the circle:
+
+| Tap | Circle | Right within 60 m | Gross | Best fit ever right |
+| --- | --- | --- | --- | --- |
+| none | | 14 | 0 | 25 |
+| 1 m off | 5 m | **18** | 0 | **30** |
+| 3 m off | 5 m | 15 | 2 | 27 |
+| 3 m off | 8 m | 16 | 0 | 27 |
+| 5 m off | 8 m | 16 | 0 | 24 |
+| wrong, 7 m off | 5 m | 0 | 8 | 3 |
+| wrong, 10 m off | 5 m | 0 | 10 | 2 |
+
+An honest tap helps (18 of 39 with a good one, 46%, from 36%), and finds
+candidates the open search missed (the bound rises to 30); the circle has to
+be generous for the tap's error (8 m was safe for 3-5 m taps; a 5 m circle
+with 3 m taps let 2 wrong through). But a wrong tap, with the true place
+outside the circle, **forces wrong placements** (8-10 of 39): confined to
+the circle, the geometry finds the best wrong answer there and it passes.
+So as built the hint can decide, which it mustn't. Before the phone uses
+it: search inside the circle and outside too, and refuse when the best fit
+outside is clearly better than the best inside (the geometry disagrees with
+the tap); near ties (where the gain is) stay the tap's to break.
+
 ## Rollout
 
 | # | Task | Done when |

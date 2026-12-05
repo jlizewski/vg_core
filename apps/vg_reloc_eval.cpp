@@ -5,6 +5,7 @@
 //                 [--step M] [--max M] [--starts N] [--agree N] [--gps on|off]
 //                 [--day YYYYMMDD] [--walk NAME] [--full] [--compass-sim DEG]
 //                 [--input package|live] [--cache DIR] [--free-space W]
+//                 [--tap-sim M | --tap-wrong M] [--tap-radius R]
 //
 // truth.csv is a truth set (vg_sites/reloc/truth.csv): per walk, its
 // placement in one site frame. For each day, a site of the other days' walks
@@ -34,6 +35,12 @@
 //
 // --free-space W sets the matcher's free-space consistency
 // (RegistrationConfig::free_space_weight; the relocalizer's default is 1).
+//
+// --tap-sim M tries a kick-starter that isn't there: the user taps the
+// site's map where they stood when the walk began, M meters off (normal, per
+// axis, a fixed seed; fixed per trial), and the search keeps to a circle of
+// --tap-radius R meters (default 5) around it. --tap-wrong M taps exactly M
+// meters off instead, in a random direction: what a wrong tap does.
 //
 // --compass-sim DEG tries a compass that isn't there: a heading prior of
 // the true heading plus a fixed error per trial (normal, DEG typical, a fixed
@@ -308,6 +315,12 @@ int main(int argc, char** argv) {
     const std::string only_walk = flag(argc, argv, "--walk", "");
     const auto recording_dirs = flags(argc, argv, "--recordings");
     const double compass_sim_deg = std::stod(flag(argc, argv, "--compass-sim", "0"));
+    const double tap_sim = std::stod(flag(argc, argv, "--tap-sim", "-1"));
+    const double tap_wrong = std::stod(flag(argc, argv, "--tap-wrong", "-1"));
+    const double tap_radius = std::stod(flag(argc, argv, "--tap-radius", "5"));
+    std::mt19937 tap_rng(20261205);
+    std::normal_distribution<double> tap_error(0.0, tap_sim > 0.0 ? tap_sim : 1.0);
+    std::uniform_real_distribution<double> tap_direction(0.0, 2.0 * kPi);
     std::mt19937 rng(20261204);
     std::normal_distribution<double> compass_error(0.0, compass_sim_deg);
     const bool live_input = flag(argc, argv, "--input", "package") == "live";
@@ -366,6 +379,21 @@ int main(int argc, char** argv) {
         for (int s = 0; s < starts; ++s) {
           const double start = duration * s / starts;
           vg::Relocalizer relocalizer(site, config, quiet);
+          std::optional<vg::PositionHint> tap;
+          if (tap_sim >= 0.0 || tap_wrong >= 0.0) {
+            // Where the walk begins (this trial's start), and the user's tap
+            // there in the site, with its error.
+            const Eigen::Vector3d begin = position_at(rec, start);
+            Eigen::Vector2d error = Eigen::Vector2d::Zero();
+            if (tap_wrong >= 0.0) {
+              const double a = tap_direction(tap_rng);
+              error = tap_wrong * Eigen::Vector2d(std::cos(a), std::sin(a));
+            } else if (tap_sim > 0.0) {
+              error = Eigen::Vector2d(tap_error(tap_rng), tap_error(tap_rng));
+            }
+            tap = vg::PositionHint{walk.site_from_walk.apply(begin).head<2>() + error,
+                                   begin.head<2>(), tap_radius};
+          }
           std::optional<vg::HeadingPrior> compass;
           if (compass_sim_deg > 0.0) {
             compass = vg::HeadingPrior{
@@ -435,7 +463,7 @@ int main(int argc, char** argv) {
             }
             const auto geo = vg::estimate_geo_reference(fixes, poses);
 
-            const vg::RelocalizationTry& t = relocalizer.attempt(live, geo, walked, compass);
+            const vg::RelocalizationTry& t = relocalizer.attempt(live, geo, walked, compass, tap);
             const vg::MapTransform& got = t.result.reference_from_map;
             const Verdict v = judge(got, walk.site_from_walk, position_at(rec, *to));
             if (t.result.accepted && !first_accepted) {
