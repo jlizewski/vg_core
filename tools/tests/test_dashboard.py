@@ -60,6 +60,19 @@ def test_lists_recordings_with_tags_and_walks(tmp_path: Path):
     assert recs[1]["tag"] == "" and recs[1]["walks"] == []
 
 
+def test_a_recording_tagged_after_its_walk_was_built_is_still_found(tmp_path: Path):
+    ws = make_workspace(tmp_path)
+    old = ws.recordings / "recording-20261109-120459.vgcap.mcap"
+    old.rename(ws.recordings / "shed-recording-20261109-120459.vgcap.mcap")
+    recs = dashboard.list_recordings(ws)
+    assert recs[0]["name"] == "shed-recording-20261109-120459.vgcap.mcap"
+    assert recs[0]["walks"] == ["backyard/shed"]
+    # The walk's manifest still names the old file: found by its stamp.
+    assert ws.recording("recording-20261109-120459.vgcap.mcap") ==         ws.recordings / "shed-recording-20261109-120459.vgcap.mcap"
+    with pytest.raises(ValueError):
+        ws.recording("recording-20261109-000000.vgcap.mcap")
+
+
 def test_lists_sites_walks_and_visits(tmp_path: Path):
     ws = make_workspace(tmp_path)
     [site] = dashboard.list_sites(ws)

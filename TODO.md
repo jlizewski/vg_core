@@ -211,8 +211,6 @@ Small things noticed along the way, not yet scheduled.
 
 - vg_flutter: opening Recordings from the recorder doesn't pause the AR
   session (going Home does); the whole app is portrait-only.
-- vg_flutter: tagging a recording renames its files, so walks already built
-  from it name the old file in their manifest.
 - vg_flutter: the overlay and live guidance only work once a step of the
   run is in the site (the session's world is placed by it); relocalization
   (stage 5) would place a run from its start.
