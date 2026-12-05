@@ -236,13 +236,41 @@ Where to go next (Jacob's call):
 4. **Revisit the target**, e.g. as "placed right before the first step is
    added in most runs", once guidance is in.
 
+### The localizability map (5.3, built 2026-12-05)
+
+`vg site localizability SITE` writes `layers/localizability/`
+(`localizability.asc`, 0-1 on a 2 m grid, and `patches.csv`). Each walk's
+own map is cut into discs (6 m radius, every 2 m: what a walk's first 20-30
+m sees), and each disc is registered against a site of the **other days'**
+walks, as the relocalizer registers a live map; a place's score is the mean
+over the walks that saw it (0 where placed wrong, rising to 1 as the right
+fit beats its rivals by 1.5x). About 4 minutes for the yard on 24 cores.
+
+Checked against 5.2's trials (each left-out day's site gets its own map,
+from the other days only, so a trial's own walks never inform it), by the
+mean score along each trial's first 30 m:
+
+| Version | Patches placed right | Trials placed right within 60 m: top / middle / bottom third by score | AUC |
+| --- | --- | --- | --- |
+| Self (discs of the site's combined map, matched back against it) | 91% | 5 / 6 / 6 of 13 | 0.51 (chance) |
+| **Per walk, against other days** | 11% | **9 / 3 / 5** of 13 | **0.72** |
+
+The self version had no drift or change in it, so nearly everywhere scored
+well; patches of one walk against other days carry what a real walk meets
+(the tracker's drift, another season, a partial view), and rank places the
+way the trials went. Starting where the map is high, 9 of 13 trials placed
+right within 60 m (69%), against 17 of 39 (44%) from anywhere: guiding the
+first metres there is worth building. Caveats: 39 trials, one yard; the
+thirds are by the score along each trial's actual path, so this measures
+"walking where it's high", not yet guidance that gets someone there.
+
 ## Rollout
 
 | # | Task | Done when |
 | --- | --- | --- |
 | 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason: **done** (14 walks, six days) |
 | 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly: **built; 44% within 60 m, none wrongly** (see above) |
-| 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area) |
+| 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area): **built; it does (AUC 0.72)**; on the dashboard's map still to do |
 | 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it |
 | 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added |
 | 5.6 | **Return visit**: a run on another day, start to end, with the layers updated | D17 decided for relocalization |

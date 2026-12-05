@@ -45,6 +45,7 @@ int usage(const vg::config::ParamSet& params) {
   std::cerr << "usage: vg_site add <site_dir> <package>... [--force] [settings]\n"
                "       vg_site maps <site_dir>\n"
                "       vg_site ground <site_dir>\n"
+               "       vg_site localizability <site_dir>\n"
                "       vg_site edit <site_dir> ground|not_ground|boundary \"x y;x y;...\" [note]\n"
                "       vg_site delete-edit <site_dir> <edit_id>\n"
                "       vg_site list <site_dir>\n"
@@ -131,7 +132,8 @@ int main(int argc, char** argv) {
     }
   }
   if ((command == "add") == packages.empty() ||
-      (command != "add" && command != "maps" && command != "ground" && command != "list")) {
+      (command != "add" && command != "maps" && command != "ground" && command != "list" &&
+       command != "localizability")) {
     return usage(params);
   }
   try {
@@ -142,6 +144,10 @@ int main(int argc, char** argv) {
       vg::config::make_site_maps(site_dir, settings, std::cout);
     } else if (command == "ground") {
       vg::config::make_site_ground(site_dir, settings, std::cout);
+    } else if (command == "localizability") {
+      // Where a new walk's first metres can be placed (relocalization).
+      vg::Site(site_dir).make_localizability_layer(std::cout);
+      return 0;
     }
     list(vg::Site(site_dir));
     return all_added ? 0 : 1;

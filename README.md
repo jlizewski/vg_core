@@ -502,6 +502,7 @@ vg site ground garden-site                     # the ground layer: every walk co
                                                # features; the boundary from boundary walks
 vg site edit garden-site boundary "x y;x y" gate  # a correction (also ground / not_ground areas)
 vg site delete-edit garden-site edit-1         # take a correction back
+vg site localizability garden-site             # where a new walk's first metres can be placed (stage 5)
 vg live guidance garden-site rec.vgcap.mcap    # a ground fill's holes closing as the phone would see them
 vg reloc eval truth.csv walks/ out/ --recordings DIR  # relocalization on recorded walks (stage 5)
 vg reloc report out/ truth.csv walks/ --rules  # judged where the walker stood; other clear rules

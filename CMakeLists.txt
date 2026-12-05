@@ -61,6 +61,7 @@ add_library(vg_core
   src/height_map_io.cpp
   src/label_consistency.cpp
   src/live_guidance.cpp
+  src/localizability.cpp
   src/live_height_map.cpp
   src/map_builder.cpp
   src/map_package.cpp
