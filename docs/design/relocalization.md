@@ -245,6 +245,8 @@ m sees), and each disc is registered against a site of the **other days'**
 walks, as the relocalizer registers a live map; a place's score is the mean
 over the walks that saw it (0 where placed wrong, rising to 1 as the right
 fit beats its rivals by 1.5x). About 4 minutes for the yard on 24 cores.
+The dashboard shows it as a site layer ("localizability"), its colors from 0
+to the site's best place, and makes it with its Localizability button.
 
 Checked against 5.2's trials (each left-out day's site gets its own map,
 from the other days only, so a trial's own walks never inform it), by the
@@ -270,7 +272,7 @@ thirds are by the score along each trial's actual path, so this measures
 | --- | --- | --- |
 | 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason: **done** (14 walks, six days) |
 | 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly: **built; 44% within 60 m, none wrongly** (see above) |
-| 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area): **built; it does (AUC 0.72)**; on the dashboard's map still to do |
+| 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area): **done: it does (AUC 0.72)**; on the dashboard's map (its Localizability button makes it) |
 | 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it |
 | 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added |
 | 5.6 | **Return visit**: a run on another day, start to end, with the layers updated | D17 decided for relocalization |

@@ -174,6 +174,8 @@ def list_sites(ws: Workspace) -> list[dict]:
             "visits": read_visits(d),
             "maps": sorted(p.name for p in (d / "current").glob("*.asc")),
             "layer_maps": sorted(p.name for p in (d / "layers" / "ground").glob("*.asc")),
+            # Where a new walk's first metres can be placed (vg site localizability).
+            "localizability": (d / "layers" / "localizability" / "localizability.asc").is_file(),
         })
     return sites
 
@@ -203,10 +205,13 @@ def site_paths(ws: Workspace, site_name: str) -> list[dict]:
 
 def grid_json(ws: Workspace, site_name: str, layer: str, walk: str | None) -> dict:
     """A map of a site (current/), of its ground layer (walk "@ground":
-    layers/ground/), or of one of its walks, as plain numbers."""
+    layers/ground/), of its localizability ("@localizability"), or of one of
+    its walks, as plain numbers."""
     base = ws.site(site_name)
     if walk == "@ground":
         base = base / "layers" / "ground"
+    elif walk == "@localizability":
+        base = base / "layers" / "localizability"
     elif walk:
         if not valid_name(walk):
             raise ValueError(f"bad walk name {walk!r}")
@@ -472,6 +477,11 @@ def start_site_maps(ws: Workspace, jobs: Jobs, site: str) -> Job:
     return jobs.submit(f"site maps {site}", ["site", "maps", str(ws.site(site))])
 
 
+def start_site_localizability(ws: Workspace, jobs: Jobs, site: str) -> Job:
+    return jobs.submit(f"site localizability {site}",
+                       ["site", "localizability", str(ws.site(site))])
+
+
 def start_stats(ws: Workspace, jobs: Jobs, recording: str) -> Job:
     return jobs.submit(f"stats {recording}", ["mcap", "stats", str(ws.recording(recording))])
 
@@ -595,6 +605,8 @@ def make_handler(ws: Workspace, jobs: Jobs):
                                          bool(body.get("force")))
                 elif url.path == "/api/site/maps":
                     job = start_site_maps(ws, jobs, body["site"])
+                elif url.path == "/api/site/localizability":
+                    job = start_site_localizability(ws, jobs, body["site"])
                 elif url.path == "/api/stats":
                     job = start_stats(ws, jobs, body["recording"])
                 elif url.path == "/api/edit":

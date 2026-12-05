@@ -196,6 +196,20 @@ def test_ground_layer_maps(tmp_path: Path):
     assert g["values"] == [1.0, None, 3.0, 4.0]
 
 
+def test_localizability_layer(tmp_path: Path):
+    ws = make_workspace(tmp_path)
+    [site] = dashboard.list_sites(ws)
+    assert site["localizability"] is False
+    d = ws.sites / "backyard" / "layers" / "localizability"
+    d.mkdir(parents=True)
+    (d / "localizability.asc").write_text(
+        "ncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 2\nNODATA_value -9999\n0.25 -9999\n")
+    [site] = dashboard.list_sites(ws)
+    assert site["localizability"] is True
+    g = dashboard.grid_json(ws, "backyard", "localizability.asc", "@localizability")
+    assert g["values"] == [0.25, None] and g["cell"] == 2
+
+
 def test_site_edits(tmp_path: Path):
     ws = make_workspace(tmp_path)
     make_layers(ws)

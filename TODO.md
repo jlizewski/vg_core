@@ -155,10 +155,9 @@ start.
       trials place (AUC 0.72; trials walking where it's high placed right
       within 60 m 9 of 13 times, against 17 of 39 from anywhere). The first
       try, discs of the site's own map matched back against it, didn't
-      (AUC 0.51). Still to do: show it on the dashboard's map.
-- [ ] **Next, Jacob's call**: the layer on the dashboard's map and then 5.4
-      (the C API, with guidance toward high localizability), or more
-      relocalization quality first.
+      (AUC 0.51). On the dashboard: a site layer, and a Localizability button.
+- [ ] **Next: 5.4**, the C API (`vg_relocalizer_*`, a provisional placement
+      for a tracking session, guidance toward high localizability).
 
 ## Follow-ups
 
