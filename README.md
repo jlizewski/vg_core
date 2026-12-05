@@ -332,7 +332,9 @@ shrinks the result to the depth image. Only running the model differs per
 platform, behind `vg::InferenceBackend`: on the desktop it's ONNX Runtime
 (`vg_core_onnx`, [onnx_backend.hpp](include/vg_core/onnx_backend.hpp); the
 `VG_CORE_BUILD_ONNX` CMake option, on by default in a desktop checkout, fetches a
-pinned release).
+pinned release); on Android it's LiteRT (`vg_core_litert`,
+[litert_backend.hpp](include/vg_core/litert_backend.hpp); `VG_CORE_BUILD_LITERT`,
+which the app's build turns on), reached through the C API's `vg_segmenter_*`.
 
 That lets a recording be relabeled on this computer, e.g. with another model or
 class mapping, and the results compared without walking the yard again:

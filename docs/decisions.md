@@ -134,7 +134,7 @@ Pipeline jobs run through the same functions as the command-line apps
 (`config/jobs.hpp`), so an app and the command line give the same result.
 
 *Why:* one binding layer instead of one per platform. See
-[architecture](architecture.md#bindings-planned).
+[architecture](architecture.md#bindings).
 
 ## D12. Phone apps in Flutter, with native capture
 
@@ -173,7 +173,7 @@ Where to build it is open:
 
 ## D14. A site is mapped as layers, in a guided sequence
 
-**Proposed** · 2026-11-16
+**Decided for the boundary and the ground** · 2026-12-04 (proposed 2026-11-16) · Built: [pipeline/sites.md](pipeline/sites.md#the-ground-layer), [design/phone-app.md](design/phone-app.md) · **Proposed** for skyline, structures and canopy, until their stages are built
 
 A site is a set of layers (boundary, ground, features, structures, skyline,
 canopy), each with its own shape, kept evidence, estimator, uncertainty and
@@ -185,6 +185,13 @@ computed as the user maps, and confirmed against the camera view.
 and blind past depth's reach; a shape suited to each thing needs little
 evidence, and guidance from what's unknown makes results consistent. See
 [design/guided-mapping.md](design/guided-mapping.md).
+
+*Built for the ground steps* (stages 1 and 2): the boundary and the ground
+are layers with their own evidence, states and guidance, and the phone runs
+the sequence: a boundary walk, then ground fills guided live to the holes
+left, each step added to the site on the phone and shown on its map and over
+the camera. On 2026-12-04 a yard's ground was mapped in one run this way (a
+106 m boundary walk closing within 32 cm, then one guided fill to done).
 
 ## D15. The ground is the site's anchor, combined over every walk
 
@@ -218,7 +225,7 @@ walks that disagree are counted per edit. See
 
 ## D17. One tracking session per mapping run; relocalize by a guided walk, confirmed by overlay
 
-**Proposed** · 2026-11-16
+**Decided within a run** · 2026-12-04 (proposed 2026-11-16) · Built: [pipeline/sites.md](pipeline/sites.md#walks-from-one-tracking-session), [design/phone-app.md](design/phone-app.md#the-run) · **Proposed** for relocalizing a later run (stage 5)
 
 A mapping run's steps share one ARCore session, so they share a frame with
 nothing to relocalize. A later run relocalizes with a short guided walk through
@@ -231,6 +238,13 @@ with high confidence. Within a run, a walk searched for was once accepted
 2.6 m off where its tracking session put it; placed by the session it fit
 far better (see [pipeline/sites.md](pipeline/sites.md#walks-from-one-tracking-session)). See
 [design/guided-mapping.md](design/guided-mapping.md#relocalization-what-we-measured).
+
+*Built within a run:* the phone keeps one AR session for a run's steps and
+records its id (`tracking_frame`) with each; a step is placed where the
+run's earlier steps put that session unless a search finds a clearly better
+fit, and live guidance and the overlay over the camera are placed the same
+way. A new AR session (the app was paused) ends the run, and the next run
+starts with a stretch of boundary until relocalization is built.
 
 ## D18. The phone app is organized around the site's map
 

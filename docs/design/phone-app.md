@@ -1,6 +1,6 @@
 # The phone app, organized around the site (stage 2.5 on)
 
-Status: Proposed · Updated: 2026-11-21
+Status: Built (2.5a-e, segmentation, 2.6); 2.5f waits for the graphics, the 3D model over the camera is a stretch · Updated: 2026-12-04
 
 ## Summary
 
@@ -32,7 +32,7 @@ the app ([D12](../decisions.md#d12-phone-apps-in-flutter-with-native-capture)).
 | 10 | Recordings after a step | **Kept until the site is exported**, then offered for deletion (60-150 MB a step; the walk built from it is what the site needs). |
 | 11 | Look and feel | **Jacob makes the icons and graphics**; the app takes them as described below. |
 | 12 | Drawing over the camera (2.6, and the stretch 3D model) | **Natively, in the camera's GL renderer**, in the same frame as the camera image, with ARCore's view and projection: no lag or drift. Flutter's panel and minimap stay on top as widgets, so the preview stays a platform view. |
-| 13 | vg_android | **Deleted.** Its segmentation (on-device labels) must be ported first (see Rollout). |
+| 13 | vg_android | **Deleted.** Its segmentation (on-device labels) was ported first: it runs through vg_core now (see [Labels while recording](#labels-while-recording)). |
 
 ## Screens
 
@@ -78,32 +78,63 @@ as the dashboard's (measured, filled, covered, unknown), unless the graphics
 say otherwise. Pinch to zoom, drag to pan; heading-up with you in the middle
 while walking (the minimap), site-fixed in review.
 
-For the minimap to show holes filling cell by cell, the C API needs the hole
-cells and their state from live guidance (`LiveGuidance::hole_cells`, not yet
-in the C API).
+The minimap shows the holes filling cell by cell as the phone sees them:
+unseen cells yellow, seen ones green (`vg_live_guidance_cells`). Live
+guidance's arrow aims at the nearest patch of hole not yet seen, ahead of
+you, rather than at the plan's fixed spots ([pipeline/sites.md](../pipeline/sites.md#live-guidance)).
+A tilt gauge on the recorder shows how to hold the phone: 40-55 degrees
+below the horizon is best ([pipeline/building.md](../pipeline/building.md#how-to-hold-the-phone)).
 
 ### Edits
 
-In review: pick *not ground*, *ground* or *boundary*, tap the points, save
-(`vg_site_add_edit`); edits are listed with their review and can be deleted
-(`vg_site_delete_edit`). The same rules as the dashboard (D16).
+On the site's page, the pencil opens edit mode: pick *not ground*, *ground*
+or *boundary*, tap the corners on the map (drawn as you go; undo), add a
+note, save (`vg_site_add_edit` on a background isolate: the site's layers
+are remade, then the map). Edits are listed under the walks with their size,
+when they were made and what the walks since say about them, and can be
+deleted after a confirmation (`vg_site_delete_edit`). The same rules as the
+dashboard (D16).
+
+### Export
+
+The site's share button zips it (on a background isolate) into
+`exports/<site>-<stamp>.zip`, laid out as the phone's folders: `sites/<site>/`
+and, if chosen, `recordings/`. Unzipped on the PC it opens with
+`vg dashboard --recordings <dir>/recordings --sites <dir>/sites`. The
+recordings go in by default only when a walk didn't line up (the PC needs
+its recording). After sharing, the app offers to delete the recordings the
+site no longer needs (10); one of a walk that didn't line up and wasn't
+exported is the only copy, so it's kept. Each export replaces the site's
+last.
+
+### Labels while recording
+
+Recordings carry semantic labels again, as vg_android's did, now through
+vg_core: the capture plugin labels each depth image from the camera image
+taken with it (`vg_segmenter_*`: DeepLabV3 on ADE20K, bundled, run by LiteRT
+on the GPU where the phone can). One segmentation thread lives as long as
+the AR session; it takes one image being labeled and one waiting, and the
+rest are recorded without labels instead of falling behind
+([pipeline/semantics.md](../pipeline/semantics.md)).
 
 ### Over the camera (2.6, stretch)
 
 The camera image is drawn by the plugin's GL renderer (vg_android's, kept),
 which has ARCore's view and projection matrices for the frame. Overlays are
-drawn there, after the camera background, in the run's world frame:
+drawn there, after the camera background, in the run's world frame (12):
 
-- **2.6, ground states**: the ground layer's cells as a translucent mesh on
-  the ground, colored by state, so you can confirm what the phone thinks is
-  ground by looking.
+- **2.6, built**: the boundary as a ribbon on the ground (white; assumed
+  stretches magenta, edited blue) and the ground layer's cells as a
+  see-through surface (measured light cyan, filled purple, covered red,
+  unknown yellow: a palette that shows against grass, leaves and soil),
+  fading out with distance, so you can check by looking what the site thinks
+  its boundary and ground are. Boundary and Ground switches show or hide
+  each. The geometry comes from `vg_site_overlay_*`, in the AR session's
+  world, so it appears once a step of the run is in the site and goes when
+  the session pauses ([pipeline/sites.md](../pipeline/sites.md#the-overlay-over-the-camera)).
 - **Stretch, the site's 3D model**: `model.glb`'s parts (ground, objects,
-  canopy, boundary) over the camera.
-
-Both need the site's geometry in the walk's world frame: the site-to-world
-transform of the run's tracking frame (the inverse of
-`Site::placement_of_tracking_frame`) and the mesh, through a C API call to be
-added (a mesh, or `model.glb`'s parts, by name).
+  canopy, boundary) over the camera, placed the same way; it needs the mesh
+  through the C API (`model.glb`'s parts, by name).
 
 ## Graphics and icons
 
@@ -131,17 +162,20 @@ generated from `assets/launcher/` with `flutter_launcher_icons`.
 
 Each useful on its own, in this order:
 
-| # | Task | Done when |
-| --- | --- | --- |
-| 2.5a | **App shell**: Sites (home), create a site, the Site page; the recorder and recordings move under the site | The app opens on your sites; a run records into the chosen site |
-| 2.5b | **The map**: the site's layers drawn from the C API; pan and zoom; units setting | The site's map on the phone looks like the dashboard's |
-| 2.5c | **The run**: the guided sequence, waiting for each step to be added, repeat and skip, a step that doesn't line up, an interrupted run; minimap during a ground fill (with live guidance's cells in the C API) | You can map the yard's ground in one run without the PC |
-| 2.5d | **Review and edits** on the map | You can mark the leaf pile as not ground on the phone |
-| 2.5e | **Export** (zip, share) and recordings kept until then | The dashboard opens a site exported from the phone |
-| 2.5f | **Graphics**: Jacob's icons and graphics in place | The app looks as designed |
-| — | **Segmentation on the phone**: port vg_android's on-device model (labels per depth pixel) to the capture plugin | vg_flutter's recordings carry labels again (`vg mcap stats` shows them) |
-| 2.6 | **Ground states over the camera**, in the GL renderer | You can confirm what the phone thinks is ground by looking |
-| stretch | **The 3D model over the camera** | You can see what's mapped from where you stand |
+| # | Task | Done when | Status |
+| --- | --- | --- | --- |
+| 2.5a | **App shell**: Sites (home), create a site, the Site page; the recorder and recordings move under the site | The app opens on your sites; a run records into the chosen site | Built |
+| 2.5b | **The map**: the site's layers drawn from the C API; pan and zoom; units setting | The site's map on the phone looks like the dashboard's | Built |
+| 2.5c | **The run**: the guided sequence, waiting for each step to be added, repeat and skip, a step that doesn't line up, an interrupted run; minimap during a ground fill (with live guidance's cells in the C API) | You can map the yard's ground in one run without the PC | Built; done on the phone 2026-12-04 |
+| 2.5d | **Review and edits** on the map | You can mark the leaf pile as not ground on the phone | Built |
+| 2.5e | **Export** (zip, share) and recordings kept until then | The dashboard opens a site exported from the phone | Built |
+| 2.5f | **Graphics**: Jacob's icons and graphics in place | The app looks as designed | Waits on the graphics |
+| — | **Segmentation on the phone**: vg_android's on-device model, now through vg_core (labels per depth pixel) | vg_flutter's recordings carry labels again (`vg mcap stats` shows them) | Built |
+| 2.6 | **The boundary and ground states over the camera**, in the GL renderer | You can check the boundary and what the phone thinks is ground by looking | Built |
+| stretch | **The 3D model over the camera** | You can see what's mapped from where you stand | Not started |
+
+"Built" is built and checked on the PC; each still needs its check on the
+phone (vg_core's TODO.md lists them).
 
 Segmentation is needed before the next mapping-quality work, not before
 2.5: the ground layer and guidance work without labels, but the canopy (sky

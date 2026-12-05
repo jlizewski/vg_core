@@ -112,7 +112,7 @@ producers convert to the conventions above before writing.
 
 | Source | Raw | Derived |
 | --- | --- | --- |
-| vg_flutter (ARCore; vg_android before it) | `rgb` image, IMU, GPS, calibration from `Camera.getImageIntrinsics()` | Raw depth from the Depth API (+ confidence), semantic labels (planned: an on-device model), pose from `Frame.getAndroidSensorPose()` / camera pose, tracking state |
+| vg_flutter (ARCore; vg_android before it) | `rgb` image, IMU, GPS, calibration from `Camera.getImageIntrinsics()` | Raw depth from the Depth API (+ confidence), semantic labels (DeepLabV3 on ADE20K through vg_core's `vg_segmenter_*`, on the phone's GPU; as many depth images as it keeps up with), pose from `Frame.getAndroidSensorPose()` / camera pose, tracking state |
 | iOS (ARKit) | `capturedImage`, CoreMotion IMU, CoreLocation GPS, `ARCamera.intrinsics` | `sceneDepth` + `confidenceMap` on LiDAR devices, `ARCamera.transform`, `trackingState` |
 | Stereo + IMU + GPS rig | `left` + `right` images, IMU, GPS, full stereo calibration | Only if the camera SDK provides depth / VIO (ZED, RealSense, OAK-D) |
 
