@@ -181,7 +181,8 @@ start.
       3-5 m taps), but a wrong one forced wrong placements. Safeguard
       (refuse when the fit outside the circle isn't clearly worse, ratio
       0.9): honest taps lose nothing; wrong taps' forced placements 8-9 ->
-      0-1. Next: the map screen (drag the GPS circle; 8 m circle).
+      0-1. Map screen built (C API 4; vg_flutter "Mark where I am", 8 m
+      circle). Next: Jacob tries it in the yard.
 - [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
       works), on a day other than the
       site's walks:

@@ -66,6 +66,11 @@ const RelocalizationTry& Relocalizer::attempt(const RegistrationInput& live,
   return tries_.back();
 }
 
+std::optional<Eigen::Vector2d> Relocalizer::site_position_of_gps(double latitude,
+                                                                double longitude) const {
+  return vg::site_position_of_gps(site_.visits(), reference_.visit_geo, latitude, longitude);
+}
+
 void Relocalizer::reject() {
   if (placement_) {
     rejected_.push_back(*placement_);

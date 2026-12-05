@@ -22,6 +22,7 @@ struct vg_relocalizer {
   vg::Site site;
   vg::Relocalizer relocalizer;
   std::optional<vg::HeadingPrior> heading;
+  std::optional<vg::PositionHint> position;
   std::vector<vg::GpsFix> fixes;
 };
 
@@ -54,6 +55,38 @@ vg_status vg_relocalizer_set_heading(vg_relocalizer* relocalizer, double yaw, do
       throw std::invalid_argument("heading: yaw must be finite and sigma positive");
     }
     relocalizer->heading = vg::HeadingPrior{yaw, sigma};
+  });
+}
+
+vg_status vg_relocalizer_set_position(vg_relocalizer* relocalizer, double site_x, double site_y,
+                                      double world_x, double world_y, double radius) {
+  return guard([&] {
+    require(relocalizer, "relocalizer");
+    if (!std::isfinite(site_x) || !std::isfinite(site_y) || !std::isfinite(world_x) ||
+        !std::isfinite(world_y) || !std::isfinite(radius) || radius < 0.0) {
+      throw std::invalid_argument("position: points must be finite and radius 0 or more");
+    }
+    if (radius == 0.0) {
+      relocalizer->position.reset();
+      return;
+    }
+    relocalizer->position =
+        vg::PositionHint{{site_x, site_y}, {world_x, world_y}, radius};
+  });
+}
+
+vg_status vg_relocalizer_site_position_of_gps(const vg_relocalizer* relocalizer, double latitude,
+                                              double longitude, double* site_x, double* site_y) {
+  return guard([&] {
+    require(relocalizer, "relocalizer");
+    require(site_x, "site_x");
+    require(site_y, "site_y");
+    const auto p = relocalizer->relocalizer.site_position_of_gps(latitude, longitude);
+    if (!p) {
+      throw std::runtime_error("no walk of the site has GPS to place it by");
+    }
+    *site_x = p->x();
+    *site_y = p->y();
   });
 }
 
@@ -95,7 +128,8 @@ vg_status vg_relocalizer_try(vg_relocalizer* relocalizer, const vg_map_builder* 
         vg::live_registration_input(live->builder.volume(), path);
     const auto geo = vg::estimate_geo_reference(relocalizer->fixes, live->path);
     const vg::RelocalizationTry& t =
-        relocalizer->relocalizer.attempt(input, geo, walked, relocalizer->heading);
+        relocalizer->relocalizer.attempt(input, geo, walked, relocalizer->heading,
+                                         relocalizer->position);
 
     vg_relocalization_state state{};
     const auto& placement = relocalizer->relocalizer.placement();
@@ -111,6 +145,12 @@ vg_status vg_relocalizer_try(vg_relocalizer* relocalizer, const vg_map_builder* 
     state.overlap = t.result.overlap;
     state.inliers_30cm = t.result.inliers_30cm;
     state.rival_ratio = t.result.rival_ratio;
+    state.outside_ratio = t.result.outside_ratio;
+    state.hint_disagrees =
+        relocalizer->position &&
+                t.result.outside_ratio > relocalizer->relocalizer.config().max_outside_ratio
+            ? 1
+            : 0;
     *out = state;
   });
 }

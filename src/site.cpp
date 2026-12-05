@@ -480,6 +480,39 @@ SiteReference Site::reference(std::ostream& log,
   return out;
 }
 
+namespace {
+
+// East and north (m) of a GPS position from a visit's world origin, in that
+// visit's world frame (enu = Rz(heading) world).
+Eigen::Vector2d visit_world_of_gps(const GeoReference& visit, double latitude, double longitude) {
+  constexpr double kMetersPerDegree = 111'320.0;
+  const Eigen::Vector2d enu(
+      (longitude - visit.longitude) * kMetersPerDegree * std::cos(visit.latitude * kPi / 180.0),
+      (latitude - visit.latitude) * kMetersPerDegree);
+  return Eigen::Rotation2Dd(-visit.heading) * enu;
+}
+
+}  // namespace
+
+std::optional<Eigen::Vector2d> site_position_of_gps(
+    const std::vector<SiteVisit>& visits,
+    const std::vector<std::optional<GeoReference>>& visit_geo, double latitude,
+    double longitude) {
+  std::optional<Eigen::Vector2d> best;
+  double best_sigma = 0.0;
+  for (std::size_t i = 0; i < visits.size() && i < visit_geo.size(); ++i) {
+    const auto& geo = visit_geo[i];
+    if (!geo || !std::isfinite(geo->heading_sigma)) {
+      continue;
+    }
+    if (!best || geo->heading_sigma < best_sigma) {
+      best = visits[i].site_from_map.apply_xy(visit_world_of_gps(*geo, latitude, longitude));
+      best_sigma = geo->heading_sigma;
+    }
+  }
+  return best;
+}
+
 RegistrationPrior Site::gps_prior(const SiteReference& reference,
                                   const std::optional<GeoReference>& geo,
                                   const RegistrationConfig& config) const {
@@ -497,14 +530,9 @@ RegistrationPrior Site::gps_prior(const SiteReference& reference,
     if (!prior.yaw || sigma < prior.yaw_sigma) {
       prior.yaw = v.site_from_map.yaw + geo->heading - other->heading;
       prior.yaw_sigma = sigma;
-      // The map's origin east and north of the visit's (m), then in the
-      // visit's frame (enu = Rz(heading) world), then the site's.
-      constexpr double kMetersPerDegree = 111'320.0;
-      const Eigen::Vector2d enu((geo->longitude - other->longitude) * kMetersPerDegree *
-                                    std::cos(other->latitude * kPi / 180.0),
-                                (geo->latitude - other->latitude) * kMetersPerDegree);
-      const Eigen::Vector2d world = Eigen::Rotation2Dd(-other->heading) * enu;
-      prior.origin = v.site_from_map.apply_xy(world);
+      // The map's origin in the visit's frame, then the site's.
+      prior.origin =
+          v.site_from_map.apply_xy(visit_world_of_gps(*other, geo->latitude, geo->longitude));
       prior.origin_sigma = config.gps_position_sigma;
     }
   }

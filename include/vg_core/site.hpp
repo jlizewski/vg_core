@@ -79,6 +79,14 @@ struct SiteVisit {
   std::optional<RegistrationResult> fit;
 };
 
+// Where a GPS position (degrees) is in the site, through the visit with the
+// best GPS heading (visit_geo: one per visit, as SiteReference keeps them):
+// as sure as phone GPS, a few meters. Empty without a visit with GPS.
+std::optional<Eigen::Vector2d> site_position_of_gps(
+    const std::vector<SiteVisit>& visits,
+    const std::vector<std::optional<GeoReference>>& visit_geo, double latitude,
+    double longitude);
+
 class Site {
  public:
   // Opens the site in dir (created if needed, with no visits).

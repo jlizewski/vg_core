@@ -873,5 +873,39 @@ TEST(CApi, RelocalizesALiveWalkAndPlacesItsSession) {
             VG_ERROR_INVALID_ARGUMENT);
 
   vg_relocalizer_free(relocalizer);
+
+  // A kick-starter: the user drags GPS's circle to where they began. The
+  // site's walks have no GPS here, so there's no circle to start from.
+  ASSERT_EQ(vg_relocalizer_open(site.c_str(), &relocalizer), VG_OK) << vg_last_error();
+  double gps_x = 0.0;
+  double gps_y = 0.0;
+  EXPECT_EQ(vg_relocalizer_site_position_of_gps(relocalizer, 45.0, -75.0, &gps_x, &gps_y),
+            VG_ERROR_FAILED);
+  ASSERT_EQ(vg_relocalizer_set_heading(relocalizer, yaw + 0.1, 10.0 * 3.14159265358979323846 / 180.0),
+            VG_OK);
+  const Eigen::Vector3d began_site = poses.front().translation();
+  const Eigen::Vector3d began_world = site_from_world.inverse() * began_site;
+  EXPECT_EQ(vg_relocalizer_set_position(relocalizer, 0, 0, 0, 0, -1.0), VG_ERROR_INVALID_ARGUMENT);
+  // Said 8 m from where they were, with a 3 m circle: the walk fits clearly
+  // better outside it, so the try is refused, and says so.
+  ASSERT_EQ(vg_relocalizer_set_position(relocalizer, began_site.x() + 8.0, began_site.y(),
+                                        began_world.x(), began_world.y(), 3.0),
+            VG_OK);
+  vg_relocalization_state hinted{};
+  ASSERT_EQ(vg_relocalizer_try(relocalizer, builder, &hinted), VG_OK) << vg_last_error();
+  EXPECT_EQ(hinted.hint_disagrees, 1) << "outside " << hinted.outside_ratio;
+  ASSERT_EQ(vg_relocalizer_try(relocalizer, builder, &hinted), VG_OK);
+  EXPECT_EQ(hinted.placed, 0);
+  // Moved to within a meter: placed as without it.
+  ASSERT_EQ(vg_relocalizer_set_position(relocalizer, began_site.x() + 0.7, began_site.y() - 0.5,
+                                        began_world.x(), began_world.y(), 3.0),
+            VG_OK);
+  ASSERT_EQ(vg_relocalizer_try(relocalizer, builder, &hinted), VG_OK);
+  EXPECT_EQ(hinted.hint_disagrees, 0) << "outside " << hinted.outside_ratio;
+  ASSERT_EQ(vg_relocalizer_try(relocalizer, builder, &hinted), VG_OK);
+  ASSERT_EQ(hinted.placed, 1);
+  EXPECT_NEAR(hinted.placement.x, 2.0, 0.15);
+  EXPECT_NEAR(hinted.placement.y, -1.0, 0.15);
+  vg_relocalizer_free(relocalizer);
   vg_map_builder_free(builder);
 }
