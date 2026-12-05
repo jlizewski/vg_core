@@ -162,9 +162,22 @@ start.
       honor it), the localizability layer. Found and fixed on the way: a
       windowed build wrote the whole walk's path (5.2 was a little
       optimistic at short distances; being re-measured).
-- [ ] **Next: 5.5**, the phone: a new run finds the site while its first
-      step is walked (the localizability map to start from, the candidate
-      over the camera, accept / next, the fallback).
+- [x] ~~5.5, the phone~~ (2026-12-05): built (vg_flutter `app/relocalization`);
+      not yet tried in the yard.
+- [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
+      works), from vg_flutter `app/relocalization`, on a day other than the
+      site's walks:
+  1. The yard's page: **Find where to start** (minutes; leave the app open),
+     then **Where to start**: green where a run can find its place.
+  2. **Start a run** from a green area and record the first step (a stretch
+     of boundary). The panel says "Finding where you are in the site"; walk
+     past beds, fences and posts.
+  3. If it says "Found where you are in the site?": check the white line
+     lies on the fence; **It lines up** or **Not right**.
+  4. Note how far you'd walked when it found it (or that it didn't), and
+     whether it was right; then pull the `logs` folder (`VgRelocalize`
+     lines: each try, how long it took).
+  Start a few runs from different places, green and not.
 
 ## Follow-ups
 
