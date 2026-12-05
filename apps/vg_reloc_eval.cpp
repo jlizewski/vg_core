@@ -45,6 +45,12 @@
 // outside the circle (RelocalizationConfig::max_outside_ratio); off by
 // default here, since tries.csv's outside_ratio lets the scorer replay it.
 //
+// --refine (5.6, a return visit): each try fitting well enough to count
+// towards a clear placement (overlap, inliers, rival as the relocalizer's
+// rule) is refined with the whole walk (refine_alignment(), as adding the
+// walk to the site would), and both judged against the truth over the whole
+// walk: out_dir/refine.csv.
+//
 // --compass-sim DEG tries a compass that isn't there: a heading prior of
 // the true heading plus a fixed error per trial (normal, DEG typical, a fixed
 // seed), searched within 3 x 10 degrees of it, as a what-if for walks recorded
@@ -276,6 +282,22 @@ std::optional<vg::RegistrationInput> load_input(const std::filesystem::path& dir
   return in;
 }
 
+// How far a placement puts the walk's points from where the truth does, in
+// the plane: their mean and the largest (m), over an even pick of them.
+std::pair<double, double> walk_error(const vg::MapTransform& got, const vg::MapTransform& truth,
+                                     const vg::RegistrationInput& walk) {
+  double sum = 0.0, most = 0.0;
+  std::size_t n = 0;
+  const std::size_t every = std::max<std::size_t>(1, walk.points.size() / 5000);
+  for (std::size_t i = 0; i < walk.points.size(); i += every) {
+    const double d = (got.apply(walk.points[i]) - truth.apply(walk.points[i])).head<2>().norm();
+    sum += d;
+    most = std::max(most, d);
+    ++n;
+  }
+  return {n == 0 ? 0.0 : sum / static_cast<double>(n), most};
+}
+
 Verdict judge(const vg::MapTransform& got, const vg::MapTransform& truth,
               const Eigen::Vector3d& here) {
   Verdict v;
@@ -331,6 +353,8 @@ int main(int argc, char** argv) {
     bool full_path = false;  // --full-path: the whole walk's path for the terrain (a check).
     for (int i = 1; i < argc; ++i) full_path = full_path || std::string(argv[i]) == "--full-path";
     bool full = false;
+    bool refine = false;
+    for (int i = 1; i < argc; ++i) refine = refine || std::string(argv[i]) == "--refine";
     for (int i = 1; i < argc; ++i) full = full || std::string(argv[i]) == "--full";
     vg::RelocalizationConfig config;
     config.agree_tries = std::stoi(flag(argc, argv, "--agree", "2"));
@@ -350,6 +374,13 @@ int main(int argc, char** argv) {
     tries_csv << "day,walk,start_s,walked_m,to_s,accepted,clear,yaw_deg,x,y,error_m,error_deg,"
                  "kind,overlap,inliers_10cm,inliers_30cm,median_m,rival_ratio,used_prior,problem,"
                  "seconds,outside_ratio\n";
+    std::ofstream refine_csv;
+    if (refine) {
+      refine_csv.open(out / "refine.csv");
+      refine_csv << "day,walk,start_s,walked_m,clear,kind,error_mean_m,error_max_m,accepted,"
+                    "inliers_30cm,moved_m,turned_deg,refined_mean_m,refined_max_m,refined_kind,"
+                    "refined_error_deg\n";
+    }
     std::ofstream trials_csv(out / "trials.csv");
     trials_csv << "day,walk,start_s,placed_at_m,kind,error_m,error_deg,first_accepted_m,"
                   "first_accepted_kind,walked_m,tries\n";
@@ -365,6 +396,7 @@ int main(int argc, char** argv) {
       const auto site_dir = out / "sites" / day;
       write_site(site_dir, others, walks_dir);
       const vg::Site site(site_dir);
+      std::optional<vg::RegistrationInput> reference_input;  // --refine: the site, once.
       std::cout << "day " << day << ": against " << others.size() << " walks of other days"
                 << std::endl;
 
@@ -381,6 +413,14 @@ int main(int argc, char** argv) {
         }
         const Recording rec = read_recording(*file);
         if (rec.poses.size() < 2) continue;
+        // --refine: the whole walk, in its own frame (a site of it alone).
+        std::optional<vg::RegistrationInput> whole_walk;
+        if (refine) {
+          const auto alone = out / "alone" / walk.walk;
+          write_site(alone, {Truth{walk.walk, walk.day, {}}}, walks_dir);
+          whole_walk = vg::Site(alone).visit_input(0, quiet);
+          if (!reference_input) reference_input = site.reference(quiet).input;
+        }
         const double duration = rec.seconds(rec.poses.back().timestamp);
         for (int s = 0; s < starts; ++s) {
           const double start = duration * s / starts;
@@ -479,6 +519,24 @@ int main(int argc, char** argv) {
             if (t.clear && !clear_verdict) {
               clear_verdict = judge(*relocalizer.placement(), walk.site_from_walk,
                                     position_at(rec, *to));
+            }
+            const bool counts = t.result.judged && t.result.overlap >= config.min_overlap &&
+                                t.result.inliers_30cm >= config.min_inliers &&
+                                (t.result.rival_ratio == 0.0 ||
+                                 t.result.rival_ratio >= config.min_rival_ratio);
+            if (refine && counts) {
+              const auto [mean, most] = walk_error(got, walk.site_from_walk, *whole_walk);
+              const vg::RegistrationResult r =
+                  vg::refine_alignment(*reference_input, *whole_walk, got, config.registration);
+              const auto [mean_after, most_after] =
+                  walk_error(r.reference_from_map, walk.site_from_walk, *whole_walk);
+              const Verdict after =
+                  judge(r.reference_from_map, walk.site_from_walk, position_at(rec, *to));
+              refine_csv << day << ',' << walk.walk << ',' << start << ',' << walked << ','
+                         << t.clear << ',' << v.kind << ',' << mean << ',' << most << ','
+                         << r.accepted << ',' << r.inliers_30cm << ',' << r.moved << ','
+                         << r.turned * 180.0 / kPi << ',' << mean_after << ',' << most_after
+                         << ',' << after.kind << ',' << after.error_deg << std::endl;
             }
             const double seconds =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - clock).count();

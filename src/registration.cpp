@@ -326,6 +326,51 @@ std::optional<double> terrain_offset(const HeightMap& reference, const HeightMap
   return median(differences);
 }
 
+// The fine fit: trimmed ICP of sample onto ref_points from t, turning about
+// z and shifting, pairs within a distance shrinking each round.
+MapTransform icp(const std::vector<Eigen::Vector3d>& sample,
+                 const std::vector<Eigen::Vector3d>& ref_points, const PointHash& wide,
+                 const PointHash& narrow, MapTransform t, const RegistrationConfig& config) {
+  for (int round = 0; round < config.icp_rounds; ++round) {
+    const double limit = std::max(config.icp_end_distance,
+                                  config.icp_start_distance * std::pow(0.85, round));
+    Eigen::Vector2d sum_src = Eigen::Vector2d::Zero();
+    Eigen::Vector2d sum_dst = Eigen::Vector2d::Zero();
+    std::vector<std::pair<Eigen::Vector3d, Eigen::Vector3d>> pairs;
+    for (const Eigen::Vector3d& p : sample) {
+      const Eigen::Vector3d q = t.apply(p);
+      const auto j = (limit <= kNarrowCell ? narrow : wide).nearest(q, limit, nullptr);
+      if (j >= 0) {
+        pairs.emplace_back(q, ref_points[static_cast<std::size_t>(j)]);
+        sum_src += q.head<2>();
+        sum_dst += ref_points[static_cast<std::size_t>(j)].head<2>();
+      }
+    }
+    if (pairs.size() < 100) {
+      break;
+    }
+    const Eigen::Vector2d cs = sum_src / static_cast<double>(pairs.size());
+    const Eigen::Vector2d cd = sum_dst / static_cast<double>(pairs.size());
+    double sxx = 0.0;  // Sums for the best turn about z (2D Kabsch).
+    double sxy = 0.0;
+    std::vector<double> dz;
+    dz.reserve(pairs.size());
+    for (const auto& [src, dst] : pairs) {
+      const Eigen::Vector2d a = src.head<2>() - cs;
+      const Eigen::Vector2d b = dst.head<2>() - cd;
+      sxx += a.dot(b);
+      sxy += a.x() * b.y() - a.y() * b.x();
+      dz.push_back(dst.z() - src.z());
+    }
+    MapTransform step_t;
+    step_t.yaw = std::atan2(sxy, sxx);
+    step_t.translation.head<2>() = cd - rotation(step_t.yaw) * cs;
+    step_t.translation.z() = median(std::move(dz));
+    t = step_t.after(t);
+  }
+  return t;
+}
+
 }  // namespace
 
 Eigen::Vector3d MapTransform::apply(const Eigen::Vector3d& p) const {
@@ -597,43 +642,7 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
     t.yaw = c.yaw;
     t.translation.head<2>() = c.translation;
     t.translation.z() = terrain_offset(reference.terrain, map.terrain, t).value_or(0.0);
-    for (int round = 0; round < config.icp_rounds; ++round) {
-      const double limit = std::max(config.icp_end_distance,
-                                    config.icp_start_distance * std::pow(0.85, round));
-      Eigen::Vector2d sum_src = Eigen::Vector2d::Zero();
-      Eigen::Vector2d sum_dst = Eigen::Vector2d::Zero();
-      std::vector<std::pair<Eigen::Vector3d, Eigen::Vector3d>> pairs;
-      for (const Eigen::Vector3d& p : sample) {
-        const Eigen::Vector3d q = t.apply(p);
-        const auto j = (limit <= kNarrowCell ? narrow : wide).nearest(q, limit, nullptr);
-        if (j >= 0) {
-          pairs.emplace_back(q, ref_points[static_cast<std::size_t>(j)]);
-          sum_src += q.head<2>();
-          sum_dst += ref_points[static_cast<std::size_t>(j)].head<2>();
-        }
-      }
-      if (pairs.size() < 100) {
-        break;
-      }
-      const Eigen::Vector2d cs = sum_src / static_cast<double>(pairs.size());
-      const Eigen::Vector2d cd = sum_dst / static_cast<double>(pairs.size());
-      double sxx = 0.0;  // Sums for the best turn about z (2D Kabsch).
-      double sxy = 0.0;
-      std::vector<double> dz;
-      dz.reserve(pairs.size());
-      for (const auto& [src, dst] : pairs) {
-        const Eigen::Vector2d a = src.head<2>() - cs;
-        const Eigen::Vector2d b = dst.head<2>() - cd;
-        sxx += a.dot(b);
-        sxy += a.x() * b.y() - a.y() * b.x();
-        dz.push_back(dst.z() - src.z());
-      }
-      MapTransform step_t;
-      step_t.yaw = std::atan2(sxy, sxx);
-      step_t.translation.head<2>() = cd - rotation(step_t.yaw) * cs;
-      step_t.translation.z() = median(std::move(dz));
-      t = step_t.after(t);
-    }
+    t = icp(sample, ref_points, wide, narrow, t, config);
 
     // How well it fits.
     Fit fit;
@@ -812,6 +821,40 @@ RegistrationResult evaluate_alignment(const RegistrationInput& reference,
   }
   result.problem = problem.str();
   result.accepted = result.problem.empty();
+  return result;
+}
+
+RegistrationResult refine_alignment(const RegistrationInput& reference,
+                                    const RegistrationInput& map, const MapTransform& start,
+                                    const RegistrationConfig& config) {
+  // As register_map's fine fit: the thinned standing voxels drive it.
+  const auto ref_points =
+      thin(standing(reference.points, reference.terrain, config.icp_min_height), config.icp_thin);
+  const auto map_points =
+      thin(standing(map.points, map.terrain, config.icp_min_height), config.icp_thin);
+  if (ref_points.size() < 100 || map_points.size() < 100) {
+    RegistrationResult result = evaluate_alignment(reference, map, start, config);
+    return result;
+  }
+  std::vector<Eigen::Vector3d> sample;
+  const auto cap = static_cast<std::size_t>(std::max(1, config.max_icp_points));
+  const std::size_t every = std::max<std::size_t>(1, (map_points.size() + cap - 1) / cap);
+  for (std::size_t i = 0; i < map_points.size(); i += every) {
+    sample.push_back(map_points[i]);
+  }
+  const PointHash wide(ref_points, std::max(config.icp_start_distance, kOverlapDistance));
+  const PointHash narrow(ref_points, std::max(config.icp_end_distance, kNarrowCell));
+  MapTransform t = start;
+  t.translation.z() =
+      terrain_offset(reference.terrain, map.terrain, t).value_or(start.translation.z());
+  t = icp(sample, ref_points, wide, narrow, t, config);
+  RegistrationResult result = evaluate_alignment(reference, map, t, config);
+  double sum = 0.0;
+  for (const Eigen::Vector3d& p : sample) {
+    sum += (t.apply(p) - start.apply(p)).head<2>().norm();
+  }
+  result.moved = sum / static_cast<double>(sample.size());
+  result.turned = wrap_angle(t.yaw - start.yaw);
   return result;
 }
 

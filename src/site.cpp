@@ -331,15 +331,18 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
     // where relocalization placed the session.
     std::optional<MapTransform> session;
     std::string session_source;
+    bool relocalized = false;
     if (same != nullptr) {
       session = same->site_from_map;
       session_source = "the same tracking session as " + same->package.generic_string();
     } else if (config.use_tracking_frame) {
       session = relocalized_placement(frame);
       session_source = "a tracking session relocalization placed";
+      relocalized = session.has_value();
     }
     if (session) {
-      result = fit(package, map, input, config, log, *session);
+      result = fit(package, map, input, config, log, *session,
+                   relocalized && config.refine_relocalized);
       if (result.accepted || !result.judged) {
         // Too little to judge isn't evidence against the tracking session.
         log << "site: " << package.string() << " was recorded in " << session_source
@@ -362,6 +365,7 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
           // session's frame, 49% at the best other placement, 2.5 m off).
           log << "site: " << package.string() << ": no other placement fits convincingly ("
               << searched.problem << "): placed by its tracking session" << std::endl;
+          result.reference_from_map = *session;  // Not a refinement that wandered.
           result.accepted = true;
           result.problem.clear();
         }
@@ -541,12 +545,30 @@ RegistrationPrior Site::gps_prior(const SiteReference& reference,
 
 RegistrationResult Site::fit(const std::filesystem::path& package, MapPackage& map,
                              const RegistrationInput& input, const RegistrationConfig& config,
-                             std::ostream& log, const std::optional<MapTransform>& known) const {
+                             std::ostream& log, const std::optional<MapTransform>& known,
+                             bool refine) const {
   const auto start = std::chrono::steady_clock::now();
   const SiteReference site_reference = this->reference(log);
   const RegistrationInput& reference = site_reference.input;
   const RegistrationPrior prior = gps_prior(site_reference, map.metadata().geo, config);
 
+  if (known && refine) {
+    RegistrationResult result = refine_alignment(reference, input, *known, config);
+    log << "site: " << package.string() << " refined from where relocalization placed it: moved "
+        << result.moved << " m, turned " << result.turned * 180.0 / kPi << " deg; overlap "
+        << 100.0 * result.overlap << "%, of it within 10 cm " << 100.0 * result.inliers_10cm
+        << "%, within 30 cm " << 100.0 * result.inliers_30cm << "%, median "
+        << 100.0 * result.median_distance << " cm (" << seconds_since(start) << " s)" << std::endl;
+    if (result.judged && (result.moved > config.max_refine_move ||
+                          std::abs(result.turned) > config.max_refine_turn_deg * kPi / 180.0)) {
+      std::ostringstream problem;
+      problem << "refining moved it " << result.moved << " m and turned it "
+              << result.turned * 180.0 / kPi << " deg from where relocalization placed it";
+      result.problem = problem.str();
+      result.accepted = false;
+    }
+    return result;
+  }
   if (known) {
     const RegistrationResult result = evaluate_alignment(reference, input, *known, config);
     log << "site: " << package.string() << " checked in its tracking session's frame: overlap "

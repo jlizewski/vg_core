@@ -229,6 +229,30 @@ TEST_F(SiteTest, PlacesAWalkFromTheSameTrackingSessionInItsFrame) {
   EXPECT_EQ(log.str().find("same tracking session"), std::string::npos);
 }
 
+TEST_F(SiteTest, AWalkOfARelocalizedSessionStartsWhereRelocalizationPlacedIt) {
+  const fs::path manifest =
+      root_ / "walks" / "recording-20261016-115329" / vg::package_file::kManifest;
+  std::string text = read_all(manifest);
+  const std::string empty = "\"tracking_frame\": \"\"";
+  ASSERT_NE(text.find(empty), std::string::npos) << text;
+  text.replace(text.find(empty), empty.size(), "\"tracking_frame\": \"run-2\"");
+  std::ofstream(manifest, std::ios::binary) << text;
+  vg::Site site(root_ / "site");
+  site.add(root_ / "walks" / "recording-20261009-175006", {}, log_);
+  vg::MapTransform placed;
+  placed.translation = Eigen::Vector3d(0.05, -0.02, 0.0);
+  site.place_tracking_frame("run-2", placed);
+  const vg::RegistrationResult second =
+      site.add(root_ / "walks" / "recording-20261016-115329", {}, log_);
+  ASSERT_TRUE(second.accepted) << log_.str();
+  EXPECT_NE(log_.str().find("refined from where relocalization placed it"), std::string::npos)
+      << log_.str();
+  // (The test bed is too small to judge a fit: placed where relocalization
+  // said, unrefined.)
+  ASSERT_EQ(site.visits().size(), 2u);
+  EXPECT_LT((site.visits()[1].site_from_map.translation - placed.translation).norm(), 1e-9);
+}
+
 TEST_F(SiteTest, MakesTheBoundaryFromABoundaryWalk) {
   // The first walk, marked a boundary walk, walked a 2 m square round the bed
   // (and 0.5 m past its start).

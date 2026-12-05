@@ -472,6 +472,39 @@ doesn't match around where you marked"), with "Move my mark" and, on the
 map, "Clear my mark". The hint is one kick-starter; structures (later) would
 set the same prior.
 
+### Return visits: refining a relocalized walk (5.6, 2026-12-05)
+
+A placement made clear from a walk's first tens of meters is a little off:
+a short live map pins the heading loosely, and the error grows across the
+yard. Before, the first step of a relocalized run was only *checked* at
+that placement and added there. Now (`RegistrationConfig::
+refine_relocalized`, on) it's *refined*: the fine fit from the placement
+with the whole step (`refine_alignment()`), no search. The run's later
+steps share the tracking session, so they're placed as that first step,
+refined, and so are the overlay and live guidance once it's in. A
+refinement that moves the walk more than 1.5 m on average or turns it more
+than 5 degrees disagrees with relocalization, and the walk is searched for
+as any other.
+
+Measured with `vg reloc eval --refine` (each try that counts towards a
+clear placement, refined with the whole walk against the site of the other
+days, judged over all the walk's points against the truth):
+
+| Tries placed | n | Mean error over the walk, before | After | Moved | Became right |
+| --- | --- | --- | --- | --- | --- |
+| right | 157 | 0.42 m (max 1.01) | **0.29 m** (max 0.66) | 0.19 m (max 0.46) | stayed right: 157 |
+| near | 63 | 1.09 m (max 3.49) | **0.89 m** (max 3.48) | 0.27 m (max 0.59) | 29 |
+| gross | 38 | 6.84 m | 6.76 m | 0.18 m (max 0.72) | 0 |
+
+(Medians, with the largest in brackets.) Refining helps every right or near
+placement but four, which it makes at most 9 cm worse (one walk, already
+within 25 cm); 29 of 63 near ones become right. It doesn't rescue a wrong
+place, and it doesn't catch one either: the fine fit stays within a meter
+of where it starts, under the 1.5 m guard, and a wrong place passes the
+check (34 of 38 would). Keeping wrong placements out stays the clear rule's
+job, and the user's on the overlay. Part of what's left (0.29 m) is the
+truth set's own error: the walks drift about 0.6 m around a loop.
+
 ## Rollout
 
 | # | Task | Done when |
@@ -481,7 +514,7 @@ set the same prior.
 | 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area): **done: it does (AUC 0.72)**; on the dashboard's map (its Localizability button makes it) |
 | 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it: **done** |
 | 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added: **built**; ⏳ the yard |
-| 5.6 | **Return visit**: a run on another day, start to end, with the layers updated | D17 decided for relocalization |
+| 5.6 | **Return visit**: a run on another day, start to end, with the layers updated | D17 decided for relocalization: **built: a relocalized run's first step is refined from the placement (0.42 -> 0.29 m over the walk)**; ⏳ a return visit in the yard |
 
 5.1-5.3 need no phone and no new walks: they can start now.
 
