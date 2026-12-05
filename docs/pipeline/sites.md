@@ -102,6 +102,8 @@ after a long one works best.
 ```
 garden-site/
   site.csv     the visits, oldest first
+  relocalized.csv  AR sessions placed by relocalization before any of
+                   their walks was added (tracking_frame, yaw_deg, x, y, z)
   current/     the site's maps in the site frame
     surface.asc, ground.asc, terrain.asc, features.asc, semantic.asc
     visit.asc     which visit (1 = first) each cell came from
@@ -114,6 +116,7 @@ garden-site/
     boundary/     the site's edge, from its boundary walks, with edits
     features/     posts, lines and blocks, matched across visits
     guidance/     where to go and look to finish the ground
+    localizability/  where a new walk's first metres can be placed
 ```
 
 `site.csv` lists each visit's package path (relative to the site when

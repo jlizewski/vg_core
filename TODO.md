@@ -156,8 +156,15 @@ start.
       within 60 m 9 of 13 times, against 17 of 39 from anywhere). The first
       try, discs of the site's own map matched back against it, didn't
       (AUC 0.51). On the dashboard: a site layer, and a Localizability button.
-- [ ] **Next: 5.4**, the C API (`vg_relocalizer_*`, a provisional placement
-      for a tracking session, guidance toward high localizability).
+- [x] ~~5.4, the C API~~ (2026-12-05): `vg_relocalizer_*` fed from the live
+      map builder, the candidate's overlay, `vg_site_place_tracking_frame`
+      (kept in relocalized.csv; live guidance, the overlay and adding steps
+      honor it), the localizability layer. Found and fixed on the way: a
+      windowed build wrote the whole walk's path (5.2 was a little
+      optimistic at short distances; being re-measured).
+- [ ] **Next: 5.5**, the phone: a new run finds the site while its first
+      step is walked (the localizability map to start from, the candidate
+      over the camera, accept / next, the fallback).
 
 ## Follow-ups
 

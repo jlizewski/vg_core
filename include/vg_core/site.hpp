@@ -140,8 +140,17 @@ class Site {
   // Where the tracking frame (a recording's session info tracking_frame)
   // sits in the site: the placement of the latest visit recorded in it, so a
   // walk still running in that tracking session is in the site frame too
-  // (D17). nullopt if no visit has it (or frame is empty).
+  // (D17); else where relocalization placed it (place_tracking_frame()).
+  // nullopt if neither (or frame is empty).
   std::optional<MapTransform> placement_of_tracking_frame(const std::string& frame) const;
+
+  // Relocalization placed the tracking frame (site from its world), before
+  // any walk recorded in it is added: kept in relocalized.csv (one placement
+  // per frame, the latest), so live guidance, the overlay and adding its
+  // walks place it there (a walk is checked against it, as against a visit
+  // of the same session).
+  void place_tracking_frame(const std::string& frame, const MapTransform& site_from_world) const;
+  std::optional<MapTransform> relocalized_placement(const std::string& frame) const;
 
   // Every visit so far, combined, as registration takes it (what a new walk
   // is lined up against). Loads each visit's package.

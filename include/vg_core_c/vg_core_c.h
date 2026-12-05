@@ -700,6 +700,71 @@ VG_API vg_status vg_site_overlay_cells(const vg_site_overlay* overlay,
                                        const vg_overlay_cell** cells, size_t* count,
                                        double* cell_size, double* yaw);
 
+/* ---- Relocalization ---------------------------------------------------- */
+
+/* Placing a new walk in the site while it's walked, before any of it is
+ * added (docs/design/relocalization.md): every few meters, the live map so
+ * far (a vg_map_builder fed the walk) is registered against the site, and a
+ * placement is clear once its best fit stays the same over two tries, each
+ * fitting well. Show the candidate over the camera (vg_site_overlay_open_placed)
+ * for the user to confirm, then vg_site_place_tracking_frame(): live guidance,
+ * the overlay and adding the walk's steps place the run there. Where to start
+ * walking: the site's localizability layer (vg_site_make_localizability,
+ * then vg_grid_load of layers/localizability/localizability.asc: 0 to 1,
+ * higher places better). Since API version 3. */
+typedef struct vg_relocalizer vg_relocalizer;
+
+/* A placement of a walk's world in the site: site_from_world, turned yaw
+ * (radians, counter-clockwise about z) and shifted. */
+typedef struct vg_site_placement {
+  double yaw;
+  double x, y, z;
+} vg_site_placement;
+
+typedef struct vg_relocalization_state {
+  int32_t placed;              /* the placement is clear */
+  vg_site_placement placement; /* when placed */
+  double placed_at_m;          /* meters walked when it became clear */
+  double walked_m;             /* meters walked so far (the live map's path) */
+  int32_t tries;
+  /* The last try's best fit, clear or not: a candidate. */
+  int32_t has_candidate;
+  vg_site_placement candidate;
+  double overlap;      /* share of the live map within 1 m of the site */
+  double inliers_30cm; /* share of that within 0.3 m */
+  double rival_ratio;  /* points lined up over the best rival's (0: no rival) */
+} vg_relocalization_state;
+
+/* Loads the site's walks as the reference (seconds, for a site of many
+ * walks). VG_ERROR_FAILED if the site has no walks. */
+VG_API vg_status vg_relocalizer_open(const char* site_dir, vg_relocalizer** out);
+VG_API void vg_relocalizer_free(vg_relocalizer* relocalizer);
+/* A compass heading for the walk's world in the site (site_from_world yaw,
+ * radians) and its 1-sigma: narrows the heading search; it can't make a fit
+ * clear on its own. */
+VG_API vg_status vg_relocalizer_set_heading(vg_relocalizer* relocalizer, double yaw,
+                                            double sigma);
+/* A GPS fix of the walk, on the same clock as the poses fed to the live map:
+ * orders near ties; it can't make a fit clear on its own. */
+VG_API vg_status vg_relocalizer_add_gps(vg_relocalizer* relocalizer, const vg_gps_fix* fix);
+/* One try with the live map as it is now (seconds: call it off the UI
+ * thread, every few meters walked). The state is the relocalizer's so far. */
+VG_API vg_status vg_relocalizer_try(vg_relocalizer* relocalizer, const vg_map_builder* live,
+                                    vg_relocalization_state* out);
+/* The user accepted the placement of the AR session tracking_frame: kept
+ * with the site (relocalized.csv). */
+VG_API vg_status vg_site_place_tracking_frame(const char* site_dir, const char* tracking_frame,
+                                              const vg_site_placement* placement);
+/* The site's overlay placed by a candidate, to confirm it over the camera
+ * (as vg_site_overlay_open, which places it by a tracking frame). */
+VG_API vg_status vg_site_overlay_open_placed(const char* site_dir,
+                                             const vg_site_placement* placement,
+                                             vg_site_overlay** out);
+/* vg site localizability: the site's localizability layer, from its walks
+ * of two days or more (minutes). */
+VG_API vg_status vg_site_make_localizability(const char* site_dir, vg_log_fn log,
+                                             void* user_data);
+
 /* ---- Segmentation ------------------------------------------------------ */
 
 /* Labels depth images with vg_semantic_class values from the camera image

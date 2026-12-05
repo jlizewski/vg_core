@@ -266,6 +266,41 @@ first metres there is worth building. Caveats: 39 trials, one yard; the
 thirds are by the score along each trial's actual path, so this measures
 "walking where it's high", not yet guidance that gets someone there.
 
+### The C API (5.4, built 2026-12-05)
+
+What the phone needs, in the C API (version 3):
+
+- `vg_relocalizer_open(site)` loads the site's walks as the reference;
+  `vg_relocalizer_try(relocalizer, live_map_builder, &state)`, every few
+  meters walked off the UI thread, makes registration's input from the live
+  map in memory (`live_registration_input()`: the package stages' surface,
+  ground, terrain and features, from the volume and the path walked so far)
+  and tries it; the state says whether the placement is clear, the last
+  try's candidate, and how well it fits. `vg_relocalizer_add_gps()` and
+  `vg_relocalizer_set_heading()` (the compass) give priors that narrow the
+  search but can't make a fit clear.
+- `vg_site_overlay_open_placed(site, candidate)`: the site over the camera
+  placed by the candidate, for the user to confirm.
+- `vg_site_place_tracking_frame(site, frame, placement)`: the user accepted
+  it; kept in the site's `relocalized.csv`. `placement_of_tracking_frame()`
+  falls back to it, so live guidance and the overlay open by the session's
+  frame, and adding a step of that session checks it against the placement
+  as against a visit of the same session (D17).
+- `vg_site_make_localizability(site)`: the layer, for the app to show where
+  to start walking (the run can't be pointed anywhere before it's placed).
+
+A C API test walks a new session round a bed turned 30° and shifted 2.2 m
+in the site: placed within 3° and 15 cm on the second try, then the
+session's overlay and live guidance open there.
+
+The in-memory input agreed with the package stages' from 30 m on (the same
+placements and fits on one trial) and did worse at 15-20 m. Most of that
+gap was a bug in windowed builds, found this way: a map of part of a walk
+(build.from/to) still wrote the whole walk's path, which the terrain stage
+fits to, so 5.2's windows knew where the walk went next. Fixed (only the
+window's path is written); 5.2's numbers were a little optimistic at short
+distances, and are re-measured with the live input.
+
 ## Rollout
 
 | # | Task | Done when |
@@ -273,7 +308,7 @@ thirds are by the score along each trial's actual path, so this measures
 | 5.1 | **Truth set**: one site of the yard from every day's walks, checked | Each day's walks placed and checked, or left out with a reason: **done** (14 walks, six days) |
 | 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly: **built; 44% within 60 m, none wrongly** (see above) |
 | 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area): **done: it does (AUC 0.72)**; on the dashboard's map (its Localizability button makes it) |
-| 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it |
+| 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it: **done** |
 | 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added |
 | 5.6 | **Return visit**: a run on another day, start to end, with the layers updated | D17 decided for relocalization |
 

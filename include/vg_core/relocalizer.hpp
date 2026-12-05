@@ -18,8 +18,11 @@
 #include <vector>
 
 #include "vg_core/geo_reference.hpp"
+#include "vg_core/ground_segmentation.hpp"
 #include "vg_core/registration.hpp"
 #include "vg_core/site.hpp"
+#include "vg_core/terrain.hpp"
+#include "vg_core/tsdf_volume.hpp"
 
 namespace vg {
 
@@ -95,6 +98,24 @@ class Relocalizer {
 // RelocalizationConfig) and agreeing with the latest.
 std::optional<MapTransform> clear_placement(const std::vector<RelocalizationTry>& tries,
                                             const RelocalizationConfig& config);
+
+// How a live map becomes registration's input: the map package's stages
+// (surface, ground, terrain, features) done in memory.
+struct LiveInputConfig {
+  double cell_size = 0.1524;     // The 2D maps', as the packages' (m).
+  double min_blob_volume = 0.01;  // Specks smaller than this (m^3) are left out.
+  int min_label_votes = 2;        // A voxel's class needs this many votes.
+  GroundConfig ground;
+  TerrainConfig terrain;
+};
+
+// What registration takes from a live map: its occupied voxels (specks left
+// out), its features (the surface over the terrain) and terrain, made as the
+// package stages make them, from the volume and the walked path (camera or
+// body positions, for the terrain).
+RegistrationInput live_registration_input(const TsdfVolume& volume,
+                                          const std::vector<Eigen::Vector3d>& path,
+                                          const LiveInputConfig& config = {});
 
 // Whether two placements agree to within distance (m, of the translation in
 // the plane) and yaw_deg.
