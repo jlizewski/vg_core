@@ -364,6 +364,47 @@ these sort the candidates better, they don't find new ones.
   (minutes: in the background), and **Where to start** highlights it on the
   map: green, the stronger the better a place to begin a run.
 
+### The first yard test (2026-12-05)
+
+Three relocalization runs in the yard (the yard of 12-04's two walks):
+
+| Run | Walked | Placed | Against an independent search of the whole walk |
+| --- | --- | --- | --- |
+| 1 | 97 m, 166 s (most of the boundary) | yes, accepted | the same: 0.5°, 4 cm apart |
+| 2 | 1 m (a false start in run 1's AR session, placed by it) | by the session | — |
+| 3 | 47 m, 75 s | yes, accepted | 7° and 0.3-1.7 m apart; the search's fit a little better (67% within 30 cm against 63%) |
+
+So both placements were the right place; the third a near miss, kept by
+the site when its step was added (it passed the fit check there). The
+logs of the searches were lost: a layout error on the recorder filled the
+rotating logs every few seconds (fixed, vg_flutter #9). "Find where to
+start" failed on the phone, for a reason the same flood hid; it works on a
+copy of the site on the PC (62 s).
+
+Follow-ups: a step of a relocalized session could be refined from the
+accepted placement (a fine fit started there) rather than only checked,
+so a near miss like run 3 is corrected once the step is added.
+
+### Kick-starters (Jacob's idea, 2026-12-05; planned, not started)
+
+Help for the search's start, as switchable modules, each giving a hint of
+where the walker is, never the answer:
+
+- **GPS and the user**: the site's map shows a circle where GPS puts the
+  walker; the user presses and drags it to where they are (and, maybe,
+  which way they face). That's a position, and its radius, in the site.
+- **Later, structures** (stage 3): permanent landmarks (footprints, walls,
+  rooflines) to recall the position from, once the structure layer exists.
+
+It fits the relocalizer as is: hints are priors, like GPS and the compass
+now; they narrow the search (here: only placements that put the walker
+within the radius of where they said) and order near ties, but can't make
+a placement clear, so a wrong tap can't force a wrong placement. They
+attack the failure that's left: the right heading in the wrong place, with
+rivals 2.5-12 m away, which a few metres' circle rules out. Before building
+the screen, it can be measured offline: a simulated tap (the truth plus a
+few metres' error) on the cached trials, as the compass was.
+
 ## Rollout
 
 | # | Task | Done when |
