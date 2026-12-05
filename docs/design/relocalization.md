@@ -432,6 +432,32 @@ it: search inside the circle and outside too, and refuse when the best fit
 outside is clearly better than the best inside (the geometry disagrees with
 the tap); near ties (where the gain is) stay the tap's to break.
 
+**The safeguard (2026-12-05)**: with a walker hint the coarse search reads
+peaks inside the circle and, apart, outside it (as many candidates again);
+both go through the fine fit. The placement is still chosen inside; the
+best fit outside checks it: `outside_ratio` is its support over the chosen
+fit's, and a try with more than `max_outside_ratio` is refused ("disagrees
+with the hint"). Replayed per threshold from the runs' tries (rule 2 /
+0.7 / 1.1; right within 60 m, gross):
+
+| Tap | Circle | Unchecked | <= 1.3 | <= 1.1 | <= 1.0 | **<= 0.9** | <= 0.8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 m off | 5 m | 18, 0 | 18, 0 | 18, 0 | 18, 0 | **18, 0** | 17, 0 |
+| 3 m off | 8 m | 17, 0 | 17, 0 | 17, 0 | 17, 0 | **17, 0** | 17, 0 |
+| 5 m off | 8 m | 16, 0 | 16, 0 | 16, 0 | 16, 0 | **16, 0** | 15, 0 |
+| wrong, 7 m | 5 m | 0, 8 | 0, 6 | 0, 4 | 0, 2 | **0, 1** | 0, 0 |
+| wrong, 10 m | 5 m | 0, 9 | 0, 3 | 0, 1 | 0, 1 | **0, 1** | 0, 1 |
+| wrong, 12 m | 8 m | 0, 9 | 0, 4 | 0, 2 | 0, 1 | **0, 0** | 0, 0 |
+
+0.9 is the default (the inside fit must be clearly the better): honest taps
+lose nothing, and a wrong tap's forced placements fall from 8-9 to 0-1. The
+two left are walks whose true place the open search doesn't find either
+(their best fit outside drifts below the inside one as the walk grows):
+geometry that can't find the right place can't contradict a wrong tap. So
+a tap is safe to offer when it is honest to within the circle, and nearly
+so otherwise; the screen should make the circle generous (8 m) and say
+when a try was refused for disagreeing with it.
+
 ## Rollout
 
 | # | Task | Done when |

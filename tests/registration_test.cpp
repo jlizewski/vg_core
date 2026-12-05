@@ -256,6 +256,30 @@ TEST(RegistrationTest, AWalkerHintKeepsTheSearchToItsCircle) {
   EXPECT_FALSE(none.accepted);
 }
 
+TEST(RegistrationTest, AWrongWalkerHintIsRefusedNotFollowed) {
+  // The yard has one place for the walk: a hint saying otherwise is caught by
+  // the better fit outside its circle, not obeyed.
+  const auto reference = walk({});
+  const auto world_from_map = transform(25, 3.0, -2.0, 0.0);
+  const auto map = walk(world_from_map, [](double x, double) { return x < 11.0; });
+  const Eigen::Vector2d start_world(4.0, 5.0);
+  vg::RegistrationPrior prior;
+  prior.walker_in_map = world_from_map.inverse().apply_xy(start_world);
+  prior.walker_radius = 3.0;
+
+  prior.walker = start_world + Eigen::Vector2d(1.0, 1.0);
+  const auto honest = vg::register_map(reference, map, {}, prior);
+  EXPECT_TRUE(honest.accepted) << honest.problem;
+  EXPECT_LT((honest.reference_from_map.translation - world_from_map.translation).norm(), 0.3);
+  EXPECT_LE(honest.outside_ratio, 0.9);
+
+  prior.walker = start_world + Eigen::Vector2d(7.0, 0.0);
+  const auto wrong = vg::register_map(reference, map, {}, prior);
+  EXPECT_FALSE(wrong.accepted);
+  EXPECT_GT(wrong.outside_ratio, 1.0);
+  EXPECT_NE(wrong.problem.find("hint"), std::string::npos) << wrong.problem;
+}
+
 TEST(RegistrationTest, RefusesWalksThatDontOverlap) {
   const auto reference = walk({}, [](double x, double) { return x < 7.0; });
   const auto r = vg::register_map(reference, walk({}, [](double x, double) { return x > 9.0; }));

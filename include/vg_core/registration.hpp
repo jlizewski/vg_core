@@ -131,6 +131,16 @@ struct RegistrationConfig {
   // structure lines up the fence but puts beds where the other saw lawn. 0
   // leaves fits judged by the points they line up alone.
   double free_space_weight = 0.0;
+
+  // With a walker hint (RegistrationPrior::walker), placements putting the
+  // walker outside the circle are searched and fit too; if the best of them
+  // has more than this many times the support of the best inside, the
+  // geometry disagrees with the hint and the fit is refused. Under 1: the
+  // fit inside must be clearly the better. On the yard's trials (39) 0.9
+  // kept every right placement of honest taps (1-5 m off) and refused all
+  // but 0-1 of the 8-9 a wrong tap (7-12 m off) forced; 0.8 cost honest
+  // ones (docs/design/relocalization.md).
+  double max_outside_ratio = 0.9;
 };
 
 struct RegistrationResult {
@@ -154,6 +164,9 @@ struct RegistrationResult {
   // Free-space consistency: of the cells both maps saw, the share that agree
   // on whether something stands there (1 with none shared).
   double agreement = 1.0;
+  // With a walker hint: the support of the best fit putting the walker outside
+  // the circle over the chosen one's (0 if none fit there).
+  double outside_ratio = 0.0;
   // Whether it passed the acceptance checks; why not, if it didn't.
   bool accepted = false;
   std::string problem;
@@ -176,11 +189,11 @@ struct RegistrationPrior {
   // Where a point of the map is in the reference, to within walker_radius
   // meters: e.g. where the user, tapping the site's map, says they stood
   // when the walk began (walker_in_map: that point in the map's frame).
-  // Only placements putting it inside the circle are searched and fit; among
-  // those the geometry decides. A wrong hint (the true place outside the
-  // circle) can force a wrong placement this way (measured: 8-10 of 39 trials;
-  // docs/design/relocalization.md), so nothing uses it on the phone until a
-  // fit outside the circle is checked too.
+  // The placement is chosen among those putting it inside the circle; those
+  // putting it outside are fit too, and a clearly better one there refuses
+  // the fit (RegistrationConfig::max_outside_ratio): confined to the circle
+  // alone, a wrong hint forced wrong placements (8-10 of 39 trials;
+  // docs/design/relocalization.md).
   std::optional<Eigen::Vector2d> walker;
   Eigen::Vector2d walker_in_map = Eigen::Vector2d::Zero();
   double walker_radius = 0.0;
