@@ -149,9 +149,15 @@ start.
       39 trials placed right within 60 m (44%), none wrongly; the 80% target
       isn't met, and the data caps it near 67%. A simulated compass didn't
       help: the ambiguity is position, not heading.
-- [ ] **Jacob: where next for stage 5** (relocalization.md, end of 5.2):
-      guide the walk (5.3), visual place recognition, a better matcher, or
-      revisit the target.
+- [x] ~~Jacob: where next for stage 5~~ (2026-12-04): guide the walk (5.3).
+- [x] ~~5.3, the localizability map~~ (2026-12-05): `vg site localizability`;
+      each walk's patches against the other days' walks. It predicts which
+      trials place (AUC 0.72; trials walking where it's high placed right
+      within 60 m 9 of 13 times, against 17 of 39 from anywhere). The first
+      try, discs of the site's own map matched back against it, didn't
+      (AUC 0.51). On the dashboard: a site layer, and a Localizability button.
+- [ ] **Next: 5.4**, the C API (`vg_relocalizer_*`, a provisional placement
+      for a tracking session, guidance toward high localizability).
 
 ## Follow-ups
 

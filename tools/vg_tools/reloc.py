@@ -150,3 +150,93 @@ def rules(out_dir: Path, truth_csv: Path, walks_dir: Path) -> None:
             rule = f"{agree} in a row, inliers >= {min_inliers:.1f}"
             print(f"{rule:34} {c['right']:5} {c['right30']:5} {c['right45']:5} {c['right60']:5} "
                   f"{c['near']:5} {c['gross']:5} {c['unplaced']:5}   of {c['trials']}")
+
+
+def _read_asc(path: Path):
+    header, rows = {}, []
+    with open(path, encoding="ascii") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) == 2 and parts[0].replace('_', '').isalpha():
+                header[parts[0].lower()] = float(parts[1])
+            elif parts:
+                rows.append([float(v) for v in parts])
+    nodata = header.get("nodata_value", -9999.0)
+    rows.reverse()  # Row 0 at the bottom (y up), as HeightMap.
+    return header, rows, nodata
+
+
+def _sample(grid, x: float, y: float):
+    header, rows, nodata = grid
+    c = header["cellsize"]
+    i = int((x - header["xllcorner"]) // c)
+    j = int((y - header["yllcorner"]) // c)
+    if 0 <= j < len(rows) and 0 <= i < len(rows[j]) and rows[j][i] != nodata:
+        return rows[j][i]
+    return None
+
+
+def predict(out_dir: Path, truth_csv: Path, walks_dir: Path, first_m: float = 30.0,
+            agree=2, min_inliers=0.7, min_rival=1.1) -> None:
+    """Does the localizability map (each left-out day's site, from vg site
+    localizability) predict which trials place? Per trial: the mean score
+    along its first `first_m` meters, placed in the site by the truth."""
+    tries = judge(out_dir, truth_csv, walks_dir)
+    truth = {}
+    with open(truth_csv, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            truth[r["walk"]] = (float(r["yaw_deg"]), float(r["x"]), float(r["y"]))
+    grids, trajs, rows = {}, {}, []
+    for (day, walk, start), ts in _trials(tries).items():
+        if day not in grids:
+            grids[day] = _read_asc(out_dir / "sites" / day / "layers" / "localizability" /
+                                   "localizability.asc")
+        if walk not in trajs:
+            trajs[walk] = _trajectory(walks_dir / walk)
+        times, points = trajs[walk]
+        scores, walked, last = [], 0.0, None
+        for t, p in zip(times, points):
+            if t < float(start):
+                continue
+            if last is not None:
+                walked += math.dist(p, last)
+            last = p
+            if walked > first_m:
+                break
+            v = _sample(grids[day], *_apply(*truth[walk], p))
+            scores.append(v if v is not None else 0.0)
+        mean = sum(scores) / len(scores) if scores else 0.0
+        # The relocalizer's rule.
+        placed = None
+        for i in range(len(ts)):
+            w = ts[max(0, i - agree + 1): i + 1]
+            if len(w) == agree and all(
+                    float(t["inliers_30cm"]) >= min_inliers and float(t["overlap"]) >= 0.5 and
+                    (float(t["rival_ratio"]) >= min_rival or float(t["rival_ratio"]) == 0) and
+                    _agree(t, ts[i], 0.5, 3.0) for t in w):
+                placed = ts[i]
+                break
+        right60 = placed is not None and placed["kind"] == "right" and float(placed["walked_m"]) <= 60
+        ever = any(t["kind"] == "right" and float(t["walked_m"]) <= 60 for t in ts)
+        rows.append((mean, right60, ever, walk, float(start)))
+    rows.sort(key=lambda r: -r[0])
+    print(f"{'walk':16} {'start':>6} {'score':>6}  placed right <=60 m / best fit ever right")
+    for mean, right60, ever, walk, start in rows:
+        print(f"{walk:16} {start:6.0f} {mean:6.2f}  {'yes' if right60 else '-':3} / "
+              f"{'yes' if ever else '-'}")
+
+    def auc(key):
+        pos = [r[0] for r in rows if r[key]]
+        neg = [r[0] for r in rows if not r[key]]
+        if not pos or not neg:
+            return float("nan")
+        wins = sum((p > n) + 0.5 * (p == n) for p in pos for n in neg)
+        return wins / (len(pos) * len(neg))
+
+    third = len(rows) // 3
+    for name, part in (("top third", rows[:third]), ("middle", rows[third:-third]),
+                       ("bottom third", rows[-third:])):
+        print(f"{name:12}: placed right <=60 m {sum(r[1] for r in part)}/{len(part)}, "
+              f"best fit ever right {sum(r[2] for r in part)}/{len(part)}")
+    print(f"AUC (1 = the score ranks every placed trial above every unplaced one, 0.5 = "
+          f"chance): placed {auc(1):.2f}, ever right {auc(2):.2f}")

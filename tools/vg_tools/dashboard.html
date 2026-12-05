@@ -89,7 +89,8 @@
   <section id="sites">
     <div class="card">
       <div class="row"><h2 style="margin:0">Site</h2> <select id="siteSel"></select>
-        <button class="plain" id="remake">Remake maps</button></div>
+        <button class="plain" id="remake">Remake maps</button>
+        <button class="plain" id="localize" title="Where a new walk's first metres can be placed: each walk's map against the other days' walks (a few minutes)">Localizability</button></div>
     </div>
     <div class="grid2">
       <div>
@@ -264,7 +265,8 @@ function renderSites() {
 
   // Layers: the site's current maps, then each walk's own.
   const ls = $("layerSel"), keepLayer = ls.value;
-  ls.innerHTML = (site.layer_maps || []).map((m) => `<option value="@ground|${esc(m)}">ground layer · ${esc(m.replace(".asc", ""))}</option>`).join("") +
+  ls.innerHTML = (site.localizability ? `<option value="@localizability|localizability.asc">localizability · where a new walk can be placed</option>` : "") +
+    (site.layer_maps || []).map((m) => `<option value="@ground|${esc(m)}">ground layer · ${esc(m.replace(".asc", ""))}</option>`).join("") +
     site.maps.map((m) => `<option value="|${esc(m)}">site · ${esc(m.replace(".asc", ""))}</option>`).join("") +
     site.walks.map((w) => w.maps.map((m) => `<option value="${esc(w.name)}|${esc(m)}">${esc(w.name)} · ${esc(m.replace(".asc", ""))}</option>`).join("")).join("");
   if ([...ls.options].some((o) => o.value === keepLayer)) ls.value = keepLayer;
@@ -278,6 +280,7 @@ $("showPaths").onchange = drawMap;
 $("showBoundary").onchange = drawMap; $("showFeatures").onchange = drawMap; $("showGuidance").onchange = drawMap;
 $("vmin").onchange = drawMap; $("vmax").onchange = drawMap;
 $("remake").onclick = () => currentSite() && startJob("/api/site/maps", { site: currentSite().name });
+$("localize").onclick = () => currentSite() && startJob("/api/site/localizability", { site: currentSite().name });
 
 async function loadMap() {
   const site = currentSite();
@@ -285,7 +288,7 @@ async function loadMap() {
   if (!site || !map) { grid = null; drawMap(); return; }
   try {
     const q = new URLSearchParams({ site: site.name, map, ...(walk ? { walk } : {}) });
-    const inSite = !walk || walk === "@ground";  // Drawn in the site frame.
+    const inSite = !walk || walk === "@ground" || walk === "@localizability";  // Drawn in the site frame.
     const s = encodeURIComponent(site.name);
     [grid, paths, overlays] = await Promise.all([api(`/api/grid?${q}`),
       inSite ? api(`/api/paths?site=${s}`) : Promise.resolve([]),
@@ -377,6 +380,9 @@ function drawMap() {
              : grid.name === "provenance.asc" ? "provenance" : "heat";
   let lo = parseFloat($("vmin").value), hi = parseFloat($("vmax").value);
   if (kind === "diverging") { const m = isNaN(hi) ? 0.5 : hi; lo = -m; hi = m; }
+  // Localizability: from 0 to the site's best place (the scores are low on
+  // most sites, and which places are better is what counts).
+  if (grid.name === "localizability.asc" && isNaN(lo)) lo = 0;
   if (isNaN(lo)) lo = grid.min; if (isNaN(hi)) hi = grid.max;
   const span = hi > lo ? hi - lo : 1;
   const W = grid.ncols, H = grid.nrows, scale = Math.max(1, Math.floor(1200 / Math.max(W, H)));

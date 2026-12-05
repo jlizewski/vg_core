@@ -377,11 +377,83 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
   return result;
 }
 
+RegistrationInput Site::visit_input(std::size_t visit, std::ostream& log) const {
+  return reference(log, [visit](std::size_t i) { return i == visit; }).input;
+}
+
+LocalizabilityMap Site::make_localizability_layer(std::ostream& log,
+                                                 const LocalizabilityConfig& config) const {
+  const auto start = std::chrono::steady_clock::now();
+  // Each visit's day; one with no recorded time is a day of its own.
+  std::vector<std::string> day(visits_.size());
+  std::vector<std::string> days;
+  for (std::size_t i = 0; i < visits_.size(); ++i) {
+    day[i] = visits_[i].recorded.size() >= 8 ? visits_[i].recorded.substr(0, 8)
+                                             : "visit-" + std::to_string(i);
+    if (std::find(days.begin(), days.end(), day[i]) == days.end()) days.push_back(day[i]);
+  }
+  if (days.size() < 2) {
+    throw std::runtime_error("site: localizability needs walks from two days or more");
+  }
+  // The grid: the whole site's features.
+  const SiteReference whole = this->reference(log);
+  const HeightMap& f = whole.input.features;
+  const double spacing = config.spacing > 0.0 ? config.spacing : 2.0;
+  const int width = std::max(1, static_cast<int>(std::ceil(f.width * f.cell_size / spacing)));
+  const int height = std::max(1, static_cast<int>(std::ceil(f.height * f.cell_size / spacing)));
+  LocalizabilityMap map;
+  for (const std::string& d : days) {
+    const SiteReference others =
+        this->reference(log, [&](std::size_t i) { return day[i] != d; });
+    for (std::size_t v = 0; v < visits_.size(); ++v) {
+      if (day[v] != d) continue;
+      const RegistrationInput walk = visit_input(v, log);
+      auto patches = try_patches(others.input, walk, patch_centers(walk.features, f.origin, config),
+                                 config);
+      for (auto& p : patches) {
+        p.source = static_cast<int>(v);
+        map.patches.push_back(p);
+      }
+    }
+  }
+  map.scores = patch_scores(map.patches, f.origin, width, height, config);
+  const auto dir = dir_ / "layers" / "localizability";
+  std::filesystem::create_directories(dir);
+  save_height_map(map.scores, dir / "localizability.asc");
+  std::ofstream csv(dir / "patches.csv");
+  csv.imbue(std::locale::classic());
+  csv << "x,y,walk,tried,right,rival_ratio,inliers_30cm,score\n";
+  int tried = 0;
+  int right = 0;
+  for (const LocalizabilityPatch& p : map.patches) {
+    csv << p.center.x() << ',' << p.center.y() << ','
+        << (p.source >= 0 ? visits_[static_cast<std::size_t>(p.source)].recorded : std::string())
+        << ',' << p.tried << ',' << p.right << ','
+        << p.rival_ratio << ',' << p.inliers_30cm << ',' << p.score << '\n';
+    tried += p.tried ? 1 : 0;
+    right += p.right ? 1 : 0;
+  }
+  log << "site: localizability of " << map.patches.size() << " patches (" << tried
+      << " with enough to match, " << right << " placed right) in " << seconds_since(start)
+      << " s, to " << dir.string() << std::endl;
+  return map;
+}
+
 SiteReference Site::reference(std::ostream& log) const {
+  return reference(log, [](std::size_t) { return true; });
+}
+
+SiteReference Site::reference(std::ostream& log,
+                              const std::function<bool(std::size_t)>& include) const {
   SiteReference out;
   std::vector<std::pair<HeightMap, MapTransform>> features;
   std::vector<std::pair<HeightMap, MapTransform>> terrains;
-  for (const SiteVisit& v : visits_) {
+  for (std::size_t i = 0; i < visits_.size(); ++i) {
+    const SiteVisit& v = visits_[i];
+    if (!include(i)) {
+      out.visit_geo.emplace_back();
+      continue;
+    }
     const auto dir = package_dir(v);
     MapPackage earlier(dir, log);
     out.visit_geo.push_back(earlier.metadata().geo);
