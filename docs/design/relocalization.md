@@ -301,6 +301,28 @@ fits to, so 5.2's windows knew where the walk went next. Fixed (only the
 window's path is written); 5.2's numbers were a little optimistic at short
 distances, and are re-measured with the live input.
 
+### On the phone (5.5, built 2026-12-05; not yet tried in the yard)
+
+- A guided run on a site with walks, not yet placed in it (no step of the
+  run added, nothing accepted), asks for relocalization when it starts a
+  step: the plugin's `SiteRelocalizer` builds its own live map (keyframes,
+  as live guidance's) from what's recorded, with the GPS fixes, and tries
+  it every 5 m walked on a thread of its own. (A try takes seconds and the
+  live map can't take frames meanwhile: depth frames that come in then are
+  dropped. The phone test will show whether that matters.)
+- While searching, a panel says so ("Finding where you are in the site, 23 m
+  walked: walk past beds, fences and posts"). Once a placement is clear, the
+  site is drawn over the camera by it (`vg_site_overlay_open_placed`) and the
+  panel asks whether it lines up: **It lines up** keeps it for the AR
+  session (`vg_site_place_tracking_frame`) and the site's overlay stays up
+  (live guidance from the run's next step); **Not right** drops it
+  (`vg_relocalizer_reject`) and the tries go on.
+- Relocalization ends with the step; a placement not accepted by then goes,
+  and the step, once added, places the run as before (the fallback).
+- The site page's **Find where to start** makes the localizability layer
+  (minutes: in the background), and **Where to start** highlights it on the
+  map: green, the stronger the better a place to begin a run.
+
 ## Rollout
 
 | # | Task | Done when |
@@ -309,7 +331,7 @@ distances, and are re-measured with the live input.
 | 5.2 | **Relocalizer and harness** on the PC: registering a growing live map against a site, candidates and the clear rule, the compass prior; `vg reloc eval` | The report on every left-out day: placed within 60 m in most trials, never wrongly: **built; 44% within 60 m, none wrongly** (see above) |
 | 5.3 | **Localizability map**: a site layer from its own walks, on the dashboard's map | It predicts where trials start well (5.2's report per area): **done: it does (AUC 0.72)**; on the dashboard's map (its Localizability button makes it) |
 | 5.4 | **C API**: `vg_relocalizer_*` (feed the live map, candidates, accept) and a provisional placement for a tracking session, which live guidance, the overlay and adding a step honor | A C API test places a recorded walk and opens the overlay with it: **done** |
-| 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added |
+| 5.5 | **Phone**: a new run finds the site while its first step is walked: guidance to a good area, the candidate over the camera, accept / next, the fallback | In the yard, a run's overlay appears before its first step is added: **built**; ⏳ the yard |
 | 5.6 | **Return visit**: a run on another day, start to end, with the layers updated | D17 decided for relocalization |
 
 5.1-5.3 need no phone and no new walks: they can start now.

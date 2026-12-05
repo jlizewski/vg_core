@@ -47,12 +47,25 @@ const RelocalizationTry& Relocalizer::attempt(const RegistrationInput& live,
     tries_.back().clear = true;
     return tries_.back();
   }
-  if (const auto clear = clear_placement(tries_, config_)) {
+  const auto clear = clear_placement(tries_, config_);
+  const bool was_rejected =
+      clear && std::any_of(rejected_.begin(), rejected_.end(), [&](const MapTransform& r) {
+        return placements_agree(*clear, r, config_.agree_distance, config_.agree_yaw_deg);
+      });
+  if (clear && !was_rejected) {
     placement_ = clear;
     placed_at_ = walked;
     tries_.back().clear = true;
   }
   return tries_.back();
+}
+
+void Relocalizer::reject() {
+  if (placement_) {
+    rejected_.push_back(*placement_);
+    placement_.reset();
+    placed_at_ = 0.0;
+  }
 }
 
 std::optional<MapTransform> clear_placement(const std::vector<RelocalizationTry>& tries,
