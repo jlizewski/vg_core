@@ -15,6 +15,7 @@
 #include "vg_core/io/session_reader.hpp"
 #include "vg_core/map_package.hpp"
 #include "vg_core/pose_jumps.hpp"
+#include "vg_core/structures.hpp"
 
 namespace vg::io {
 
@@ -49,6 +50,7 @@ BuildSummary build_map_package(const std::filesystem::path& session,
   LabelConsistency consistency(4, config.tsdf.max_depth, config.tsdf.drop_labels);
   Eigen::Isometry3d body_from_camera = Eigen::Isometry3d::Identity();
   SkyEvidence sky(options.sky.cell_size);
+  std::vector<RooflineRay> rooflines;
   const std::size_t messages = play(
       reader,
       [&](const SessionMessage& m) {
@@ -100,6 +102,15 @@ BuildSummary build_map_package(const std::filesystem::path& session,
           }
           if (options.sky.enabled && !poses.empty()) {
             sky.add(depth->frame, poses.back().world_from_frame * body_from_camera, options.sky);
+          }
+          if (!poses.empty() && !depth->frame.labels.empty()) {
+            for (RooflineRay r : roofline_rays(
+                     depth->frame, poses.back().world_from_frame * body_from_camera)) {
+              r.t = first_reading
+                        ? static_cast<double>(timestamp_of(m) - *first_reading) * 1e-9
+                        : 0.0;
+              rooflines.push_back(r);
+            }
           }
           frames_with_confidence += depth->frame.confidence.empty() ? 0 : 1;
           // When watching it replay live, refresh the live height map every 10
@@ -221,6 +232,11 @@ BuildSummary build_map_package(const std::filesystem::path& session,
   path_file << "t,x,y,z\n";
   for (const auto& [t, position] : camera_path) {
     path_file << t << ',' << position.x() << ',' << position.y() << ',' << position.z() << '\n';
+  }
+  if (!rooflines.empty()) {
+    save_roofline_rays(rooflines, dir / package_file::kRooflines);
+    log << "rooflines: " << rooflines.size() << " rays where structure meets the sky -> "
+        << package_file::kRooflines << '\n';
   }
   if (!sky.empty()) {
     save_sky(sky, dir / package_file::kSky);

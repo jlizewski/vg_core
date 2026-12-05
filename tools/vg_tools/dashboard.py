@@ -323,6 +323,20 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
     reviews = {r["id"]: {"cells": int(r["cells"]), "disagreeing": int(r["disagreeing_cells"]),
                          "walks": [w for w in r["walks"].split(";") if w]}
                for r in _csv_rows(layers / "ground" / "edit_reviews.csv")}
+    # Structures (vg site structures): facades, each in stretches with a
+    # height and where it came from (traced, depth, unknown).
+    stretches: dict[str, list[dict]] = {}
+    for r in _csv_rows(layers / "structures" / "stretches.csv"):
+        s_from, s_to, height = _floats(r, "s_from_m", "s_to_m", "height_m")
+        stretches.setdefault(r["facade"], []).append({
+            "from": s_from, "to": s_to, "height": height, "source": r["source"],
+            "hits": int(r["hits"] or 0), "walks": int(r["walks"] or 0)})
+    structures = []
+    for r in _csv_rows(layers / "structures" / "facades.csv"):
+        ax, ay, bx, by, length, height = _floats(r, "a_x", "a_y", "b_x", "b_y", "length_m",
+                                                 "height_m")
+        structures.append({"id": r["id"], "a": [ax, ay], "b": [bx, by], "length": length,
+                           "height": height, "stretches": stretches.get(r["id"], [])})
     edits = []
     for layer in ("ground", "boundary"):
         for e in _read_edits(layers / layer / "edits.csv"):
@@ -331,6 +345,7 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
         "boundary": boundary,
         "boundary_walks": boundary_walks,
         "features": features,
+        "structures": structures,
         "guidance": {"done": summary.get("done"), "unknown_m2": summary.get("unknown_m2"),
                      "targets": sorted(targets.values(), key=lambda t: t["order"])},
         "edits": edits,

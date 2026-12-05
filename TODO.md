@@ -224,7 +224,12 @@ the sky) and builds them first; footprints wait for a site with a shed.
       base comes from the semantic map's structure cells instead.
 - [ ] **Jacob: a few heights by hand** (the house's eaves at two or three
       places, a fence top), the check for the house's rooflines.
-- [ ] 3.2, the structures layer.
+- [ ] 3.2, the structures layer. First part built (2026-12-05): rays as
+      evidence in each walk (rooflines.csv), facades from the semantic
+      map, heights per 0.5 m (traced / depth / unknown), `vg site
+      structures`, on the dashboard's map. On yard-guided: 21 facades (the
+      fences, 1.0-1.6 m), 23 stretches traced, 104 from depth. Next: the 3D
+      model and edits.
 
 ## Follow-ups
 

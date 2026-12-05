@@ -45,6 +45,7 @@
 #include "vg_core/localizability.hpp"
 #include "vg_core/registration.hpp"
 #include "vg_core/sky.hpp"
+#include "vg_core/structures.hpp"
 #include "vg_core/surface_mesh.hpp"
 
 namespace vg {
@@ -127,6 +128,13 @@ class Site {
   // Builds the feature elements (features.hpp) from every visit's objects,
   // matched across visits, and writes them to layers/features/.
   FeatureLayer make_feature_layer(std::ostream& log, const FeatureConfig& config = {}) const;
+  // The structures layer (structures.hpp): facades from current/semantic.asc,
+  // their heights from every visit's rooflines.csv (moved into the site
+  // frame), else from current/features.asc, over layers/ground/ground.asc;
+  // written to layers/structures/ (facades.csv, stretches.csv, layer.json).
+  // Needs make_maps() and make_ground_layer() first.
+  StructureLayer make_structure_layer(std::ostream& log,
+                                      const StructureConfig& config = {}) const;
 
   // The site in 3D. With a ground layer (make_ground_layer): its clean
   // ground ("ground": colored by the class seen from above where measured, a

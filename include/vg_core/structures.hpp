@@ -1,0 +1,160 @@
+#pragma once
+
+// Structures: what stands in or at the edge of a site and is too tall for the
+// phone's depth (the house, a garage, a tall fence), as facades: a wall's base
+// line in the site frame, and the height of what stands on it along its
+// length (stage 3, docs/design/structures.md).
+//
+// The height comes from where structure meets the sky in the frames' labels:
+// each such pixel is a ray from the camera (roofline evidence, gathered while
+// a walk is built: rooflines.csv in its package), and where it crosses a
+// facade's base line it meets the facade's vertical plane, at the roofline's
+// height there. The base is within depth's reach, so the distance is measured,
+// not guessed. On the yard's walks (3.1) these heights matched depth's on
+// fence tops to 0.21 m within 5 m, with no bias. Where no ray reached a
+// stretch, a low structure's height comes from depth (the features map), and
+// a stretch with neither is unknown: a target for a station.
+
+#include <Eigen/Geometry>
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "vg_core/height_map.hpp"
+#include "vg_core/registration.hpp"
+#include "vg_core/sensor_data.hpp"
+
+namespace vg {
+
+namespace structure_layer_file {
+inline constexpr const char* kDir = "layers/structures";
+inline constexpr const char* kFacades = "facades.csv";
+inline constexpr const char* kStretches = "stretches.csv";
+inline constexpr const char* kInfo = "layer.json";
+}  // namespace structure_layer_file
+
+// A ray from a camera through a pixel where structure meets the sky above it.
+struct RooflineRay {
+  double t = 0.0;  // Seconds into the recording (for showing it).
+  Eigen::Vector3d origin = Eigen::Vector3d::Zero();
+  Eigen::Vector3d direction = Eigen::Vector3d::UnitZ();  // Unit length.
+};
+
+struct RooflineConfig {
+  // Every Nth image column.
+  int column_stride = 2;
+  // Structure within this many pixels under the sky's lowest edge counts: a
+  // fringe of tree or unknown pixels often lies between (3.1).
+  int gap = 3;
+};
+
+// The frame's roofline rays (none without labels): per image column, at the
+// topmost edge of the sky, if structure lies within config.gap pixels under
+// it; in the frame of world_from_camera (camera optical frame).
+std::vector<RooflineRay> roofline_rays(const DepthFrame& frame,
+                                       const Eigen::Isometry3d& world_from_camera,
+                                       const RooflineConfig& config = {});
+
+// rooflines.csv: t, origin, direction per ray. Throw std::runtime_error if it
+// can't be written or read.
+void save_roofline_rays(const std::vector<RooflineRay>& rays, const std::filesystem::path& path);
+std::vector<RooflineRay> load_roofline_rays(const std::filesystem::path& path);
+
+// A facade's base line, in the site frame.
+struct Facade {
+  std::string id;  // f1, f2, ... in the order found (longest first).
+  Eigen::Vector2d a = Eigen::Vector2d::Zero();
+  Eigen::Vector2d b = Eigen::Vector2d::Zero();
+  std::size_t cells = 0;  // Structure cells it was fit to.
+  double length() const { return (b - a).norm(); }
+};
+
+struct FacadeConfig {
+  // The semantic map's class value for structure (SemanticClass::Structure).
+  int structure_class = 4;
+  // A cell is on a line within this distance of it (m).
+  double inlier_distance = 0.2;
+  // Cells along a line farther apart than this (m) are separate facades.
+  double max_gap = 1.0;
+  // Facades shorter than this (m), or fit to fewer cells, are left out.
+  double min_length = 1.5;
+  std::size_t min_cells = 8;
+  int max_facades = 60;
+  // Line hypotheses tried per facade found.
+  int hypotheses = 400;
+};
+
+// Straight runs of the semantic map's structure cells (a site's
+// current/semantic.asc), found one at a time, longest first (an L-shaped wall
+// is two facades).
+std::vector<Facade> find_facades(const HeightMap& semantic, const FacadeConfig& config = {});
+
+// Where a ray first crosses a facade's base line, in front of it.
+struct FacadeHit {
+  std::size_t facade = 0;
+  double s = 0.0;          // Along the facade from a (m).
+  double height = 0.0;     // Site frame z of the roofline point.
+  double distance = 0.0;   // Horizontal, from the ray's origin (m).
+};
+bool cross_facades(const std::vector<Facade>& facades, const RooflineRay& ray, double min_distance,
+                   double max_distance, FacadeHit& hit);
+
+struct StructureConfig {
+  FacadeConfig facades;
+  // Stretches along a facade the height is estimated over (m).
+  double bin = 0.5;
+  // Rays meeting a facade nearer than this or farther (m) aren't used: too
+  // near, the base's error dominates; too far, the angle's.
+  double min_distance = 1.0;
+  double max_distance = 30.0;
+  // A hit lower than this over the ground (m) isn't a roofline.
+  double min_height = 0.5;
+  // A stretch is traced with at least this many hits.
+  std::size_t min_hits = 5;
+  // Depth's height of a stretch: the highest feature within this of its
+  // base line (m).
+  double depth_reach = 0.4;
+};
+
+// One stretch of a facade.
+struct FacadeStretch {
+  double s_from = 0.0;
+  double s_to = 0.0;
+  // Where its height came from: traced (rooflines), depth (the features map:
+  // the structure is within depth's reach), or unknown.
+  enum class Source { Traced, Depth, Unknown } source = Source::Unknown;
+  double height = 0.0;  // Over the ground at the base (m); 0 if unknown.
+  double q25 = 0.0;     // Of the traced heights, when traced.
+  double q75 = 0.0;
+  std::size_t hits = 0;
+  std::size_t walks = 0;  // Walks with a hit here.
+  double depth_height = 0.0;  // Depth's, when it has one (0 if not).
+};
+
+struct StructureLayer {
+  std::vector<Facade> facades;
+  std::vector<std::vector<FacadeStretch>> stretches;  // Per facade.
+};
+
+// A walk's rays, moved into the site frame.
+struct WalkRooflines {
+  std::string walk;
+  std::vector<RooflineRay> rays;
+};
+
+// The layer: facades from the semantic map, each stretch's height from every
+// walk's rays (robust: the median), else depth's (features: height over the
+// terrain), else unknown. ground: the site's ground heights (the roofline's
+// height is over the ground at the base).
+StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& ground,
+                                   const HeightMap& features,
+                                   const std::vector<WalkRooflines>& walks,
+                                   const StructureConfig& config = {});
+
+// A ray moved by a site placement.
+RooflineRay to_site(const RooflineRay& ray, const MapTransform& site_from_map);
+
+const char* stretch_source_name(FacadeStretch::Source source);
+
+}  // namespace vg

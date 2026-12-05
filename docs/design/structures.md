@@ -130,6 +130,22 @@ stations (3.3-3.4) to be seen at all, and a facade's base comes from the
 semantic map's structure cells (and the 3D map's vertical surfaces), not
 from the boundary.
 
+## 3.2: the structures layer (first part, 2026-12-05)
+
+Built: roofline rays as evidence (`rooflines.csv`, written with each walk
+built from a labeled recording), facades from the semantic map's structure
+cells (straight runs, longest first), heights per 0.5 m stretch (traced,
+else depth, else unknown), `vg site structures` (and `vg site ground`), and
+the facades on the dashboard's map colored by height. On `yard-guided`
+(its five walks rebuilt for their rays, 1028 of them): 21 facades, 16 of
+them on the boundary's structure edges (the fences, 1.0-1.6 m tall); of
+their 0.5 m stretches, 23 traced, 104 from depth, 33 unknown. Where both
+exist, the traced heights sit 0.29 m below depth's (median; 0.32 m apart,
+most of it one fence), about the spread 3.1 found.
+
+Still to do for 3.2: the facades in the 3D model, and edits (a stretch's
+height, not a structure).
+
 ## The structures layer
 
 As every layer (guided-mapping.md, *Layers*):

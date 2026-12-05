@@ -3,6 +3,7 @@
 //   vg_site add <site_dir> <package>... [--force] [--config FILE] [--set PATH=VALUE] [flags]
 //   vg_site maps <site_dir>
 //   vg_site ground <site_dir>
+//   vg_site structures <site_dir>
 //   vg_site edit <site_dir> ground|not_ground|boundary "x y;x y;..." [note]
 //   vg_site list <site_dir>
 //
@@ -16,6 +17,9 @@
 // layers/ground/edits.csv applied; and its feature elements
 // (layers/features/, vg_core/features.hpp): posts, lines and blocks matched
 // across visits. Settings: the ground_layer and features sections.
+//
+// structures makes the structures layer alone (layers/structures/, see
+// vg_core/structures.hpp): facades and their heights; ground makes it too.
 //
 // add registers each package against the visits so far (the first one sets
 // the site's frame) and remakes current/. A package missing its terrain maps
@@ -46,6 +50,7 @@ int usage(const vg::config::ParamSet& params) {
                "       vg_site maps <site_dir>\n"
                "       vg_site ground <site_dir>\n"
                "       vg_site localizability <site_dir>\n"
+               "       vg_site structures <site_dir>\n"
                "       vg_site edit <site_dir> ground|not_ground|boundary \"x y;x y;...\" [note]\n"
                "       vg_site delete-edit <site_dir> <edit_id>\n"
                "       vg_site list <site_dir>\n"
@@ -133,7 +138,7 @@ int main(int argc, char** argv) {
   }
   if ((command == "add") == packages.empty() ||
       (command != "add" && command != "maps" && command != "ground" && command != "list" &&
-       command != "localizability")) {
+       command != "localizability" && command != "structures")) {
     return usage(params);
   }
   try {
@@ -144,6 +149,9 @@ int main(int argc, char** argv) {
       vg::config::make_site_maps(site_dir, settings, std::cout);
     } else if (command == "ground") {
       vg::config::make_site_ground(site_dir, settings, std::cout);
+    } else if (command == "structures") {
+      vg::Site(site_dir).make_structure_layer(std::cout);
+      return 0;
     } else if (command == "localizability") {
       // Where a new walk's first metres can be placed (relocalization).
       vg::Site(site_dir).make_localizability_layer(std::cout);

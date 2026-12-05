@@ -100,6 +100,7 @@
               <label><input type="checkbox" id="showPaths" checked> walk paths</label>
               <label><input type="checkbox" id="showBoundary" checked> boundary</label>
               <label><input type="checkbox" id="showFeatures" checked> features</label>
+              <label title="Facades: walls and fences, colored by height (0 to 6 m); solid where traced against the sky, thin where depth measured it, dashed where unknown"><input type="checkbox" id="showStructures" checked> structures</label>
               <label><input type="checkbox" id="showGuidance" checked> guidance</label></div>
             <div class="row">range <input id="vmin" size="6" placeholder="auto"> – <input id="vmax" size="6" placeholder="auto"></div>
           </div>
@@ -277,7 +278,7 @@ function renderSites() {
 $("siteSel").onchange = () => { renderSites(); loadMap(); };
 $("layerSel").onchange = loadMap;
 $("showPaths").onchange = drawMap;
-$("showBoundary").onchange = drawMap; $("showFeatures").onchange = drawMap; $("showGuidance").onchange = drawMap;
+$("showBoundary").onchange = drawMap; $("showFeatures").onchange = drawMap; $("showGuidance").onchange = drawMap; $("showStructures").onchange = drawMap;
 $("vmin").onchange = drawMap; $("vmax").onchange = drawMap;
 $("remake").onclick = () => currentSite() && startJob("/api/site/maps", { site: currentSite().name });
 $("localize").onclick = () => currentSite() && startJob("/api/site/localizability", { site: currentSite().name });
@@ -469,6 +470,27 @@ function drawOverlays(ctx, scale, H) {
       }
     }
     ctx.globalAlpha = 1;
+  }
+  if (o && o.structures && $("showStructures").checked) {
+    // Each stretch of a facade, colored by its height: teal low, red at 6 m.
+    for (const f of o.structures) {
+      const dx = (f.b[0] - f.a[0]) / Math.max(f.length, 1e-9), dy = (f.b[1] - f.a[1]) / Math.max(f.length, 1e-9);
+      for (const s of f.stretches) {
+        const [x0, y0] = at(f.a[0] + dx * s.from, f.a[1] + dy * s.from);
+        const [x1, y1] = at(f.a[0] + dx * s.to, f.a[1] + dy * s.to);
+        const t = Math.min(1, Math.max(0, s.height / 6));
+        ctx.strokeStyle = s.source === "unknown" ? "#9a9a9a" : `hsl(${180 - 180 * t}, 85%, 50%)`;
+        ctx.lineWidth = s.source === "traced" ? Math.max(4, scale) : Math.max(2, scale / 2);
+        ctx.setLineDash(s.source === "unknown" ? [4, 4] : []);
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      const [lx, ly] = at((f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2);
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 3;
+      ctx.font = "11px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      const label = `${f.id} ${f.height.toFixed(1)} m`;
+      ctx.strokeText(label, lx, ly - 4); ctx.fillText(label, lx, ly - 4);
+    }
   }
   if (o && $("showBoundary").checked && o.boundary.length > 2) {
     ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(2, scale / 2);

@@ -167,6 +167,14 @@ def make_layers(ws: dashboard.Workspace) -> Path:
         "1,2,40,2.5,1.0,3,3,1,1,1,45,2.0,1.0\n"
         "2,1,8,0.5,0.0,-3,-3,,,,,,\n")
     (layers / "guidance" / "guidance.json").write_text('{"done": false, "unknown_m2": 3.0}')
+    (layers / "structures").mkdir()
+    (layers / "structures" / "facades.csv").write_text(
+        "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_m,depth_m,unknown_m\n"
+        "f1,0,5,1,5,1,10,4.1,0.5,0.5,0\n")
+    (layers / "structures" / "stretches.csv").write_text(
+        "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m\n"
+        "f1,0,0.5,traced,4.1,3.9,4.2,12,2,1.1\n"
+        "f1,0.5,1,depth,1.1,0,0,0,0,1.1\n")
     return layers
 
 
@@ -180,6 +188,10 @@ def test_site_overlays(tmp_path: Path):
     assert walk["edges"] == {"structure": 1, "ground_end": 1, "assumed": 1}
     [post] = o["features"]
     assert post["kind"] == "post" and post["seen"] == 3 and (post["x"], post["y"]) == (1.5, 2.5)
+    [facade] = o["structures"]
+    assert facade["id"] == "f1" and facade["a"] == [0.0, 5.0] and facade["height"] == 4.1
+    assert [s["source"] for s in facade["stretches"]] == ["traced", "depth"]
+    assert facade["stretches"][0]["hits"] == 12 and facade["stretches"][0]["walks"] == 2
     g = o["guidance"]
     assert g["done"] is False and g["unknown_m2"] == 3.0
     assert [t["rank"] for t in g["targets"]] == [2, 1]  # In visiting order.

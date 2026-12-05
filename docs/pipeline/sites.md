@@ -270,6 +270,28 @@ On the yard's five guided walks: 32 posts, 5 lines and 8 blocks; seen by
 more than one walk, 6 posts within 10 cm (median of their farthest
 sightings), 3 lines within 17 cm, 4 blocks within 13 cm.
 
+## Structures
+
+`vg site structures` (and `vg site ground`, which makes it too) writes
+`layers/structures/`: the site's **facades** (walls and fences: straight
+runs of the semantic map's structure cells, found longest first, an
+L-shaped wall as two) and the height of each 0.5 m stretch of each, over the
+ground layer (docs/design/structures.md):
+
+- **traced**: from the walks' roofline rays (`rooflines.csv` in each
+  package, written when a walk is built from a labeled recording: per frame
+  and image column, a ray where structure meets the sky), moved into the
+  site and crossed with the facade's base line; the median of five or more;
+- **depth**: else the highest feature (current/features.asc) within 0.4 m
+  of the base line: low structures are within depth's reach;
+- **unknown**: neither (a target for a station, stage 3.3).
+
+`facades.csv` (each facade's ends, length, top height and how many meters
+are traced, from depth and unknown), `stretches.csv` (each stretch: source,
+height, quartiles, hits, walks, depth's height) and `layer.json`. Walks
+built before rooflines.csv existed have none: rebuilt (`vg replay`), they
+do. The dashboard's map draws the facades colored by height.
+
 ## Ground-fill guidance
 
 `vg site ground` also plans where to go and look to finish the ground
