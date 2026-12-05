@@ -751,6 +751,9 @@ VG_API vg_status vg_relocalizer_add_gps(vg_relocalizer* relocalizer, const vg_gp
  * thread, every few meters walked). The state is the relocalizer's so far. */
 VG_API vg_status vg_relocalizer_try(vg_relocalizer* relocalizer, const vg_map_builder* live,
                                     vg_relocalization_state* out);
+/* The user says the clear placement is wrong (it doesn't line up over the
+ * camera): dropped, and not made clear again; the tries go on. */
+VG_API vg_status vg_relocalizer_reject(vg_relocalizer* relocalizer);
 /* The user accepted the placement of the AR session tracking_frame: kept
  * with the site (relocalized.csv). */
 VG_API vg_status vg_site_place_tracking_frame(const char* site_dir, const char* tracking_frame,

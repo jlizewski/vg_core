@@ -115,6 +115,13 @@ vg_status vg_relocalizer_try(vg_relocalizer* relocalizer, const vg_map_builder* 
   });
 }
 
+vg_status vg_relocalizer_reject(vg_relocalizer* relocalizer) {
+  return guard([&] {
+    require(relocalizer, "relocalizer");
+    relocalizer->relocalizer.reject();
+  });
+}
+
 vg_status vg_site_place_tracking_frame(const char* site_dir, const char* tracking_frame,
                                        const vg_site_placement* placement) {
   return guard([&] {

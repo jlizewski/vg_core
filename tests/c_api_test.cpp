@@ -839,6 +839,13 @@ TEST(CApi, RelocalizesALiveWalkAndPlacesItsSession) {
   EXPECT_NEAR(state.placement.x, 2.0, 0.15);
   EXPECT_NEAR(state.placement.y, -1.0, 0.15);
 
+  // "Not right": dropped, and the same placement isn't made clear again.
+  ASSERT_EQ(vg_relocalizer_reject(relocalizer), VG_OK);
+  vg_relocalization_state after{};
+  ASSERT_EQ(vg_relocalizer_try(relocalizer, builder, &after), VG_OK);
+  EXPECT_EQ(after.placed, 0);
+  EXPECT_EQ(after.has_candidate, 1);  // Still the best fit, just not clear.
+
   // The candidate over the camera, then the user accepts it: the session's
   // overlay and live guidance open, placed there.
   vg_site_overlay* overlay = nullptr;

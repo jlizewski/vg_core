@@ -78,6 +78,11 @@ class Relocalizer {
                                    const std::optional<GeoReference>& geo, double walked,
                                    const std::optional<HeadingPrior>& compass = std::nullopt);
 
+  // The user says the placement is wrong (it doesn't line up over the
+  // camera): it's dropped, and neither it nor one agreeing with it is made
+  // clear again; the tries go on.
+  void reject();
+
   // The site from the walk's world, once clear.
   const std::optional<MapTransform>& placement() const { return placement_; }
   // Meters walked when it became clear.
@@ -91,6 +96,7 @@ class Relocalizer {
   std::vector<RelocalizationTry> tries_;
   std::optional<MapTransform> placement_;
   double placed_at_ = 0.0;
+  std::vector<MapTransform> rejected_;
 };
 
 // The placement the last tries make clear, if they do: the latest try and
