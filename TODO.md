@@ -5,7 +5,7 @@ plan. Kept current as work lands; the long view is in
 [docs/roadmap.md](docs/roadmap.md), the plan behind it in
 [docs/design/guided-mapping.md](docs/design/guided-mapping.md#rollout).
 
-Updated: 2026-12-04
+Updated: 2026-12-05
 
 ## For Jacob
 
@@ -42,32 +42,31 @@ Things only you can do, most pressing first.
       is in it (VgDart). First check: `example.jpg` from that folder
       (`adb push` it to the phone's Pictures) should give *Serapias neglecta*
       about 19% first, as on the PC.
-- [ ] **Merge the open pull requests**, in this order, vg_core's with a
-      **merge commit** (not squash or rebase: vg_flutter's submodule points
-      at their commits): vg_core #20, #21 (segmentation), #22 (overlay),
-      #23 (docs); then vg_flutter #1, #2 (edits), #3 (export), #4
-      (segmentation), #5 (overlay), #6 (README); each based on the one
-      before; vg_vision #3 any time.
-- [ ] **Mark the leaf pile on the phone** (2.5d), from `app/site-edits`
-      (`flutter run`): open the yard, the pencil (top right), **Not ground**,
+- [x] ~~Merge the open pull requests~~ (2026-12-05): all of stage 2 and
+      relocalization 5.1-5.5 are in main (vg_core #20-#30, vg_flutter
+      #1-#8). From now on Jacob reviews and merges every PR; the phone
+      checks below all run from vg_flutter's `main` (`flutter run`).
+- [ ] **vg_vision #3** (the base model on a phone), whenever you've
+      reviewed it.
+- [ ] **Mark the leaf pile on the phone** (2.5d): open the yard, the pencil (top right), **Not ground**,
       tap the pile's corners on the map, a note, **Save** (10-20 s while the
       map is remade). The pile's cells should turn covered; the edit is
       listed under the walks, and **Delete** takes it back out.
-- [ ] **Export the yard from the phone** (2.5e), from `app/site-export`:
+- [ ] **Export the yard from the phone** (2.5e):
       the yard's share button (top right), Export, send the zip to the PC
       (Drive, Quick Share, or `adb pull /sdcard/Android/data/com.victorygarden.vg_flutter/files/exports`).
       Unzip it to a folder and open it:
       `python -m vg_tools.cli dashboard --recordings <folder>/recordings --sites <folder>/sites`.
       Back on the phone, the app offers to delete the recordings: only say
       yes once the zip is on the PC.
-- [ ] **Labels on the phone** (segmentation), from `app/segmentation`:
+- [ ] **Labels on the phone** (segmentation):
       record any walk (a minute is enough). The recording's result line
       should say "Labels on N of M depth images (LiteRT GPU, X ms each)";
       if it says "No labels" or "LiteRT CPU (GPU failed: ...)", send me that
       line. Then `adb pull` the recording and the `logs` folder; on the PC
       `python -m vg_tools.cli mcap stats <recording>.vgcap.mcap` should show
       the labels.
-- [ ] **The overlay on the phone** (2.6), from `app/overlay`: in the yard,
+- [ ] **The overlay on the phone** (2.6): in the yard,
       Start a run and record a boundary walk (or any step). Once it's added,
       the camera shows the site: the boundary as a white line on the ground
       (magenta where assumed) and the ground tinted (light cyan measured,
@@ -163,10 +162,10 @@ start.
       windowed build wrote the whole walk's path. Re-measured as the phone
       computes it: 12 of 39 trials placed right within 60 m (31%, was 44%),
       none wrongly.
-- [x] ~~5.5, the phone~~ (2026-12-05): built (vg_flutter `app/relocalization`);
+- [x] ~~5.5, the phone~~ (2026-12-05): built (vg_flutter #7, in main);
       not yet tried in the yard.
 - [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
-      works), from vg_flutter `app/relocalization`, on a day other than the
+      works), on a day other than the
       site's walks:
   1. The yard's page: **Find where to start** (minutes; leave the app open),
      then **Where to start**: green where a run can find its place.
