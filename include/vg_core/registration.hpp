@@ -173,6 +173,17 @@ struct RegistrationPrior {
   // fit alike, the one GPS agrees with wins.
   std::optional<Eigen::Vector2d> origin;
   double origin_sigma = 0.0;
+  // Where a point of the map is in the reference, to within walker_radius
+  // meters: e.g. where the user, tapping the site's map, says they stood
+  // when the walk began (walker_in_map: that point in the map's frame).
+  // Only placements putting it inside the circle are searched and fit; among
+  // those the geometry decides. A wrong hint (the true place outside the
+  // circle) can force a wrong placement this way (measured: 8-10 of 39 trials;
+  // docs/design/relocalization.md), so nothing uses it on the phone until a
+  // fit outside the circle is checked too.
+  std::optional<Eigen::Vector2d> walker;
+  Eigen::Vector2d walker_in_map = Eigen::Vector2d::Zero();
+  double walker_radius = 0.0;
 };
 
 // How well map fits reference placed by a given alignment, with no search:

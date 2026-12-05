@@ -225,6 +225,37 @@ TEST(RegistrationTest, FreeSpacePicksThePlaceThatDoesntContradictTheWalk) {
   EXPECT_DOUBLE_EQ(plain.agreement, 1.0);  // Not measured without it.
 }
 
+TEST(RegistrationTest, AWalkerHintKeepsTheSearchToItsCircle) {
+  const auto reference = walk({}, nullptr, twin_beds);
+  // A walk round the second bed, starting beside it: alone, it fits either.
+  const auto world_from_map = transform(30, 9.0, 4.0, 0.0);
+  const auto second_bed = [](double x, double) { return x > 8.0; };
+  const auto map = walk(world_from_map, second_bed, twin_beds);
+  const Eigen::Vector2d start_world(11.0, 5.0);  // Beside the second bed.
+  const Eigen::Vector2d start_map = world_from_map.inverse().apply_xy(start_world);
+  vg::RegistrationPrior prior;
+  prior.walker_in_map = start_map;
+  prior.walker_radius = 3.0;
+
+  // The user says they began near the second bed (1.5 m off): it's found.
+  prior.walker = start_world + Eigen::Vector2d(1.0, -1.1);
+  const auto r = vg::register_map(reference, map, {}, prior);
+  EXPECT_LT((r.reference_from_map.translation - world_from_map.translation).norm(), 0.15);
+  EXPECT_LE((r.reference_from_map.apply_xy(start_map) - *prior.walker).norm(), 4.0);
+
+  // Near the first instead: the search keeps to that circle (a hint narrows
+  // the search; it has to be honest).
+  prior.walker = start_world - Eigen::Vector2d(8.0, 0.0);
+  const auto wrong = vg::register_map(reference, map, {}, prior);
+  EXPECT_LE((wrong.reference_from_map.apply_xy(start_map) - *prior.walker).norm(), 4.0);
+
+  // Where nothing like it is: nothing fits.
+  prior.walker = Eigen::Vector2d(8.0, 14.0);
+  prior.walker_radius = 1.0;
+  const auto none = vg::register_map(reference, map, {}, prior);
+  EXPECT_FALSE(none.accepted);
+}
+
 TEST(RegistrationTest, RefusesWalksThatDontOverlap) {
   const auto reference = walk({}, [](double x, double) { return x < 7.0; });
   const auto r = vg::register_map(reference, walk({}, [](double x, double) { return x > 9.0; }));

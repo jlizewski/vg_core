@@ -176,8 +176,11 @@ start.
       bad: worth making the upper amber wider (to 70?) — Jacob's call.
 - [ ] **Kick-starters for relocalization** (Jacob's idea): a GPS circle on
       the map the user drags to where they are, as a switchable hint; later
-      structures. Planned in relocalization.md; first measured offline with
-      simulated taps. Not started.
+      structures. Measured with simulated taps (2026-12-05): an honest tap
+      helps (18 of 39 trials, from 14, none wrong, with an 8 m circle for
+      3-5 m taps), but a wrong one forces wrong placements; next, a
+      safeguard (refuse when a clearly better fit lies outside the circle),
+      then the map screen.
 - [ ] **Jacob: relocalization in the yard** (5.5's check, and 5.6 when it
       works), on a day other than the
       site's walks:

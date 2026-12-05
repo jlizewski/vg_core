@@ -462,6 +462,24 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
     }
     fft2(image, raster.rows, raster.cols, true);
     const double norm = static_cast<double>(image.size()) * std::sqrt(ref_energy * energy);
+    if (prior.walker) {
+      // Only shifts putting the walker inside the circle (and a little more,
+      // for the coarse grid): the rest are cleared before the peaks are read.
+      // The walker lands at r (walker - centroid) + center + shift.
+      const Eigen::Vector2d want =
+          (*prior.walker - r * (prior.walker_in_map - centroid) - raster.center()) / raster.cell;
+      const double reach = (prior.walker_radius + raster.cell) / raster.cell;
+      for (int by = 0; by < raster.rows; ++by) {
+        const int ky = by < raster.rows / 2 ? by : by - raster.rows;
+        for (int bx = 0; bx < raster.cols; ++bx) {
+          const int kx = bx < raster.cols / 2 ? bx : bx - raster.cols;
+          if (std::hypot(kx - want.x(), ky - want.y()) > reach) {
+            image[static_cast<std::size_t>(by) * static_cast<std::size_t>(raster.cols) +
+                  static_cast<std::size_t>(bx)] = -std::numeric_limits<double>::infinity();
+          }
+        }
+      }
+    }
     for (int peak = 0; peak < kPeaksPerHeading; ++peak) {
       std::size_t best = 0;
       for (std::size_t i = 1; i < image.size(); ++i) {
@@ -612,6 +630,12 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
       fit.inliers_30cm = static_cast<double>(fit.inliers) / n;
       fit.median_distance = median(distances);
     }
+    // The fine fit can wander: one that ends with the walker outside the
+    // circle (and a meter more) isn't one of the placements asked about.
+    if (prior.walker &&
+        (t.apply_xy(prior.walker_in_map) - *prior.walker).norm() > prior.walker_radius + 1.0) {
+      continue;
+    }
     fit.support = static_cast<double>(fit.inliers);
     if (config.free_space_weight > 0.0) {
       const auto [agree, conflict] =
@@ -652,6 +676,9 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
   }
   std::sort(alignments.begin(), alignments.end(),
             [](const Fit* a, const Fit* b) { return a->weight > b->weight; });
+  if (alignments.empty()) {
+    return fail("nothing fits with the walker where the hint says");
+  }
   const Fit& best = *alignments.front();
   result.reference_from_map = best.t;
   result.peak = best.score;

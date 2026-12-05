@@ -65,6 +65,17 @@ struct HeadingPrior {
   double sigma = 0.0;
 };
 
+// Where the walker was when the walk began, in the site, to within radius
+// meters (a kick-starter: the user's tap on the site's map, near GPS's
+// circle), and where that is in the walk's world (its first position).
+// Narrows the search to placements putting it inside the circle; it can't
+// make a fit clear.
+struct PositionHint {
+  Eigen::Vector2d site = Eigen::Vector2d::Zero();
+  Eigen::Vector2d world = Eigen::Vector2d::Zero();
+  double radius = 5.0;
+};
+
 struct RelocalizationTry {
   RegistrationResult result;  // reference_from_map: the site from the walk's world.
   double walked = 0.0;        // Meters walked when it was tried.
@@ -82,7 +93,8 @@ class Relocalizer {
   // placement stays the first clear one.
   const RelocalizationTry& attempt(const RegistrationInput& live,
                                    const std::optional<GeoReference>& geo, double walked,
-                                   const std::optional<HeadingPrior>& compass = std::nullopt);
+                                   const std::optional<HeadingPrior>& compass = std::nullopt,
+                                   const std::optional<PositionHint>& position = std::nullopt);
 
   // The user says the placement is wrong (it doesn't line up over the
   // camera): it's dropped, and neither it nor one agreeing with it is made
