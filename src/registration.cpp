@@ -199,6 +199,8 @@ struct Candidate {
   double rank = 0.0;  // score, weighed by agreement with GPS.
   double yaw = 0.0;
   Eigen::Vector2d translation = Eigen::Vector2d::Zero();
+  // With a walker hint: whether it puts the walker outside the circle.
+  bool outside = false;
 };
 
 // Nearest-neighbor lookups among points, hashed into cells of a given size;
@@ -462,10 +464,13 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
     }
     fft2(image, raster.rows, raster.cols, true);
     const double norm = static_cast<double>(image.size()) * std::sqrt(ref_energy * energy);
-    if (prior.walker) {
-      // Only shifts putting the walker inside the circle (and a little more,
-      // for the coarse grid): the rest are cleared before the peaks are read.
-      // The walker lands at r (walker - centroid) + center + shift.
+    // With a walker hint, the shifts putting the walker inside the circle (and
+    // a little more, for the coarse grid) and those putting it outside are
+    // searched apart: each set's peaks are read with the other's cleared. The
+    // outside ones check the hint (see the end); the walker lands at
+    // r (walker - centroid) + center + shift.
+    std::vector<Complex> outside_image;
+    const auto clear = [&](std::vector<Complex>& im, bool keep_inside) {
       const Eigen::Vector2d want =
           (*prior.walker - r * (prior.walker_in_map - centroid) - raster.center()) / raster.cell;
       const double reach = (prior.walker_radius + raster.cell) / raster.cell;
@@ -473,17 +478,23 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
         const int ky = by < raster.rows / 2 ? by : by - raster.rows;
         for (int bx = 0; bx < raster.cols; ++bx) {
           const int kx = bx < raster.cols / 2 ? bx : bx - raster.cols;
-          if (std::hypot(kx - want.x(), ky - want.y()) > reach) {
-            image[static_cast<std::size_t>(by) * static_cast<std::size_t>(raster.cols) +
-                  static_cast<std::size_t>(bx)] = -std::numeric_limits<double>::infinity();
+          if ((std::hypot(kx - want.x(), ky - want.y()) > reach) == keep_inside) {
+            im[static_cast<std::size_t>(by) * static_cast<std::size_t>(raster.cols) +
+               static_cast<std::size_t>(bx)] = -std::numeric_limits<double>::infinity();
           }
         }
       }
+    };
+    if (prior.walker) {
+      outside_image = image;
+      clear(outside_image, false);
+      clear(image, true);
     }
+    const auto read_peaks = [&](std::vector<Complex>& im, bool outside) {
     for (int peak = 0; peak < kPeaksPerHeading; ++peak) {
       std::size_t best = 0;
-      for (std::size_t i = 1; i < image.size(); ++i) {
-        if (image[i].real() > image[best].real()) {
+      for (std::size_t i = 1; i < im.size(); ++i) {
+        if (im[i].real() > im[best].real()) {
           best = i;
         }
       }
@@ -492,20 +503,29 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
       const int ky = by < raster.rows / 2 ? by : by - raster.rows;
       const int kx = bx < raster.cols / 2 ? bx : bx - raster.cols;
       Candidate c;
-      c.score = norm > 0.0 ? image[best].real() / norm : 0.0;
+      c.score = norm > 0.0 ? im[best].real() / norm : 0.0;
       c.yaw = yaw;
       // map p -> r (p - centroid) + center + shift.
       c.translation = raster.center() + Eigen::Vector2d(kx, ky) * raster.cell - r * centroid;
+      c.outside = outside;
+      if (!std::isfinite(c.score)) {
+        break;  // Nothing left in this set.
+      }
       candidates.push_back(c);
       // Clear around it (wrapping, as the correlation does) for the next.
       for (int dy = -suppress; dy <= suppress; ++dy) {
         for (int dx = -suppress; dx <= suppress; ++dx) {
           const int y = ((by + dy) % raster.rows + raster.rows) % raster.rows;
           const int x = ((bx + dx) % raster.cols + raster.cols) % raster.cols;
-          image[static_cast<std::size_t>(y) * static_cast<std::size_t>(raster.cols) +
+          im[static_cast<std::size_t>(y) * static_cast<std::size_t>(raster.cols) +
                 static_cast<std::size_t>(x)] = -std::numeric_limits<double>::infinity();
         }
       }
+    }
+    };
+    read_peaks(image, false);
+    if (prior.walker) {
+      read_peaks(outside_image, true);
     }
   }
   // The best few distinct candidates go on to the fine fit, which picks among
@@ -523,18 +543,21 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
   }
   std::sort(candidates.begin(), candidates.end(),
             [](const Candidate& a, const Candidate& b) { return a.rank > b.rank; });
+  // With a walker hint, as many again from outside the circle.
   std::vector<Candidate> picks;
+  int picked[2] = {0, 0};
   for (const Candidate& c : candidates) {
-    if (static_cast<int>(picks.size()) >= std::max(1, config.coarse_candidates)) {
-      break;
+    if (picked[c.outside ? 1 : 0] >= std::max(1, config.coarse_candidates)) {
+      continue;
     }
     if (std::all_of(picks.begin(), picks.end(), [&](const Candidate& p) {
-          return std::abs(wrap_angle(c.yaw - p.yaw)) >=
+          return p.outside != c.outside || std::abs(wrap_angle(c.yaw - p.yaw)) >=
                      config.candidate_separation_deg * kPi / 180.0 - 1e-9 ||
                  (as_transform(c).apply_xy(middle) - as_transform(p).apply_xy(middle)).norm() >=
                      kPeakSeparation;
         })) {
       picks.push_back(c);
+      ++picked[c.outside ? 1 : 0];
     }
   }
 
@@ -566,6 +589,9 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
     double weight = 0.0;
   };
   std::vector<Fit> fits;
+  // With a walker hint: the most support of a fit ending with the walker
+  // outside the circle.
+  double outside_support = 0.0;
   for (const Candidate& c : picks) {
     MapTransform t;
     t.yaw = c.yaw;
@@ -631,11 +657,11 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
       fit.median_distance = median(distances);
     }
     // The fine fit can wander: one that ends with the walker outside the
-    // circle (and a meter more) isn't one of the placements asked about.
-    if (prior.walker &&
-        (t.apply_xy(prior.walker_in_map) - *prior.walker).norm() > prior.walker_radius + 1.0) {
-      continue;
-    }
+    // circle (and a meter more) isn't one of the placements asked about, but
+    // checks the hint.
+    const bool outside =
+        prior.walker &&
+        (t.apply_xy(prior.walker_in_map) - *prior.walker).norm() > prior.walker_radius + 1.0;
     fit.support = static_cast<double>(fit.inliers);
     if (config.free_space_weight > 0.0) {
       const auto [agree, conflict] =
@@ -646,6 +672,10 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
       fit.support *= std::pow(fit.agreement, config.free_space_weight);
     }
     fit.weight = fit.support * gps_likelihood(t);
+    if (outside) {
+      outside_support = std::max(outside_support, fit.support);
+      continue;
+    }
     fits.push_back(fit);
   }
 
@@ -679,6 +709,9 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
   if (alignments.empty()) {
     return fail("nothing fits with the walker where the hint says");
   }
+  if (prior.walker) {
+    result.outside_ratio = outside_support / std::max(1.0, alignments.front()->support);
+  }
   const Fit& best = *alignments.front();
   result.reference_from_map = best.t;
   result.peak = best.score;
@@ -706,7 +739,10 @@ RegistrationResult register_map(const RegistrationInput& reference, const Regist
   }
 
   std::ostringstream problem;
-  if (result.rival_ratio > 0.0 && result.rival_ratio < config.min_rival_ratio) {
+  if (prior.walker && result.outside_ratio > config.max_outside_ratio) {
+    problem << "disagrees with the hint: the walk fits " << result.outside_ratio
+            << " times as well with the walker away from where the hint says";
+  } else if (result.rival_ratio > 0.0 && result.rival_ratio < config.min_rival_ratio) {
     problem << "ambiguous: turned " << best.t.yaw * 180.0 / kPi << " deg it fits only "
             << result.rival_ratio << " times as well as turned " << result.rival_yaw * 180.0 / kPi
             << " deg"

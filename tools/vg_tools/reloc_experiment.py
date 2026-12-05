@@ -45,7 +45,7 @@ def score(out: Path) -> None:
     tries = reloc.judge(out, Path("truth.csv"), Path("walks"))
     trials = reloc._trials(tries)
 
-    def sim(agree, min_in, min_rival):
+    def sim(agree, min_in, min_rival, max_out=1e9):
         c = defaultdict(int)
         for ts in trials.values():
             hit = None
@@ -54,6 +54,7 @@ def score(out: Path) -> None:
                 if len(w) == agree and all(
                         float(t["inliers_30cm"]) >= min_in and float(t["overlap"]) >= 0.5 and
                         (float(t["rival_ratio"]) >= min_rival or float(t["rival_ratio"]) == 0) and
+                        float(t.get("outside_ratio") or 0) <= max_out and
                         reloc._agree(t, ts[i], 0.5, 3.0) for t in w):
                     hit = ts[i]
                     break
@@ -80,6 +81,13 @@ def score(out: Path) -> None:
     print(f"{out}: {len(trials)} trials; best fit ever right <=60 m: {ever}; "
           f"rule (2, 0.7, 1.1): right <=60 m {c['r60']}, near {c['near']}, gross {c['gross']}, "
           f"none {c['none']}; best zero-gross rule: {best}; accepted tries gross {gross}/{len(acc)}")
+    if any(float(t.get("outside_ratio") or 0) > 0 for t in tries):
+        # The hint's safeguard: refusing tries fitting better outside the circle.
+        line = []
+        for mo in (1.3, 1.2, 1.1, 1.0, 0.9, 0.8):
+            s = sim(2, 0.7, 1.1, mo)
+            line.append(f"<={mo}: {s['r60']} right, {s['gross']} gross")
+        print("  outside check: " + "; ".join(line))
 
 
 if __name__ == "__main__":

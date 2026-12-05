@@ -41,6 +41,9 @@
 // axis, a fixed seed; fixed per trial), and the search keeps to a circle of
 // --tap-radius R meters (default 5) around it. --tap-wrong M taps exactly M
 // meters off instead, in a random direction: what a wrong tap does.
+// --outside-ratio X refuses tries fitting X times better with the walker
+// outside the circle (RelocalizationConfig::max_outside_ratio); off by
+// default here, since tries.csv's outside_ratio lets the scorer replay it.
 //
 // --compass-sim DEG tries a compass that isn't there: a heading prior of
 // the true heading plus a fixed error per trial (normal, DEG typical, a fixed
@@ -331,6 +334,9 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) full = full || std::string(argv[i]) == "--full";
     vg::RelocalizationConfig config;
     config.agree_tries = std::stoi(flag(argc, argv, "--agree", "2"));
+    // Off unless given: the scorer replays the outside check from tries.csv.
+    config.max_outside_ratio = std::stod(flag(argc, argv, "--outside-ratio", "1e9"));
+    config.registration.max_outside_ratio = config.max_outside_ratio;
     config.registration.use_gps = flag(argc, argv, "--gps", "on") == "on";
     config.registration.use_tracking_frame = false;
     config.registration.free_space_weight =
@@ -343,7 +349,7 @@ int main(int argc, char** argv) {
     std::ofstream tries_csv(out / "tries.csv");
     tries_csv << "day,walk,start_s,walked_m,to_s,accepted,clear,yaw_deg,x,y,error_m,error_deg,"
                  "kind,overlap,inliers_10cm,inliers_30cm,median_m,rival_ratio,used_prior,problem,"
-                 "seconds\n";
+                 "seconds,outside_ratio\n";
     std::ofstream trials_csv(out / "trials.csv");
     trials_csv << "day,walk,start_s,placed_at_m,kind,error_m,error_deg,first_accepted_m,"
                   "first_accepted_kind,walked_m,tries\n";
@@ -483,7 +489,8 @@ int main(int argc, char** argv) {
                       << v.kind << ',' << t.result.overlap << ',' << t.result.inliers_10cm << ','
                       << t.result.inliers_30cm << ',' << t.result.median_distance << ','
                       << t.result.rival_ratio << ',' << t.result.used_prior << ",\""
-                      << t.result.problem << "\"," << seconds << std::endl;
+                      << t.result.problem << "\"," << seconds << ','
+                      << t.result.outside_ratio << std::endl;
             if (relocalizer.placement() && !full) break;
           }
           ++trials;

@@ -86,7 +86,7 @@ std::optional<MapTransform> clear_placement(const std::vector<RelocalizationTry>
     // No rival at all (rival_ratio 0) is no ambiguity.
     const bool beats_rivals = r.rival_ratio == 0.0 || r.rival_ratio >= config.min_rival_ratio;
     if (!r.judged || r.overlap < config.min_overlap || r.inliers_30cm < config.min_inliers ||
-        !beats_rivals ||
+        !beats_rivals || r.outside_ratio > config.max_outside_ratio ||
         !placements_agree(r.reference_from_map, latest, config.agree_distance, config.agree_yaw_deg)) {
       return std::nullopt;
     }

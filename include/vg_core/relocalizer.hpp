@@ -53,6 +53,11 @@ struct RelocalizationConfig {
   double min_overlap = 0.5;
   double min_inliers = 0.7;
   double min_rival_ratio = 1.1;
+  // With a position hint, each try must also fit no better with the walker
+  // outside the circle than this many times its fit inside (see
+  // RegistrationConfig::max_outside_ratio): else the geometry disagrees with
+  // the hint.
+  double max_outside_ratio = 0.9;
 };
 
 // Which way the walk's world is turned in the site, from the compass: the
