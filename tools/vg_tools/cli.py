@@ -17,6 +17,8 @@ Run from anywhere inside the repository, e.g.:
     vg models export NAME model.tflite     # a segmentation model as ONNX, for vg segment
     vg segment rec.mcap out.mcap           # relabel a recording on this computer
     vg path stats garden/                  # the phone's height over the ground along the walk
+    vg reloc eval truth.csv walks/ out/ --recordings DIR   # how relocalization would do
+    vg reloc report out/ truth.csv walks/ [--rules]        # its results, judged where you stood
     vg dashboard --recordings DIR --sites DIR   # browser dashboard: replays, sites, maps
 """
 
@@ -135,6 +137,16 @@ def cmd_preview(args: argparse.Namespace, root: Path) -> int:
     if not written:
         print(f"vg: no .asc grids in {args.directory}", file=sys.stderr)
         return 1
+    return 0
+
+
+def cmd_reloc_report(args: argparse.Namespace, root: Path) -> int:
+    from vg_tools import reloc
+
+    reloc.report(args.out, args.truth, args.walks)
+    if args.rules:
+        print()
+        reloc.rules(args.out, args.truth, args.walks)
     return 0
 
 
@@ -290,6 +302,16 @@ def build_parser(root: Path | None = None) -> argparse.ArgumentParser:
     p.add_argument("--scale", type=int, default=4, help="pixels per cell (default: 4)")
     p.set_defaults(func=cmd_preview)
 
+    reloc = sub.add_parser("reloc", help="relocalization results (vg reloc eval makes them)")
+    reloc_sub = reloc.add_subparsers(dest="reloc_command", required=True)
+    p = reloc_sub.add_parser(
+        "report", help="judge a vg reloc eval run where the walker stood; --rules tries others"
+    )
+    p.add_argument("out", type=Path, help="the vg reloc eval output directory")
+    p.add_argument("truth", type=Path, help="the truth set (truth.csv)")
+    p.add_argument("walks", type=Path, help="the walks' packages (their trajectory.csv)")
+    p.add_argument("--rules", action="store_true", help="replay other clear rules (needs --full)")
+    p.set_defaults(func=cmd_reloc_report)
     labels = sub.add_parser("labels", help="check a recording's semantic labels")
     labels_sub = labels.add_subparsers(dest="labels_command", required=True)
     p = labels_sub.add_parser(

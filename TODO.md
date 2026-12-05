@@ -143,8 +143,15 @@ start.
       (`truth.csv`); GPS placed two October walks 3-4 m off on the way.
       The 2026-11-20/21 recordings are of another place: a second site,
       if it's useful.
-- [ ] **Next: 5.2**, the relocalizer and `vg reloc eval` on the PC; then 5.3,
-      the localizability map. No phone or new walks needed.
+- [x] ~~5.2, the relocalizer and `vg reloc eval`~~ (2026-12-04): with GPS
+      as a prior that can't vouch for a fit (a new registration setting),
+      and a placement clear once the best fit agrees over two tries, 17 of
+      39 trials placed right within 60 m (44%), none wrongly; the 80% target
+      isn't met, and the data caps it near 67%. A simulated compass didn't
+      help: the ambiguity is position, not heading.
+- [ ] **Jacob: where next for stage 5** (relocalization.md, end of 5.2):
+      guide the walk (5.3), visual place recognition, a better matcher, or
+      revisit the target.
 
 ## Follow-ups
 

@@ -38,6 +38,7 @@
 
 #include "vg_core/boundary.hpp"
 #include "vg_core/features.hpp"
+#include "vg_core/geo_reference.hpp"
 #include "vg_core/ground_layer.hpp"
 #include "vg_core/guidance.hpp"
 #include "vg_core/registration.hpp"
@@ -56,6 +57,14 @@ inline constexpr const char* kChanges = "changes.asc";
 inline constexpr const char* kModel = "model.glb";
 inline constexpr const char* kGroundState = "ground_state.asc";
 }  // namespace site_file
+
+// The site's walks combined as one map to register against: every visit's
+// occupied voxels, features and terrain in the site frame, and each visit's
+// place on the Earth (from its GPS) for priors.
+struct SiteReference {
+  RegistrationInput input;
+  std::vector<std::optional<GeoReference>> visit_geo;  // Per visit, in order.
+};
 
 struct SiteVisit {
   // The package directory, as given (absolute, or relative to the site).
@@ -131,6 +140,18 @@ class Site {
   // walk still running in that tracking session is in the site frame too
   // (D17). nullopt if no visit has it (or frame is empty).
   std::optional<MapTransform> placement_of_tracking_frame(const std::string& frame) const;
+
+  // Every visit so far, combined, as registration takes it (what a new walk
+  // is lined up against). Loads each visit's package.
+  SiteReference reference(std::ostream& log) const;
+
+  // What GPS says about where a map placed on the Earth by geo sits in the
+  // site, through the visit with the best GPS heading: its yaw plus the turn
+  // between their headings, and the map's origin placed by their positions.
+  // Empty without GPS on both sides, or with config.use_gps off.
+  RegistrationPrior gps_prior(const SiteReference& reference,
+                              const std::optional<GeoReference>& geo,
+                              const RegistrationConfig& config) const;
 
  private:
   void save() const;

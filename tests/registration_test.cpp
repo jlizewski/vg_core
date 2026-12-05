@@ -189,6 +189,15 @@ TEST(RegistrationTest, GpsPositionPicksBetweenPlacesThatFitAlike) {
   ASSERT_TRUE(r.accepted) << r.problem;
   // One bed pins it down less tightly than a yard.
   EXPECT_LT((r.reference_from_map.translation - world_from_map.translation).norm(), 0.15);
+
+  // With the rival ratio by the geometry alone, GPS still picks the right
+  // bed, but can't make it clear: the two fit alike.
+  vg::RegistrationConfig unweighed;
+  unweighed.rivals_weighed_by_prior = false;
+  const auto g = vg::register_map(reference, map, unweighed, prior);
+  EXPECT_LT((g.reference_from_map.translation - world_from_map.translation).norm(), 0.15);
+  EXPECT_FALSE(g.accepted);
+  EXPECT_NE(g.problem.find("geometry alone"), std::string::npos) << g.problem;
 }
 
 TEST(RegistrationTest, RefusesWalksThatDontOverlap) {
