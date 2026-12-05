@@ -415,6 +415,10 @@ ParamSet bind(MappingConfig& c) {
         "The fit must line up this many times as many points as its best rival (another "
         "heading or place; each weighed by agreement with the GPS heading, when used), or the "
         "walk isn't added (ambiguous).");
+  p.add("site.rivals_weighed_by_prior", reg.rivals_weighed_by_prior,
+        "Whether the rival ratio weighs each fit by its agreement with GPS. If not, GPS still "
+        "narrows the search and breaks near ties, but a fit is only clear if it lines up more "
+        "points than its rivals by the geometry alone.");
   p.add("site.min_overlap", reg.min_overlap,
         "Share of the new walk that must lie within 1 m of the site's map.");
   p.add("site.min_inliers", reg.min_inliers,
