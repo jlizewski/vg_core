@@ -30,6 +30,7 @@
 // against all the visits before it, combined. Packages stay where they are;
 // site.csv refers to them (relative to the site when it can).
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -113,6 +114,15 @@ struct SiteSun {
   std::size_t cells = 0;
 };
 
+// The sun check's tally (Site::check_sun()): checks, those placed in the
+// site, and how many the prediction agrees with, with the occluders added one
+// kind at a time: open sky, the surface, the structures, the canopy.
+struct SunCheck {
+  std::size_t checks = 0;
+  std::size_t placed = 0;
+  std::array<std::size_t, 4> agree{};
+};
+
 // Where a GPS position (degrees) is in the site, through the visit with the
 // best GPS heading (visit_geo: one per visit, as SiteReference keeps them):
 // as sure as phone GPS, a few meters. Empty without a visit with GPS.
@@ -175,6 +185,13 @@ class Site {
   // make_structure_layer()) first, and a walk with GPS to place the site on
   // the Earth. Throws std::runtime_error without them.
   SiteSun make_sun_layer(std::ostream& log, const SiteSunConfig& config = {}) const;
+  // The sun check (stage 4.6): each check in layers/sun/checks.csv (the
+  // phone's: when, the AR session's tracking frame, where the phone was in
+  // its world, and whether the user saw the sun on it) placed in the site
+  // and its ray to the sun at that moment cast through the occluders added
+  // one kind at a time (as make_sun_layer()'s); per check in
+  // checks_result.csv, and how many each agrees with.
+  SunCheck check_sun(std::ostream& log, const SiteSunConfig& config = {}) const;
 
   // The site in 3D. With a ground layer (make_ground_layer): its clean
   // ground ("ground": colored by the class seen from above where measured, a

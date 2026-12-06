@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 // Sun map: how much direct sunlight each part of the ground gets over a period,
 // such as a whole year.
 //
@@ -72,6 +74,21 @@ struct SkyViewConfig {
 };
 HeightMap compute_sky_view(const HeightMap& ground, const std::vector<Eigen::Vector3i>& voxels,
                            double voxel_size, const SkyViewConfig& config = {});
+
+// Rays through occluders, one at a time: whether the ray from point toward
+// dir (unit) hits a voxel before leaving them.
+class OccluderRays {
+ public:
+  OccluderRays(const std::vector<Eigen::Vector3i>& voxels, double voxel_size);
+  ~OccluderRays();
+  OccluderRays(OccluderRays&&) noexcept;
+  OccluderRays& operator=(OccluderRays&&) noexcept;
+  bool blocked(const Eigen::Vector3d& point, const Eigen::Vector3d& dir) const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
 
 // The simulated period covering one calendar year (UTC), hourly by default.
 SunMapConfig sun_map_config_for_year(int year, double time_step = 3600.0);

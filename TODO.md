@@ -260,6 +260,11 @@ has none: its walks looked down); there's no skyline.
       fifth to a quarter everywhere. The canopy matters most and is known
       least: the canopy station (4.4) and the check (4.6) come before the
       skyline for this yard.
+- [ ] 4.6, the sun check (built ahead, 2026-12-06): `vg site sun-check`
+      against the phone's Sun check (vg_flutter). **Jacob**: on a sunny
+      day, a run placed in the yard, Sun check at 10-20 spots (in sun and
+      in shade, under the trees and in the open), at two or three times of
+      day; then pull the site (layers/sun/checks.csv).
 - [ ] 4.2, the skyline from existing walks (offline).
 
 ## Follow-ups
