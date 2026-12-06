@@ -1,0 +1,188 @@
+#include "vg_core/structures.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <filesystem>
+
+#include "vg_core/semantics.hpp"
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+// A semantic map of 20 x 20 m in 0.15 m cells, ground everywhere, with
+// structure cells where wall(x, y) says.
+template <typename Wall>
+vg::HeightMap semantic_map(Wall wall) {
+  vg::HeightMap m;
+  m.cell_size = 0.15;
+  m.width = m.height = 134;
+  m.origin = Eigen::Vector2d(-10.0, -10.0);
+  m.heights.assign(static_cast<std::size_t>(m.width * m.height),
+                   static_cast<float>(vg::SemanticClass::Ground));
+  for (int y = 0; y < m.height; ++y) {
+    for (int x = 0; x < m.width; ++x) {
+      const Eigen::Vector2d p = m.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) * m.cell_size;
+      if (wall(p.x(), p.y())) {
+        m.heights[static_cast<std::size_t>(y * m.width + x)] =
+            static_cast<float>(vg::SemanticClass::Structure);
+      }
+    }
+  }
+  return m;
+}
+
+vg::HeightMap flat(double z, float value = 0.0f) {
+  vg::HeightMap m;
+  m.cell_size = 0.15;
+  m.width = m.height = 134;
+  m.origin = Eigen::Vector2d(-10.0, -10.0);
+  m.heights.assign(static_cast<std::size_t>(m.width * m.height),
+                   value == 0.0f ? static_cast<float>(z) : value);
+  return m;
+}
+
+// An L-shaped wall: along y = 5 from x = -6 to 4, and along x = 4 from y = 5
+// down to -3.
+bool l_wall(double x, double y) {
+  return (std::abs(y - 5.0) < 0.1 && x > -6.0 && x < 4.0) ||
+         (std::abs(x - 4.0) < 0.1 && y > -3.0 && y < 5.0);
+}
+
+TEST(StructuresTest, FindsAnLShapedWallAsTwoFacades) {
+  const auto facades = vg::find_facades(semantic_map(l_wall));
+  ASSERT_EQ(facades.size(), 2u);
+  EXPECT_EQ(facades[0].id, "f1");
+  EXPECT_NEAR(facades[0].length(), 10.0, 0.4);  // The longer one first.
+  EXPECT_NEAR(facades[1].length(), 7.7, 0.4);  // The corner went to the first.
+  // The first along y = 5, the second along x = 4.
+  EXPECT_NEAR(facades[0].a.y(), 5.0, 0.15);
+  EXPECT_NEAR(facades[0].b.y(), 5.0, 0.15);
+  EXPECT_NEAR(facades[1].a.x(), 4.0, 0.15);
+  EXPECT_NEAR(facades[1].b.x(), 4.0, 0.15);
+
+  // Scattered structure cells (a mislabeled chair) aren't a facade.
+  const auto specks = vg::find_facades(semantic_map([](double x, double y) {
+    return std::hypot(x - 1.0, y + 1.0) < 0.25 || std::hypot(x + 3.0, y - 2.0) < 0.25;
+  }));
+  EXPECT_TRUE(specks.empty());
+}
+
+// Rays from a camera at (x, y, 1.5) to the top of a wall along y = 5 that's
+// height(x) tall over ground at z = 0.2.
+std::vector<vg::RooflineRay> rays_to_top(double cx, double cy, double (*height)(double)) {
+  std::vector<vg::RooflineRay> rays;
+  for (double x = -5.5; x <= 3.5; x += 0.1) {
+    vg::RooflineRay r;
+    r.origin = Eigen::Vector3d(cx, cy, 1.5);
+    r.direction = (Eigen::Vector3d(x, 5.0, 0.2 + height(x)) - r.origin).normalized();
+    rays.push_back(r);
+  }
+  return rays;
+}
+
+double house(double x) { return x < 0.0 ? 4.0 : 2.5; }  // Eaves, then a lower part.
+
+TEST(StructuresTest, HeightsComeFromRaysOverTheGroundAndFromDepthWhereNoneReach) {
+  const auto semantic = semantic_map(l_wall);
+  const auto ground = flat(0.2);
+  // Depth saw the side wall (x = 4) 1.8 m tall: within its reach.
+  auto features = flat(0.0);
+  for (int y = 0; y < features.height; ++y) {
+    for (int x = 0; x < features.width; ++x) {
+      const Eigen::Vector2d p = features.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) * features.cell_size;
+      if (std::abs(p.x() - 4.0) < 0.1 && p.y() > -3.0 && p.y() < 5.0) {
+        features.heights[static_cast<std::size_t>(y * features.width + x)] = 1.8f;
+      }
+    }
+  }
+  std::vector<vg::WalkRooflines> walks(2);
+  walks[0].walk = "a";
+  walks[0].rays = rays_to_top(-1.0, -1.0, house);
+  walks[1].walk = "b";
+  walks[1].rays = rays_to_top(1.0, 0.0, house);
+  vg::StructureConfig config;
+  config.min_hits = 3;
+  const auto layer = vg::estimate_structures(semantic, ground, features, walks, config);
+  ASSERT_EQ(layer.facades.size(), 2u);
+  // The front facade (f1, along y = 5): traced, 4 m on its left, 2.5 m on
+  // its right, seen by both walks.
+  const vg::Facade& front = layer.facades[0];
+  const Eigen::Vector2d u = (front.b - front.a).normalized();
+  int traced = 0;
+  for (const auto& st : layer.stretches[0]) {
+    if (st.source != vg::FacadeStretch::Source::Traced) continue;
+    ++traced;
+    const double x = (front.a + u * 0.5 * (st.s_from + st.s_to)).x();
+    if (std::abs(x) < 0.6) continue;  // The step between the two.
+    EXPECT_NEAR(st.height, house(x), 0.1) << "at x = " << x;
+    EXPECT_EQ(st.walks, 2u);
+  }
+  EXPECT_GE(traced, 12);
+  // The side facade (f2, x = 4): no ray reaches it; depth's height.
+  for (const auto& st : layer.stretches[1]) {
+    if (st.s_from < 0.5 || st.s_to > layer.facades[1].length() - 0.5) continue;
+    EXPECT_EQ(st.source, vg::FacadeStretch::Source::Depth);
+    EXPECT_NEAR(st.height, 1.8, 1e-6);
+  }
+}
+
+TEST(StructuresTest, RaysAreWhereStructureMeetsTheSky) {
+  // A 40 x 30 frame looking level along +x (optical z): sky over rows 0-9,
+  // a fringe of tree in row 10 on the left half, structure below; on the
+  // right half sky meets ground (no roofline).
+  vg::DepthFrame f;
+  f.intrinsics = {40, 30, 30.0, 30.0, 20.0, 15.0};
+  f.depth.assign(40 * 30, 0.0f);
+  f.labels.assign(40 * 30, static_cast<std::uint8_t>(vg::SemanticClass::Ground));
+  for (int v = 0; v < 30; ++v) {
+    for (int u = 0; u < 40; ++u) {
+      auto& l = f.labels[f.index(u, v)];
+      if (v < 10) {
+        l = static_cast<std::uint8_t>(vg::SemanticClass::Sky);
+      } else if (u < 20) {
+        l = static_cast<std::uint8_t>(v == 10 ? vg::SemanticClass::Tree : vg::SemanticClass::Structure);
+      }
+    }
+  }
+  // Camera optical frame: z forward, x right, y down; world: x forward, z up.
+  Eigen::Isometry3d world_from_camera = Eigen::Isometry3d::Identity();
+  world_from_camera.linear() << 0, 0, 1, -1, 0, 0, 0, -1, 0;
+  world_from_camera.translation() = Eigen::Vector3d(0, 0, 1.5);
+  vg::RooflineConfig config;
+  config.column_stride = 1;
+  const auto rays = vg::roofline_rays(f, world_from_camera, config);
+  EXPECT_EQ(rays.size(), 20u);  // The left half's columns only.
+  for (std::size_t u = 0; u < rays.size(); ++u) {
+    const auto& r = rays[u];
+    EXPECT_NEAR(r.direction.norm(), 1.0, 1e-9);
+    // Row 10 is 5 rows above the center (the sky's edge): looking up by
+    // atan(5 / the column's distance from the optical center in pixels).
+    const double across = static_cast<double>(u) + 0.5 - 20.0;
+    EXPECT_NEAR(std::atan2(r.direction.z(), r.direction.head<2>().norm()),
+                std::atan(5.0 / std::hypot(30.0, across)), 1e-6);
+    EXPECT_GT(r.direction.x(), 0.0);
+  }
+  config.gap = 0;  // The tree's fringe: nothing, with no gap allowed.
+  EXPECT_TRUE(vg::roofline_rays(f, world_from_camera, config).empty());
+
+  // Saved and read back.
+  const auto file = std::filesystem::temp_directory_path() / "vg_rooflines_test.csv";
+  vg::save_roofline_rays(rays, file);
+  const auto back = vg::load_roofline_rays(file);
+  ASSERT_EQ(back.size(), rays.size());
+  EXPECT_LT((back[3].direction - rays[3].direction).norm(), 1e-5);
+  std::filesystem::remove(file);
+
+  // Moved by a placement: turned with it.
+  vg::MapTransform t;
+  t.yaw = kPi / 2.0;
+  t.translation = Eigen::Vector3d(1.0, 2.0, 0.5);
+  const auto moved = vg::to_site(rays[0], t);
+  EXPECT_NEAR(moved.origin.x(), 1.0, 1e-9);
+  EXPECT_NEAR(moved.origin.z(), 2.0, 1e-9);
+  EXPECT_NEAR(moved.direction.y(), rays[0].direction.x(), 1e-9);
+}
+
+}  // namespace

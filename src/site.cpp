@@ -397,6 +397,84 @@ RegistrationInput Site::visit_input(std::size_t visit, std::ostream& log) const 
   return reference(log, [visit](std::size_t i) { return i == visit; }).input;
 }
 
+StructureLayer Site::make_structure_layer(std::ostream& log,
+                                          const StructureConfig& config) const {
+  const auto start = std::chrono::steady_clock::now();
+  const auto current = dir_ / site_file::kCurrent;
+  const auto load = [](const std::filesystem::path& path) {
+    return std::filesystem::is_regular_file(path) ? load_height_map(path) : HeightMap{};
+  };
+  const HeightMap semantic = load(current / package_file::kSemantic);
+  const HeightMap features = load(current / package_file::kFeatures);
+  const HeightMap ground =
+      load(dir_ / ground_layer_file::kDir / ground_layer_file::kHeights);
+  std::vector<WalkRooflines> walks;
+  std::size_t rays = 0;
+  for (const SiteVisit& v : visits_) {
+    const auto file = package_dir(v) / package_file::kRooflines;
+    if (!std::filesystem::is_regular_file(file)) continue;
+    WalkRooflines w;
+    w.walk = v.package.filename().string();
+    for (const RooflineRay& r : load_roofline_rays(file)) w.rays.push_back(to_site(r, v.site_from_map));
+    rays += w.rays.size();
+    walks.push_back(std::move(w));
+  }
+  const StructureLayer layer = estimate_structures(semantic, ground, features, walks, config);
+
+  const auto dir = dir_ / structure_layer_file::kDir;
+  std::filesystem::create_directories(dir);
+  std::size_t traced = 0, depth = 0, unknown = 0;
+  {
+    std::ofstream out(dir / structure_layer_file::kFacades);
+    out.imbue(std::locale::classic());
+    out.precision(10);
+    out << "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_m,depth_m,unknown_m\n";
+    for (std::size_t i = 0; i < layer.facades.size(); ++i) {
+      const Facade& f = layer.facades[i];
+      double top = 0.0, t = 0.0, d = 0.0, u = 0.0;
+      for (const FacadeStretch& st : layer.stretches[i]) {
+        const double len = st.s_to - st.s_from;
+        top = std::max(top, st.height);
+        (st.source == FacadeStretch::Source::Traced  ? t
+         : st.source == FacadeStretch::Source::Depth ? d
+                                                     : u) += len;
+      }
+      out << f.id << ',' << f.a.x() << ',' << f.a.y() << ',' << f.b.x() << ',' << f.b.y() << ','
+          << f.length() << ',' << f.cells << ',' << top << ',' << t << ',' << d << ',' << u
+          << '\n';
+    }
+  }
+  {
+    std::ofstream out(dir / structure_layer_file::kStretches);
+    out.imbue(std::locale::classic());
+    out.precision(6);
+    out << "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m\n";
+    for (std::size_t i = 0; i < layer.facades.size(); ++i) {
+      for (const FacadeStretch& st : layer.stretches[i]) {
+        out << layer.facades[i].id << ',' << st.s_from << ',' << st.s_to << ','
+            << stretch_source_name(st.source) << ',' << st.height << ',' << st.q25 << ','
+            << st.q75 << ',' << st.hits << ',' << st.walks << ',' << st.depth_height << '\n';
+        (st.source == FacadeStretch::Source::Traced  ? traced
+         : st.source == FacadeStretch::Source::Depth ? depth
+                                                     : unknown) += 1;
+      }
+    }
+  }
+  {
+    std::ofstream out(dir / structure_layer_file::kInfo);
+    out.imbue(std::locale::classic());
+    out << "{\n  \"layer\": \"structures\",\n  \"facades\": " << layer.facades.size()
+        << ",\n  \"walks_with_rooflines\": " << walks.size() << ",\n  \"rays\": " << rays
+        << ",\n  \"stretch_m\": " << config.bin << ",\n  \"stretches\": {\"traced\": " << traced
+        << ", \"depth\": " << depth << ", \"unknown\": " << unknown << "}\n}\n";
+  }
+  log << "structures: " << layer.facades.size() << " facades from " << walks.size()
+      << " walks' rooflines (" << rays << " rays); stretches of " << config.bin << " m: "
+      << traced << " traced, " << depth << " from depth, " << unknown << " unknown -> "
+      << structure_layer_file::kDir << "/ (" << seconds_since(start) << " s)" << std::endl;
+  return layer;
+}
+
 LocalizabilityMap Site::make_localizability_layer(std::ostream& log,
                                                  const LocalizabilityConfig& config) const {
   const auto start = std::chrono::steady_clock::now();

@@ -256,6 +256,7 @@ void make_site_ground(const std::filesystem::path& site_dir,
   }
   site.make_ground_layer(log, config.ground_layer, config.boundary, config.guidance);
   site.make_feature_layer(log, config.features);
+  site.make_structure_layer(log);
 }
 
 void make_site_maps(const std::filesystem::path& site_dir,

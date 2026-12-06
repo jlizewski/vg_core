@@ -1,0 +1,345 @@
+#include "vg_core/structures.hpp"
+
+#include <Eigen/Eigenvalues>
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <locale>
+#include <map>
+#include <optional>
+#include <random>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+
+#include "vg_core/semantics.hpp"
+
+namespace vg {
+namespace {
+
+double quantile(std::vector<double> v, double q) {
+  std::sort(v.begin(), v.end());
+  const double i = q * static_cast<double>(v.size() - 1);
+  const auto lo = static_cast<std::size_t>(std::floor(i));
+  const auto hi = std::min(v.size() - 1, lo + 1);
+  return v[lo] + (i - static_cast<double>(lo)) * (v[hi] - v[lo]);
+}
+
+bool cell_of(const HeightMap& map, const Eigen::Vector2d& p, int& x, int& y) {
+  if (map.width == 0 || map.cell_size <= 0.0) return false;
+  x = static_cast<int>(std::floor((p.x() - map.origin.x()) / map.cell_size));
+  y = static_cast<int>(std::floor((p.y() - map.origin.y()) / map.cell_size));
+  return x >= 0 && y >= 0 && x < map.width && y < map.height;
+}
+
+Eigen::Vector2d center_of(const HeightMap& map, int x, int y) {
+  return map.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) * map.cell_size;
+}
+
+// The ground's height near p: the nearest cell with data within reach (m)
+// (a wall's base can be just past where the ground was seen).
+std::optional<double> ground_near(const HeightMap& map, const Eigen::Vector2d& p, double reach) {
+  int cx = 0, cy = 0;
+  if (map.width == 0 || map.cell_size <= 0.0) return std::nullopt;
+  cx = static_cast<int>(std::floor((p.x() - map.origin.x()) / map.cell_size));
+  cy = static_cast<int>(std::floor((p.y() - map.origin.y()) / map.cell_size));
+  const int r = static_cast<int>(std::ceil(reach / map.cell_size));
+  std::optional<double> best;
+  int best_d = 0;
+  for (int dy = -r; dy <= r; ++dy) {
+    for (int dx = -r; dx <= r; ++dx) {
+      const int x = cx + dx, y = cy + dy;
+      if (x < 0 || y < 0 || x >= map.width || y >= map.height || !map.has_data(x, y)) continue;
+      const int d = dx * dx + dy * dy;
+      if (!best || d < best_d) {
+        best = map.at(x, y);
+        best_d = d;
+      }
+    }
+  }
+  return best;
+}
+
+}  // namespace
+
+std::vector<RooflineRay> roofline_rays(const DepthFrame& frame,
+                                       const Eigen::Isometry3d& world_from_camera,
+                                       const RooflineConfig& config) {
+  std::vector<RooflineRay> rays;
+  if (frame.labels.empty()) return rays;
+  const auto& k = frame.intrinsics;
+  if (k.fx <= 0.0 || k.fy <= 0.0) return rays;
+  const auto sky = static_cast<std::uint8_t>(SemanticClass::Sky);
+  const auto structure = static_cast<std::uint8_t>(SemanticClass::Structure);
+  for (int u = 0; u < k.width; u += std::max(1, config.column_stride)) {
+    for (int v = 1; v < k.height; ++v) {
+      if (frame.labels[frame.index(u, v - 1)] != sky || frame.labels[frame.index(u, v)] == sky) {
+        continue;
+      }
+      // The topmost edge of the sky in this column: is structure under it?
+      bool found = false;
+      for (int g = 0; g <= config.gap && v + g < k.height; ++g) {
+        found = found || frame.labels[frame.index(u, v + g)] == structure;
+      }
+      if (found) {
+        RooflineRay r;
+        r.origin = world_from_camera.translation();
+        r.direction = (world_from_camera.linear() *
+                       Eigen::Vector3d((u + 0.5 - k.cx) / k.fx, (v - k.cy) / k.fy, 1.0))
+                          .normalized();
+        rays.push_back(r);
+      }
+      break;
+    }
+  }
+  return rays;
+}
+
+void save_roofline_rays(const std::vector<RooflineRay>& rays, const std::filesystem::path& path) {
+  std::ofstream out(path);
+  out.imbue(std::locale::classic());
+  out.precision(7);
+  out << "t,origin_x,origin_y,origin_z,direction_x,direction_y,direction_z\n";
+  for (const RooflineRay& r : rays) {
+    out << r.t << ',' << r.origin.x() << ',' << r.origin.y() << ',' << r.origin.z() << ','
+        << r.direction.x() << ',' << r.direction.y() << ',' << r.direction.z() << '\n';
+  }
+  if (!out) throw std::runtime_error("rooflines: cannot write " + path.string());
+}
+
+std::vector<RooflineRay> load_roofline_rays(const std::filesystem::path& path) {
+  std::ifstream in(path);
+  if (!in) throw std::runtime_error("rooflines: cannot open " + path.string());
+  std::string line;
+  std::getline(in, line);
+  std::vector<RooflineRay> rays;
+  while (std::getline(in, line)) {
+    std::istringstream row(line);
+    row.imbue(std::locale::classic());
+    double v[7];
+    char comma = 0;
+    bool ok = true;
+    for (int i = 0; i < 7 && ok; ++i) {
+      ok = static_cast<bool>(row >> v[i]);
+      if (ok && i < 6) ok = static_cast<bool>(row >> comma) && comma == ',';
+    }
+    if (!ok) continue;
+    RooflineRay r;
+    r.t = v[0];
+    r.origin = {v[1], v[2], v[3]};
+    r.direction = Eigen::Vector3d(v[4], v[5], v[6]).normalized();
+    rays.push_back(r);
+  }
+  return rays;
+}
+
+std::vector<Facade> find_facades(const HeightMap& semantic, const FacadeConfig& config) {
+  std::vector<Eigen::Vector2d> cells;
+  for (int y = 0; y < semantic.height; ++y) {
+    for (int x = 0; x < semantic.width; ++x) {
+      if (semantic.has_data(x, y) &&
+          static_cast<int>(std::lround(semantic.at(x, y))) == config.structure_class) {
+        cells.push_back(center_of(semantic, x, y));
+      }
+    }
+  }
+  std::vector<Facade> facades;
+  std::vector<bool> used(cells.size(), false);
+  std::mt19937 rng(20261205);
+  for (int n = 0; n < config.max_facades; ++n) {
+    std::vector<std::size_t> left;
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+      if (!used[i]) left.push_back(i);
+    }
+    if (left.size() < config.min_cells) break;
+    // The best run: the longest contiguous stretch of cells along a line
+    // through two of the cells left.
+    std::vector<std::size_t> best_run;
+    double best_length = 0.0;
+    std::uniform_int_distribution<std::size_t> pick(0, left.size() - 1);
+    for (int h = 0; h < config.hypotheses; ++h) {
+      const Eigen::Vector2d p = cells[left[pick(rng)]];
+      const Eigen::Vector2d q = cells[left[pick(rng)]];
+      const double d = (q - p).norm();
+      if (d < 0.5 || d > 8.0) continue;
+      const Eigen::Vector2d u = (q - p) / d;
+      const Eigen::Vector2d normal(-u.y(), u.x());
+      std::vector<std::pair<double, std::size_t>> on;
+      for (const std::size_t i : left) {
+        const Eigen::Vector2d r = cells[i] - p;
+        if (std::abs(r.dot(normal)) <= config.inlier_distance) on.emplace_back(r.dot(u), i);
+      }
+      std::sort(on.begin(), on.end());
+      std::size_t start = 0;
+      for (std::size_t i = 1; i <= on.size(); ++i) {
+        if (i == on.size() || on[i].first - on[i - 1].first > config.max_gap) {
+          const double length = on[i - 1].first - on[start].first;
+          // The run with the most cells (a line a little askew across a
+          // wall two cells thick is as long, but has fewer).
+          if (i - start >= config.min_cells && length >= config.min_length &&
+              i - start > best_run.size()) {
+            best_length = length;
+            best_run.clear();
+            for (std::size_t j = start; j < i; ++j) best_run.push_back(on[j].second);
+          }
+          start = i;
+        }
+      }
+    }
+    if (best_run.empty() || best_length < config.min_length) break;
+    // Refit: the run's principal axis, and its extent along it.
+    Eigen::Vector2d mean = Eigen::Vector2d::Zero();
+    for (const std::size_t i : best_run) mean += cells[i];
+    mean /= static_cast<double>(best_run.size());
+    Eigen::Matrix2d cov = Eigen::Matrix2d::Zero();
+    for (const std::size_t i : best_run) {
+      const Eigen::Vector2d r = cells[i] - mean;
+      cov += r * r.transpose();
+    }
+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix2d> eig(cov);
+    const Eigen::Vector2d axis = eig.eigenvectors().col(1);
+    double lo = 0.0, hi = 0.0;
+    bool first = true;
+    for (const std::size_t i : best_run) {
+      const double t = (cells[i] - mean).dot(axis);
+      lo = first ? t : std::min(lo, t);
+      hi = first ? t : std::max(hi, t);
+      first = false;
+      used[i] = true;
+    }
+    // And every cell left along the refit line, within its extent: the
+    // wall's own, not another facade's.
+    const Eigen::Vector2d across(-axis.y(), axis.x());
+    for (const std::size_t i : left) {
+      const Eigen::Vector2d r = cells[i] - mean;
+      const double t = r.dot(axis);
+      if (std::abs(r.dot(across)) <= config.inlier_distance && t >= lo && t <= hi) used[i] = true;
+    }
+    Facade f;
+    f.a = mean + lo * axis;
+    f.b = mean + hi * axis;
+    f.cells = best_run.size();
+    if (f.length() >= config.min_length) facades.push_back(f);
+  }
+  std::sort(facades.begin(), facades.end(),
+            [](const Facade& a, const Facade& b) { return a.length() > b.length(); });
+  for (std::size_t i = 0; i < facades.size(); ++i) facades[i].id = "f" + std::to_string(i + 1);
+  return facades;
+}
+
+bool cross_facades(const std::vector<Facade>& facades, const RooflineRay& ray, double min_distance,
+                   double max_distance, FacadeHit& hit) {
+  const Eigen::Vector2d o = ray.origin.head<2>();
+  const double horizontal = ray.direction.head<2>().norm();
+  if (horizontal < 1e-6) return false;
+  const Eigen::Vector2d u = ray.direction.head<2>() / horizontal;
+  bool found = false;
+  for (std::size_t f = 0; f < facades.size(); ++f) {
+    const Eigen::Vector2d a = facades[f].a;
+    const Eigen::Vector2d e = facades[f].b - a;
+    // o + t u = a + w e.
+    const double den = u.x() * (-e.y()) - u.y() * (-e.x());
+    if (std::abs(den) < 1e-9) continue;
+    const Eigen::Vector2d r = a - o;
+    const double t = (r.x() * (-e.y()) - r.y() * (-e.x())) / den;
+    const double w = (u.x() * r.y() - u.y() * r.x()) / den;
+    if (w < 0.0 || w > 1.0 || t < min_distance || t > max_distance) continue;
+    if (found && t >= hit.distance) continue;
+    hit.facade = f;
+    hit.s = w * e.norm();
+    hit.distance = t;
+    hit.height = ray.origin.z() + t * ray.direction.z() / horizontal;
+    found = true;
+  }
+  return found;
+}
+
+RooflineRay to_site(const RooflineRay& ray, const MapTransform& site_from_map) {
+  RooflineRay r = ray;
+  r.origin = site_from_map.apply(ray.origin);
+  const Eigen::Vector2d d =
+      Eigen::Rotation2Dd(site_from_map.yaw).toRotationMatrix() * ray.direction.head<2>();
+  r.direction = Eigen::Vector3d(d.x(), d.y(), ray.direction.z());
+  return r;
+}
+
+const char* stretch_source_name(FacadeStretch::Source source) {
+  switch (source) {
+    case FacadeStretch::Source::Traced:
+      return "traced";
+    case FacadeStretch::Source::Depth:
+      return "depth";
+    case FacadeStretch::Source::Unknown:
+      break;
+  }
+  return "unknown";
+}
+
+StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& ground,
+                                   const HeightMap& features,
+                                   const std::vector<WalkRooflines>& walks,
+                                   const StructureConfig& config) {
+  StructureLayer layer;
+  layer.facades = find_facades(semantic, config.facades);
+  // Per facade, per stretch: heights over the ground, and which walks.
+  std::vector<std::map<long, std::vector<double>>> heights(layer.facades.size());
+  std::vector<std::map<long, std::set<std::string>>> seen_by(layer.facades.size());
+  for (const WalkRooflines& w : walks) {
+    for (const RooflineRay& ray : w.rays) {
+      FacadeHit hit;
+      if (!cross_facades(layer.facades, ray, config.min_distance, config.max_distance, hit)) {
+        continue;
+      }
+      const Facade& f = layer.facades[hit.facade];
+      const Eigen::Vector2d base = f.a + (f.b - f.a).normalized() * hit.s;
+      const auto g = ground_near(ground, base, 1.0);
+      if (!g) continue;
+      const double h = hit.height - *g;
+      if (h < config.min_height) continue;
+      const long bin = static_cast<long>(std::floor(hit.s / config.bin));
+      heights[hit.facade][bin].push_back(h);
+      seen_by[hit.facade][bin].insert(w.walk);
+    }
+  }
+  for (std::size_t fi = 0; fi < layer.facades.size(); ++fi) {
+    const Facade& f = layer.facades[fi];
+    const Eigen::Vector2d u = (f.b - f.a).normalized();
+    const Eigen::Vector2d normal(-u.y(), u.x());
+    std::vector<FacadeStretch> stretches;
+    const long bins = std::max(1L, static_cast<long>(std::ceil(f.length() / config.bin)));
+    for (long b = 0; b < bins; ++b) {
+      FacadeStretch st;
+      st.s_from = static_cast<double>(b) * config.bin;
+      st.s_to = std::min(f.length(), st.s_from + config.bin);
+      // Depth's: the highest feature near the base line along the stretch.
+      for (double s = st.s_from; s <= st.s_to + 1e-9; s += features.cell_size > 0 ? features.cell_size : 0.15) {
+        for (double n = -config.depth_reach; n <= config.depth_reach + 1e-9;
+             n += features.cell_size > 0 ? features.cell_size : 0.15) {
+          int x = 0, y = 0;
+          if (cell_of(features, f.a + u * s + normal * n, x, y) && features.has_data(x, y)) {
+            st.depth_height = std::max(st.depth_height, static_cast<double>(features.at(x, y)));
+          }
+        }
+      }
+      const auto it = heights[fi].find(b);
+      if (it != heights[fi].end()) {
+        st.hits = it->second.size();
+        st.walks = seen_by[fi][b].size();
+      }
+      if (st.hits >= config.min_hits) {
+        st.source = FacadeStretch::Source::Traced;
+        st.height = quantile(it->second, 0.5);
+        st.q25 = quantile(it->second, 0.25);
+        st.q75 = quantile(it->second, 0.75);
+      } else if (st.depth_height >= config.min_height) {
+        st.source = FacadeStretch::Source::Depth;
+        st.height = st.depth_height;
+      }
+      stretches.push_back(st);
+    }
+    layer.stretches.push_back(std::move(stretches));
+  }
+  return layer;
+}
+
+}  // namespace vg

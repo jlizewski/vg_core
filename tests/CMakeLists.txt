@@ -37,6 +37,7 @@ add_executable(vg_core_tests
   site_overlay_test.cpp
   site_test.cpp
   sky_test.cpp
+  structures_test.cpp
   solar_test.cpp
   sun_map_test.cpp
   surface_mesh_test.cpp
