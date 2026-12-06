@@ -245,6 +245,18 @@ def test_site_edits(tmp_path: Path):
     assert job.args[3:] == ["not_ground", "1.000 2.000;3.000 4.500;5.000 6.000", "chairs stacked"]
     line = dashboard.start_site_edit(ws, jobs, "backyard", "boundary", [[0, 0], [1, 1]], "")
     assert len(line.args) == 5  # No note.
+    # A structure's height along a line: the height at every point.
+    wall = dashboard.start_site_edit(ws, jobs, "backyard", "structure_height", [[0, 5], [4, 5]],
+                                     "eaves, by tape", 3.2)
+    assert wall.args[3:] == ["structure_height", "0.000 5.000 3.200;4.000 5.000 3.200",
+                             "eaves, by tape"]
+    hedge = dashboard.start_site_edit(ws, jobs, "backyard", "not_structure",
+                                      [[0, 0], [1, 0], [1, 1]], "hedge")
+    assert hedge.args[3] == "not_structure"
+    for height in [None, 0, -1, 80, float("nan")]:
+        with pytest.raises(ValueError):
+            dashboard.start_site_edit(ws, jobs, "backyard", "structure_height", [[0, 5], [4, 5]],
+                                      "", height)
     for kind, points in [("fence", [[0, 0], [1, 1], [2, 2]]), ("ground", [[0, 0], [1, 1]]),
                          ("ground", [[0, 0], [1, 1], [float("nan"), 2]])]:
         with pytest.raises(ValueError):

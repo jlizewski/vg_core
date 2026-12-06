@@ -117,6 +117,10 @@ struct GroundEdit {
     Ground,     // This area is ground: measured stays, the rest is filled.
     NotGround,  // Something stands here: covered, the ground runs on beneath.
     Boundary,   // The site's boundary runs here instead (boundary.hpp): a line.
+    // Structures (structures.hpp), kept in layers/structures/edits.csv:
+    StructureHeight,  // What stands along this line is this tall: a line, with
+                      // a height per point (over the ground, m).
+    NotStructure,     // No structure here (a hedge, a mislabeled bed): an area.
   };
   std::string id;
   std::string time;  // When it was made, ISO 8601 (UTC).
@@ -124,13 +128,21 @@ struct GroundEdit {
   // Site frame, meters: an area of at least 3 vertices, or for Boundary a
   // line of at least 2 points.
   std::vector<Eigen::Vector2d> polygon;
+  // StructureHeight: the height at each point of the line (m over the
+  // ground); empty for the other kinds.
+  std::vector<double> heights;
   std::string note;
 };
 
+// Whether an edit's kind is a line (Boundary, StructureHeight) rather than an
+// area.
+bool edit_is_line(GroundEdit::Kind kind);
+
 std::string_view edit_kind_name(GroundEdit::Kind kind);
 
-// edits.csv: `id,time,kind,polygon,note`, polygon as `x y;x y;...`, kind
-// `ground`, `not_ground` or `boundary`. A missing file is no edits. Throws
+// edits.csv: `id,time,kind,polygon,note`, polygon as `x y;x y;...` (`x y h`
+// for structure_height), kind `ground`, `not_ground`, `boundary`,
+// `structure_height` or `not_structure`. A missing file is no edits. Throws
 // std::runtime_error on a malformed line.
 std::vector<GroundEdit> load_ground_edits(const std::filesystem::path& path);
 void save_ground_edits(const std::vector<GroundEdit>& edits, const std::filesystem::path& path);
