@@ -329,6 +329,15 @@ SiteSun Site::make_sun_layer(std::ostream& log, const SiteSunConfig& config) con
   return sun;
 }
 
+OccluderRays Site::occluders(const SiteSunConfig& config) const {
+  const auto ground_file = dir_ / ground_layer_file::kDir / ground_layer_file::kHeights;
+  if (!std::filesystem::is_regular_file(ground_file)) {
+    throw std::runtime_error("occluders: " + dir_.string() + " has no ground layer yet");
+  }
+  SunScene scene = build_scene(dir_, ground_file, config);
+  return OccluderRays(scene.stages.back(), config.voxel_size);
+}
+
 SunCheck Site::check_sun(std::ostream& log, const SiteSunConfig& config) const {
   const auto sun_dir = dir_ / "layers" / "sun";
   std::ifstream in(sun_dir / "checks.csv");
