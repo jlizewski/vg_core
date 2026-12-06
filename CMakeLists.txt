@@ -76,6 +76,7 @@ add_library(vg_core
   src/site_overlay.cpp
   src/sky.cpp
   src/structures.cpp
+  src/site_sun.cpp
   src/sun_map.cpp
   src/surface_mesh.cpp
   src/terrain.cpp

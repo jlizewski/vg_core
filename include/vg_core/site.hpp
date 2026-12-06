@@ -46,6 +46,7 @@
 #include "vg_core/registration.hpp"
 #include "vg_core/sky.hpp"
 #include "vg_core/structures.hpp"
+#include "vg_core/sun_map.hpp"
 #include "vg_core/surface_mesh.hpp"
 
 namespace vg {
@@ -78,6 +79,38 @@ struct SiteVisit {
   MapTransform site_from_map;
   // The fit when it was added (empty for the first visit).
   std::optional<RegistrationResult> fit;
+};
+
+// Where the site frame sits on the Earth: through the visit with the surest
+// GPS heading (its manifest's geo_reference), moved by its placement. Empty
+// without a visit with GPS.
+std::optional<GeoReference> site_geo_reference(const std::filesystem::path& site_dir,
+                                               const std::vector<SiteVisit>& visits);
+
+struct SiteSunConfig {
+  int year = 2026;
+  // Steps of each month's middle day (s).
+  double time_step = 1800.0;
+  // The occluders' voxel edge (m): the site's cells.
+  double voxel_size = 0.1524;
+  // A canopy cell's top is at most this far over its bottom (m): the visual
+  // hull's top is only an upper bound (no ray reaches over a canopy).
+  double canopy_depth = 4.0;
+  // Surface over the ground by less than this (m) is where the sun is
+  // sampled (a bed's top); taller, the ground under it (in its shade).
+  double sample_on_top_below = 0.6;
+  SkyViewConfig sky;
+};
+
+struct SiteSun {
+  std::vector<HeightMap> months;  // 12: hours of direct sun on each month's middle day.
+  HeightMap year;                 // Hours over the year (the months times their days).
+  HeightMap sky_view;
+  GeoReference geo;
+  // Mean hours over the year per cell, with the occluders added one by one:
+  // none (open sky), the surface, then the structures, then the canopy.
+  double open = 0.0, with_surface = 0.0, with_structures = 0.0, with_canopy = 0.0;
+  std::size_t cells = 0;
 };
 
 // Where a GPS position (degrees) is in the site, through the visit with the
@@ -135,6 +168,13 @@ class Site {
   // Needs make_maps() and make_ground_layer() first.
   StructureLayer make_structure_layer(std::ostream& log,
                                       const StructureConfig& config = {}) const;
+  // The site's sun layer (stage 4.1, docs/design/sun.md): direct sun by month
+  // over the ground layer's cells, shaded by the site's surface (what depth
+  // mapped), its structures' walls and its canopy; the sky view; written to
+  // layers/sun/. Needs make_maps(), make_ground_layer() (and for walls,
+  // make_structure_layer()) first, and a walk with GPS to place the site on
+  // the Earth. Throws std::runtime_error without them.
+  SiteSun make_sun_layer(std::ostream& log, const SiteSunConfig& config = {}) const;
 
   // The site in 3D. With a ground layer (make_ground_layer): its clean
   // ground ("ground": colored by the class seen from above where measured, a

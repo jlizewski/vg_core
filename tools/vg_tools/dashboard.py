@@ -185,6 +185,8 @@ def list_sites(ws: Workspace) -> list[dict]:
             "layer_maps": sorted(p.name for p in (d / "layers" / "ground").glob("*.asc")),
             # Where a new walk's first metres can be placed (vg site localizability).
             "localizability": (d / "layers" / "localizability" / "localizability.asc").is_file(),
+            # Direct sun by month, the year and the sky view (vg site sun).
+            "sun_maps": sorted(p.name for p in (d / "layers" / "sun").glob("*.asc")),
         })
     return sites
 
@@ -221,6 +223,8 @@ def grid_json(ws: Workspace, site_name: str, layer: str, walk: str | None) -> di
         base = base / "layers" / "ground"
     elif walk == "@localizability":
         base = base / "layers" / "localizability"
+    elif walk == "@sun":
+        base = base / "layers" / "sun"
     elif walk:
         if not valid_name(walk):
             raise ValueError(f"bad walk name {walk!r}")

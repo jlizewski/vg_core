@@ -98,6 +98,21 @@ Outputs:
 The garden model will report these with each value (see
 [design/garden-model.md](../design/garden-model.md#accuracy)).
 
+## The site's sun layer
+
+`vg site sun` (and `vg site ground`) writes `layers/sun/`: `hours_MM.asc`
+(hours of direct sun on each month's 15th), `hours_year.asc` (the months
+times their days), `sky_view.asc` (the share of a uniform sky's light a
+horizontal surface gets: rays over the hemisphere, cosine-weighted) and
+`layer.json` (the geo-reference, the mean hours a year with the occluders
+added one by one: open, the surface, the structures, the canopy). The
+occluders are the site's surface over its ground layer (not the bare ground
+itself), its structures' walls and its canopy (capped 4 m over its bottom),
+as voxels at the site's cells; the sun is sampled on low objects' tops (a
+bed's), else on the ground. The site is placed on the Earth by the walk
+with the surest GPS heading. Clear sky; beyond what's mapped, open. See
+[design/sun.md](../design/sun.md).
+
 ## Sky and canopy
 
 Phone depth reaches about 3.5 m, but a tree canopy or a roofline 6–15 m up

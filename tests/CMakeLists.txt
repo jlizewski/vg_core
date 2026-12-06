@@ -40,6 +40,7 @@ add_executable(vg_core_tests
   structures_test.cpp
   solar_test.cpp
   sun_map_test.cpp
+  site_sun_test.cpp
   surface_mesh_test.cpp
   terrain_test.cpp
   tsdf_volume_test.cpp

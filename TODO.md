@@ -251,11 +251,16 @@ structures (3.6), the canopy, and the skyline beyond the boundary. Today
 there's a sun map per walk only; the canopy isn't used (and `yard-guided`
 has none: its walks looked down); there's no skyline.
 
-- [ ] **Jacob: the six decisions** in sun.md (by month; the canopy full
-      leaf until walks say otherwise; the skyline from walks first;
-      clear sky plus diffuse light; unknown counts as open, flagged; a
-      check by marking sun and shade).
-- [ ] 4.1, a site sun map from what the site has (can start now).
+- [x] ~~Jacob: the six decisions~~ (2026-12-06): as recommended.
+- [x] ~~4.1, the site's sun layer~~ (2026-12-06): `vg site sun` (and `vg
+      site ground`): hours by month, the year, the sky view, shaded by the
+      surface, the structures and the canopy; on the dashboard. The same
+      yard: 3664, 2410 or 1594 median hours a year by site, the difference
+      the canopy (none seen by the 11-18 walks); what depth maps takes a
+      fifth to a quarter everywhere. The canopy matters most and is known
+      least: the canopy station (4.4) and the check (4.6) come before the
+      skyline for this yard.
+- [ ] 4.2, the skyline from existing walks (offline).
 
 ## Follow-ups
 

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <locale>
 #include <sstream>
 #include <iomanip>
@@ -288,6 +289,12 @@ void make_site_ground(const std::filesystem::path& site_dir,
   site.make_ground_layer(log, config.ground_layer, config.boundary, config.guidance);
   site.make_feature_layer(log, config.features);
   site.make_structure_layer(log);
+  // The sun (a second or so): needs a walk with GPS to place the site.
+  try {
+    site.make_sun_layer(log);
+  } catch (const std::runtime_error& e) {
+    log << "sun: skipped: " << e.what() << std::endl;
+  }
 }
 
 void make_site_maps(const std::filesystem::path& site_dir,

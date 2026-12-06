@@ -312,6 +312,58 @@ SunMap compute_sun_map(const HeightMap& heights, const std::vector<Eigen::Vector
   return result;
 }
 
+HeightMap compute_sky_view(const HeightMap& heights, const std::vector<Eigen::Vector3i>& voxels,
+                           double voxel_size, const SkyViewConfig& config) {
+  HeightMap out = heights;
+  // The rays and their weights: cos(zenith) sin(zenith) per ring (the
+  // light a horizontal surface gets from that ring of a uniform sky).
+  std::vector<std::pair<Eigen::Vector3d, double>> rays;
+  double total = 0.0;
+  const int rings = std::max(1, config.elevations);
+  const int around = std::max(1, config.azimuths);
+  constexpr double kPi = 3.14159265358979323846;
+  for (int e = 0; e < rings; ++e) {
+    const double elevation = (e + 0.5) * (kPi / 2.0) / rings;
+    const double weight = std::sin(elevation) * std::cos(elevation);
+    for (int a = 0; a < around; ++a) {
+      const double azimuth = (a + 0.5 * (e % 2)) * 2.0 * kPi / around;
+      rays.emplace_back(Eigen::Vector3d(std::cos(elevation) * std::cos(azimuth),
+                                        std::cos(elevation) * std::sin(azimuth),
+                                        std::sin(elevation)),
+                        weight);
+      total += weight;
+    }
+  }
+  const OccluderGrid occluders(voxels, voxel_size);
+  std::atomic<int> next_row{0};
+  const auto work = [&]() {
+    for (int y = next_row++; y < heights.height; y = next_row++) {
+      for (int x = 0; x < heights.width; ++x) {
+        const std::size_t i =
+            static_cast<std::size_t>(y) * static_cast<std::size_t>(heights.width) +
+            static_cast<std::size_t>(x);
+        if (!heights.has_data(x, y)) continue;
+        const Eigen::Vector3d start(heights.origin.x() + (x + 0.5) * heights.cell_size,
+                                    heights.origin.y() + (y + 0.5) * heights.cell_size,
+                                    heights.at(x, y) + config.sample_height);
+        double seen = 0.0;
+        for (const auto& [dir, w] : rays) {
+          if (!occluders.blocked(start, dir)) seen += w;
+        }
+        out.heights[i] = static_cast<float>(seen / total);
+      }
+    }
+  };
+  const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+  const unsigned num_threads =
+      config.threads > 0 ? static_cast<unsigned>(config.threads) : hardware;
+  std::vector<std::thread> workers;
+  for (unsigned i = 1; i < num_threads; ++i) workers.emplace_back(work);
+  work();
+  for (auto& w : workers) w.join();
+  return out;
+}
+
 SunMapConfig sun_map_config_for_year(int year, double time_step) {
   SunMapConfig config;
   config.start_time = unix_time_of_year_start(year);

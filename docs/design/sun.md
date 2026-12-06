@@ -1,6 +1,6 @@
 # Stage 4: sun over the whole site
 
-Status: **Draft** (2026-12-06), for Jacob's decisions. Follows
+Status: **Accepted** (2026-12-06: the six decisions as recommended); 4.1 built. Follows
 [guided-mapping.md](guided-mapping.md) (steps 3 and 5, "Skyline" and
 "Canopy", and rollout stage 4) and finishes stage 3's last step (3.6,
 structures in the sun map, [structures.md](structures.md)).
@@ -83,6 +83,36 @@ under the horizon's). Outputs, in `layers/sun/`:
 Every value says what it assumes (clear sky; the canopy as seen, in its
 season; what's unknown counted as open): the garden model reports that with
 each answer ([garden-model.md](garden-model.md#accuracy)).
+
+## 4.1: the site's sun layer (2026-12-06)
+
+`Site::make_sun_layer()`, `vg site sun` (and `vg site ground`, so the
+phone's steps make it too): the occluders as voxels at the site's cells
+(0.15 m): what stands on the ground (the site's surface over its ground
+layer; the bare ground itself left out, as its rounding to voxels stopped
+low sun grazing across a flat yard), the structures' walls (3.2, known
+stretches), and the canopy (bottom to at most 4 m over it); the sun sampled
+on a low object's top (a bed), else on the ground. Each month's 15th in
+half-hour steps, through the existing sun map's ray caster, and the sky
+view over the hemisphere. The site is placed on the Earth through the walk
+with the surest GPS heading. About a second per site.
+
+On three sites of the yard:
+
+| Site | Cells | Mean hours a year (open sky) | The surface takes | Structures | The canopy | Left | Median cell | June 15 / Dec 15 (mean) | Sky view (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `yard-guided` (11-18, rebuilt) | 15466 | 4085 | 842 | 114 | 0 (none seen) | 3129 | 3664 h | 11.6 / 5.2 h | 0.96 |
+| `yard` (12-05) | 16703 | 4066 | 1017 | 0 | 907 | 2142 | 2410 h | 8.5 / 3.2 h | 0.69 |
+| `yard` (11-09) | 17459 | 4032 | 1164 | 0 | 1311 | 1556 | 1594 h | 6.0 / 2.0 h | 0.38 |
+
+The same yard gives very different answers, and the difference is the
+canopy: what's under the trees was seen from below by the 11-09 walks
+(one looked up), barely by the 12-05 ones, not at all by the 11-18 ones
+(the camera down, as the tilt gauge asks). What depth maps (fences, beds,
+plants) takes a fifth to a quarter of the open sky's hours on every site:
+an enclosed yard loses the low sun. So the canopy is both what shades most
+and what's least known; the canopy station (4.4) and the check against the
+sun (4.6) matter more than the skyline for this yard.
 
 ## Rollout
 

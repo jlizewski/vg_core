@@ -21,9 +21,9 @@ stands on it, the canopy and sun, and many walks combine into one site.
 | Guided mapping: layered site model | 🔨 | [design/guided-mapping.md](design/guided-mapping.md). Stages 1-2 built: ground layer, boundary, feature elements, ground-fill guidance, edits ([pipeline/sites.md](pipeline/sites.md#the-ground-layer)); on the phone, guided runs, live guidance, the site over the camera ([design/phone-app.md](design/phone-app.md)). Next: structures, skyline, canopy; relocalization alongside |
 | Dashboard for the workflow | ✅ | README |
 | iOS recorder | ⬜ | In vg_flutter ([D12](decisions.md#d12-phone-apps-in-flutter-with-native-capture)); vg_core needs an iOS build |
-| Sun by month | ⬜ | Needed for planning ([garden-model.md](design/garden-model.md#what-this-needs-from-the-maps)) |
-| Sun over the site, with the canopy as occluder | ⬜ | Site-wide geo-reference from all walks' GPS |
-| Diffuse light (sky-view fraction) | ⬜ | Same rays as the sun map |
+| Sun by month | ✅ | Needed for planning ([garden-model.md](design/garden-model.md#what-this-needs-from-the-maps)) |
+| Sun over the site, with the canopy as occluder | ✅ | Site-wide geo-reference from all walks' GPS |
+| Diffuse light (sky-view fraction) | ✅ | Same rays as the sun map |
 | Run the pipeline on the phone after a walk | ✅ | After each step of a run, 10-14 s on a Pixel 10a; the same layers as the PC ([pipeline/sites.md](pipeline/sites.md#on-the-phone)) |
 | C API for bindings | 🔨 | Version 3: recording, reading recordings, live map, grids, packages, sites, site layers, live guidance, the site overlay, segmentation, jobs ([c-api.md](c-api.md)). Next: garden model, job progress and cancel. |
 | vg_core builds for iOS and Android from vg_flutter | 🔨 | Android ✅ (the plugin's CMake, with LiteRT); iOS: a static C API, Core ML for segmentation |

@@ -242,6 +242,22 @@ def test_localizability_layer(tmp_path: Path):
     assert g["values"] == [0.25, None] and g["cell"] == 2
 
 
+def test_sun_layer(tmp_path: Path):
+    ws = make_workspace(tmp_path)
+    [site] = dashboard.list_sites(ws)
+    assert site["sun_maps"] == []
+    d = ws.sites / "backyard" / "layers" / "sun"
+    d.mkdir(parents=True)
+    for name in ("hours_06.asc", "hours_year.asc", "sky_view.asc"):
+        (d / name).write_text(
+            "ncols 2\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 1\nNODATA_value -9999\n"
+            "11.5 -9999\n")
+    [site] = dashboard.list_sites(ws)
+    assert site["sun_maps"] == ["hours_06.asc", "hours_year.asc", "sky_view.asc"]
+    g = dashboard.grid_json(ws, "backyard", "hours_06.asc", "@sun")
+    assert g["values"] == [11.5, None]
+
+
 def test_site_edits(tmp_path: Path):
     ws = make_workspace(tmp_path)
     make_layers(ws)
