@@ -75,6 +75,7 @@ add_library(vg_core
   src/site_layers.cpp
   src/site_overlay.cpp
   src/sky.cpp
+  src/canopy_station.cpp
   src/structures.cpp
   src/site_sun.cpp
   src/sun_map.cpp
@@ -171,6 +172,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/maps.cpp
       src/c_api/overlay.cpp
       src/c_api/structures.cpp
+      src/c_api/canopy_station.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp
       src/c_api/relocalizer.cpp

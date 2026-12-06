@@ -129,6 +129,20 @@ agrees best says which to trust, and which site's canopy is right. The
 point is the phone itself (unambiguous: is the sun on it?), not the ground
 under it (the user's own shadow is there).
 
+## 4.4, first half: the canopy station (2026-12-06)
+
+Ahead of the skyline (4.2), since the canopy decides most here (4.1). In
+December the trees are out of leaf, so this is the winter canopy, the one
+December's sun checks (4.6) test; the summer canopy is 4.5's. On the phone,
+**Canopy station**: under a tree, look up and turn a full circle, then again
+from two more spots around it (1.5 m or more apart); the panel says how
+much of the sky overhead each spot has seen and how much of it is canopy.
+Core: `CanopyStation` follows it live (C API 6); the station's recording,
+added to the site, adds its sky evidence to the site's canopy as any walk
+does. A loose hull from three spots (61% of its cells over the tree in a
+test): what the yard's stations and checks show decides whether the canopy
+needs more (depth beyond 3.5 m on the canopy's underside, more spots).
+
 ## Rollout
 
 | # | Task | Done when |
