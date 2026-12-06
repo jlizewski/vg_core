@@ -161,6 +161,28 @@ walks of one yard, the canopy from six predicted which of the seventh's
 upward pixels were sky better than a horizon profile: sky IoU from 30% to 53%
 under the canopy, and 62% to 74% near the house.
 
+### The skyline
+
+Phone frames see where the sky stops against what stands in front of it:
+`skyline_rays()` (`vg_core/skyline.hpp`) follows, along each image line
+running up the world, the sky from the frame's top down to where it stops:
+a ray at the skyline's elevation in that direction (sky not reaching the
+frame's top is a gap in a canopy or a mislabel; sky running off its bottom
+says only that the skyline is lower). Every walk built from a labeled
+recording keeps them, as `skyline.csv` in its package. A frame's edge under
+a tree is often a gap in the canopy, so the skyline at a spot is the lowest
+edge seen there in each direction.
+
+Walks rarely look at the horizon (stage 4.2: `vg skyline` measured it on
+the yard), so a **skyline station** (a step on the phone, 4.4) asks for it:
+at two or three spots 3 m or more apart, the phone a little over level, a
+full circle at each. `SkylineStation` (C API `vg_skyline_station_*`)
+follows it live: the spots, at each the share of the circle's 72
+directions (5 degrees each) seen and its median lowest edge, and the share
+of directions two spots saw where they agree within 2 degrees (something
+far; where they differ, it's near). Done with two spots that have each
+seen three quarters of the circle. The skyline layer (4.3) is to come.
+
 ### The canopy station
 
 Walks mostly look down, so the canopy is the least seen of what shades a

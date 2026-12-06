@@ -19,6 +19,7 @@
 //   features.asc    surface height above the terrain (m)   <- terrain stage
 //   sky.vgs         where sky was seen, and blocked beyond depth  <- build, when labeled
 //   rooflines.csv   rays where structure meets the sky (structures.hpp)  <- build, when labeled
+//   skyline.csv     rays at the sky's lowest edge (skyline.hpp)  <- build, when labeled
 //   canopy.asc      lowest canopy over the terrain (m)     <- sky stage
 //   canopy_top.asc  highest canopy over the terrain (m)    <- sky stage
 //   canopy.ply      the canopy's coarse cells              <- sky stage
@@ -67,6 +68,7 @@ inline constexpr const char* kTerrain = "terrain.asc";
 inline constexpr const char* kFeatures = "features.asc";
 inline constexpr const char* kSky = "sky.vgs";
 inline constexpr const char* kRooflines = "rooflines.csv";
+inline constexpr const char* kSkyline = "skyline.csv";
 inline constexpr const char* kCanopy = "canopy.asc";
 inline constexpr const char* kCanopyTop = "canopy_top.asc";
 inline constexpr const char* kCanopyCells = "canopy.ply";

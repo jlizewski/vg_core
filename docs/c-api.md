@@ -21,6 +21,7 @@ over the C++ library. Decision: [D11](decisions.md#d11-a-c-api-for-the-app-bindi
 | Live guidance | `vg_live_guidance_*` | Holes closing as the phone sees them during a ground fill, and where to go next |
 | Relocalization | `vg_relocalizer_*`, `vg_site_place_tracking_frame`, `vg_site_overlay_open_placed`, `vg_site_make_localizability` | Placing a new run in the site while it walks: the live map tried against the site every few meters, the candidate shown over the camera, the placement kept for the session (API version 3) |
 | Site overlay | `vg_site_overlay_*` | The site's boundary and ground states placed in the running AR session's world, to draw over the camera (API version 3) |
+| Skyline station | `vg_skyline_station_*` | Turning a full circle at a few spots, the phone a little over level: at each, how much of the circle's skyline was seen, and where spots agree (something far), live, in the AR session's world (API version 7) |
 | Canopy station | `vg_canopy_station_*` | Looking up under a tree from a few spots: at each, how much of the sky overhead was seen and how much of it is canopy, live, in the AR session's world (API version 6) |
 | Segmentation | `vg_segmenter_*`, `vg_upright_rotation` | Labeling each depth image with vg's classes while recording (API version 3). The model runs on a runtime built into the library: LiteRT on Android (`VG_CORE_BUILD_LITERT`, a .tflite model, on the GPU where it can be); elsewhere opening a segmenter fails |
 | Pipeline jobs | `vg_replay`, `vg_map_stages`, `vg_site_add`, `vg_site_make_maps`, `vg_site_make_ground`, `vg_site_add_edit`, `vg_site_delete_edit` | Building maps after a walk; re-tuning them; correcting a site's layers |
@@ -77,7 +78,8 @@ Version 2 (2026-11-19) added `session_type` and `tracking_frame` to
 then the site layers (`vg_site_layers_*`) and their jobs, and reading a
 recording's session info (`vg_session_*`), and live guidance
 (`vg_live_guidance_*`). Version 6 (2026-12-06) added the canopy station
-(`vg_canopy_station_*`).
+(`vg_canopy_station_*`), version 7 (2026-12-06) the skyline station
+(`vg_skyline_station_*`).
 
 ## Examples
 
