@@ -502,6 +502,28 @@ function drawOverlays(ctx, scale, H) {
       const label = `${f.id} ${f.height.toFixed(1)} m`;
       ctx.strokeText(label, lx, ly - 4); ctx.fillText(label, lx, ly - 4);
     }
+    // Stations: where to stand to trace a stretch, a line to its middle and
+    // an arrow the way to look, labeled with how far up.
+    const byId = Object.fromEntries(o.structures.map((f) => [f.id, f]));
+    for (const s of o.stations || []) {
+      const f = byId[s.facade];
+      const [sx, sy] = at(s.x, s.y);
+      if (f) {
+        const dx = (f.b[0] - f.a[0]) / Math.max(f.length, 1e-9), dy = (f.b[1] - f.a[1]) / Math.max(f.length, 1e-9);
+        const m = (s.from + s.to) / 2, [mx, my] = at(f.a[0] + dx * m, f.a[1] + dy * m);
+        ctx.strokeStyle = "rgba(255,159,26,0.9)"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(mx, my); ctx.stroke(); ctx.setLineDash([]);
+      }
+      const a = s.heading_deg * Math.PI / 180, len = Math.max(16, px);
+      ctx.strokeStyle = "#ff9f1a"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + len * Math.cos(a), sy - len * Math.sin(a)); ctx.stroke();
+      ctx.fillStyle = "#ff9f1a"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 3;
+      ctx.font = "11px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      const label = `${s.id} ↑${Math.round(s.look_up_deg)}°`;
+      ctx.strokeText(label, sx + 10, sy); ctx.fillText(label, sx + 10, sy);
+    }
   }
   if (o && $("showBoundary").checked && o.boundary.length > 2) {
     ctx.strokeStyle = "#ffffff"; ctx.lineWidth = Math.max(2, scale / 2);

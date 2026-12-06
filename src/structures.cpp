@@ -255,6 +255,110 @@ bool cross_facades(const std::vector<Facade>& facades, const RooflineRay& ray, d
   return found;
 }
 
+namespace {
+
+// Why a stretch needs a station, if it does ("" if not).
+std::string station_reason(const FacadeStretch& st, const StationConfig& config) {
+  switch (st.source) {
+    case FacadeStretch::Source::Unknown:
+      return "unknown";
+    case FacadeStretch::Source::Depth:
+      return st.height >= config.depth_reach_height ? "depth" : "";
+    case FacadeStretch::Source::Traced:
+      return st.walks < config.min_walks || st.q75 - st.q25 > config.max_spread ? "doubtful" : "";
+    case FacadeStretch::Source::Edited:
+      break;
+  }
+  return "";
+}
+
+bool walkable(const HeightMap& state, const Eigen::Vector2d& p) {
+  int x = 0, y = 0;
+  if (!cell_of(state, p, x, y) || !state.has_data(x, y)) return false;
+  const int v = static_cast<int>(std::lround(state.at(x, y)));
+  return v == static_cast<int>(GroundState::Measured) || v == static_cast<int>(GroundState::Filled);
+}
+
+}  // namespace
+
+std::vector<Station> plan_stations(const StructureLayer& layer, const HeightMap& ground_state,
+                                   const StationConfig& config) {
+  std::vector<Station> stations;
+  for (std::size_t fi = 0; fi < layer.facades.size(); ++fi) {
+    const Facade& f = layer.facades[fi];
+    const Eigen::Vector2d u = (f.b - f.a).normalized();
+    const Eigen::Vector2d normal(-u.y(), u.x());
+    const auto& stretches = layer.stretches[fi];
+    // Runs of stretches needing a station, the worst reason for the run.
+    std::size_t i = 0;
+    while (i < stretches.size()) {
+      if (station_reason(stretches[i], config).empty()) {
+        ++i;
+        continue;
+      }
+      Station st;
+      st.facade = f.id;
+      st.s_from = stretches[i].s_from;
+      double expected = 0.0;
+      std::string reason;
+      std::size_t j = i;
+      while (j < stretches.size() && !station_reason(stretches[j], config).empty() &&
+             stretches[j].s_to - st.s_from <= config.max_run + 1e-9) {
+        const std::string r = station_reason(stretches[j], config);
+        reason = reason == "unknown" || r == "unknown" ? "unknown" : reason.empty() ? r : reason;
+        expected = std::max(expected, stretches[j].source == FacadeStretch::Source::Unknown
+                                          ? config.assumed_height
+                                          : stretches[j].height);
+        st.s_to = stretches[j].s_to;
+        ++j;
+      }
+      i = std::max(j, i + 1);
+      if (st.s_to - st.s_from < config.min_run) continue;
+      st.reason = reason;
+      st.expected = std::max(expected, config.assumed_height * 0.5);
+      const double back = std::clamp(st.expected, config.min_distance, config.max_distance);
+      const Eigen::Vector2d middle = f.a + u * 0.5 * (st.s_from + st.s_to);
+      // The nearest walkable spot at about that distance, either side,
+      // shifting a little along the facade and nearer or farther.
+      bool found = false;
+      double best = std::numeric_limits<double>::infinity();
+      for (const double side : {1.0, -1.0}) {
+        for (const double dd : {0.0, 1.0, -1.0, 2.0}) {
+          for (const double along : {0.0, 1.0, -1.0}) {
+            const double d = back + dd;
+            if (d < config.min_distance - 1e-9 || d > config.max_distance + 1e-9) continue;
+            const Eigen::Vector2d p = middle + side * normal * d + u * along;
+            if (!walkable(ground_state, p)) continue;
+            const double cost = std::abs(dd) + std::abs(along);
+            if (cost < best) {
+              best = cost;
+              st.position = p;
+              found = true;
+            }
+          }
+        }
+      }
+      if (!found) continue;
+      const Eigen::Vector2d to = middle - st.position;
+      st.distance = to.norm();
+      st.heading = std::atan2(to.y(), to.x());
+      st.look_up = std::atan2(st.expected - config.phone_height, st.distance);
+      stations.push_back(st);
+    }
+  }
+  // Unknown first, then depth, then doubtful; longer runs first.
+  const auto rank = [](const std::string& r) { return r == "unknown" ? 0 : r == "depth" ? 1 : 2; };
+  std::stable_sort(stations.begin(), stations.end(), [&](const Station& a, const Station& b) {
+    if (rank(a.reason) != rank(b.reason)) return rank(a.reason) < rank(b.reason);
+    return a.s_to - a.s_from > b.s_to - b.s_from;
+  });
+  if (static_cast<int>(stations.size()) > config.max_stations) {
+    stations.resize(static_cast<std::size_t>(config.max_stations));
+  }
+  for (std::size_t k = 0; k < stations.size(); ++k) stations[k].id = "s" + std::to_string(k + 1);
+  return stations;
+}
+
 RooflineRay to_site(const RooflineRay& ray, const MapTransform& site_from_map) {
   RooflineRay r = ray;
   r.origin = site_from_map.apply(ray.origin);

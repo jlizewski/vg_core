@@ -175,6 +175,10 @@ def make_layers(ws: dashboard.Workspace) -> Path:
         "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m\n"
         "f1,0,0.5,traced,4.1,3.9,4.2,12,2,1.1\n"
         "f1,0.5,1,depth,1.1,0,0,0,0,1.1\n")
+    (layers / "structures" / "stations.csv").write_text(
+        "station,x,y,heading_deg,distance_m,look_up_deg,expected_m,facade,s_from_m,s_to_m,"
+        "reason\n"
+        "s1,0.5,1,90,4,32,4,f1,0,1,unknown\n")
     return layers
 
 
@@ -192,6 +196,9 @@ def test_site_overlays(tmp_path: Path):
     assert facade["id"] == "f1" and facade["a"] == [0.0, 5.0] and facade["height"] == 4.1
     assert [s["source"] for s in facade["stretches"]] == ["traced", "depth"]
     assert facade["stretches"][0]["hits"] == 12 and facade["stretches"][0]["walks"] == 2
+    [station] = o["stations"]
+    assert station["id"] == "s1" and station["facade"] == "f1" and station["reason"] == "unknown"
+    assert (station["x"], station["y"], station["heading_deg"]) == (0.5, 1.0, 90.0)
     g = o["guidance"]
     assert g["done"] is False and g["unknown_m2"] == 3.0
     assert [t["rank"] for t in g["targets"]] == [2, 1]  # In visiting order.

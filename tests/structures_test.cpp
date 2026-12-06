@@ -226,4 +226,53 @@ TEST(StructuresTest, EditsSetAHeightAlongAFacadeOrTakeOneOut) {
   std::filesystem::remove(file);
 }
 
+TEST(StructuresTest, StationsStandBackFromWhatsUnknownOnTheSitesGround) {
+  // The L-shaped wall with no rays and no depth: all unknown. The site's
+  // ground is south of the front wall (y < 5) and west of the side wall
+  // (x < 4); beyond them is outside.
+  const auto layer =
+      vg::estimate_structures(semantic_map(l_wall), flat(0.2), flat(0.0), {}, {}, {});
+  ASSERT_EQ(layer.facades.size(), 2u);
+  vg::HeightMap state = flat(0.0);
+  for (int y = 0; y < state.height; ++y) {
+    for (int x = 0; x < state.width; ++x) {
+      const Eigen::Vector2d p =
+          state.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) * state.cell_size;
+      state.heights[static_cast<std::size_t>(y * state.width + x)] = static_cast<float>(
+          p.y() < 4.8 && p.x() < 3.8 ? vg::GroundState::Measured : vg::GroundState::Outside);
+    }
+  }
+  const auto stations = vg::plan_stations(layer, state);
+  // The front wall (10 m) in runs of at most 6 m: two; the side (7.7 m): two.
+  ASSERT_EQ(stations.size(), 4u);
+  for (const auto& s : stations) {
+    EXPECT_EQ(s.reason, "unknown");
+    EXPECT_LT(s.position.y(), 4.8);  // On the site's side, on its ground.
+    EXPECT_LT(s.position.x(), 3.8);
+    EXPECT_NEAR(s.distance, 4.0, 1.5);  // As far back as it's assumed tall.
+    EXPECT_NEAR(s.look_up, std::atan2(4.0 - 1.5, s.distance), 1e-9);
+    if (s.facade == "f1") {
+      EXPECT_NEAR(s.heading, kPi / 2.0, 0.3);  // Looking north at the front wall.
+    } else {
+      EXPECT_NEAR(s.heading, 0.0, 0.3);  // Looking east at the side wall.
+    }
+  }
+  EXPECT_EQ(stations[0].id, "s1");
+
+  // Traced by two walks, tightly: nothing to do there.
+  std::vector<vg::WalkRooflines> walks(2);
+  walks[0].walk = "a";
+  walks[0].rays = rays_to_top(-1.0, -1.0, house);
+  walks[1].walk = "b";
+  walks[1].rays = rays_to_top(1.0, 0.0, house);
+  vg::StructureConfig config;
+  config.min_hits = 3;
+  const auto traced = vg::estimate_structures(semantic_map(l_wall), flat(0.2), flat(0.0), walks,
+                                              config, {});
+  for (const auto& s : vg::plan_stations(traced, state)) {
+    EXPECT_NE(s.facade, "f1") << "a station for the traced front wall, " << s.s_from << "-"
+                              << s.s_to << " m: " << s.reason;
+  }
+}
+
 }  // namespace

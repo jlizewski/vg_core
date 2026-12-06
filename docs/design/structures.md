@@ -159,6 +159,27 @@ and the boundary's). Noticed: a fence two cells thick can be found as two
 facades side by side (f1 and f3 on `yard-guided`); an edit along it sets
 both, but merging them is a follow-up.
 
+## 3.3: stations (2026-12-05)
+
+`plan_stations()`, run with the layer (`layers/structures/stations.csv`; on
+the dashboard's map, orange: the spot, a dashed line to the stretch it
+looks at, an arrow the way to face, and how far up to look). A station is
+planned for each run (up to 6 m, at least 1 m) of a facade's stretches that
+are **unknown**, from **depth** at 2 m or more (depth may have stopped
+short of the top), or **doubtful** (traced by one walk only, or spread
+over 0.5 m between quartiles). It stands about as far back as the stretch
+is expected to be tall (its height, or 4 m when unknown; 3 to 8 m), on the
+facade's side with the site's measured or filled ground, shifted up to a
+metre along the facade or nearer or farther if that spot isn't walkable;
+runs no spot fits get none. Ordered unknown first, then depth, then
+doubtful, longer runs first; at most 20.
+
+On the copy of `yard-guided`: five stations, all for short facades of
+unknown height at or past the boundary's corners (1.5-2.8 m long), 4 m
+back, looking up 32°. Its walks never mapped the house's wall as a facade
+(the house's top was seen by one 12-05 walk only, 3.1), so the house gets
+stations once a walk has gone along its wall.
+
 ## The structures layer
 
 As every layer (guided-mapping.md, *Layers*):
