@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 5
+#define VG_C_API_VERSION 6
 
 typedef int32_t vg_status;
 enum {
@@ -759,6 +759,43 @@ VG_API vg_status vg_structures_stretches(vg_structures* structures,
 /* The stations, most needed first; owned by the handle. */
 VG_API vg_status vg_structures_stations(const vg_structures* structures,
                                         const vg_structure_station** stations, size_t* count);
+
+/* ---- Canopy station ----------------------------------------------------- */
+
+/* A canopy station (include/vg_core/canopy_station.hpp, stage 4.4): the user
+ * looks up under a tree from a few spots around it. Followed live from the
+ * frames fed to it, in the AR session's world (no site needed): the spots
+ * stood at, and at each how much of the sky overhead was seen and how much
+ * of that is canopy. The station's recording, added to the site as a walk,
+ * is the evidence that counts. Since API version 6. */
+typedef struct vg_canopy_station vg_canopy_station;
+
+typedef struct vg_canopy_spot {
+  double position[3]; /* where the camera was when the spot began */
+  int32_t frames;     /* frames looking up from here */
+  double seen;        /* share of the sky overhead seen from here, 0..1 */
+  double cover;       /* of that, the share that is canopy (not sky), 0..1 */
+} vg_canopy_spot;
+
+typedef struct vg_canopy_station_state {
+  int32_t current;     /* the spot of the last frame (-1 before any) */
+  int32_t spots_done;  /* spots that have seen enough (done_seen) of the sky overhead */
+  int32_t spots_wanted;
+  int32_t done;        /* spots_done >= spots_wanted */
+  double min_elevation; /* the sky overhead: this far up and more (radians) */
+  double done_seen;     /* a spot has seen enough with this share of it */
+} vg_canopy_station_state;
+
+VG_API vg_status vg_canopy_station_new(vg_canopy_station** out);
+VG_API void vg_canopy_station_free(vg_canopy_station* station);
+/* A frame with labels (none: nothing), seen from world_from_camera (optical
+ * frame, z forward, in the walk's world). */
+VG_API vg_status vg_canopy_station_add_depth(vg_canopy_station* station,
+                                             const vg_depth_frame* frame,
+                                             const vg_pose* world_from_camera);
+/* The spots in the order stood at; owned by the handle until the next call. */
+VG_API vg_status vg_canopy_station_spots(vg_canopy_station* station, const vg_canopy_spot** spots,
+                                         size_t* count, vg_canopy_station_state* state);
 
 /* ---- Relocalization ---------------------------------------------------- */
 

@@ -972,3 +972,39 @@ TEST(CApi, StructuresAreDrawnInTheSessionsWorldWithItsStations) {
   EXPECT_EQ(stretches[0].live_hits, 0);
   vg_structures_free(structures);
 }
+
+TEST(CApi, CanopyStationFollowsTheSpotsLookingUp) {
+  vg_canopy_station* station = nullptr;
+  ASSERT_EQ(vg_canopy_station_new(&station), VG_OK) << vg_last_error();
+  const vg_canopy_spot* spots = nullptr;
+  std::size_t count = 9;
+  vg_canopy_station_state state{};
+  ASSERT_EQ(vg_canopy_station_spots(station, &spots, &count, &state), VG_OK);
+  EXPECT_EQ(count, 0u);
+  EXPECT_EQ(state.current, -1);
+  EXPECT_EQ(state.done, 0);
+  EXPECT_EQ(state.spots_wanted, 3);
+  EXPECT_DOUBLE_EQ(state.done_seen, 0.6);
+  // Looking straight up (optical z up) at sky, everywhere.
+  std::vector<float> depth(8 * 6, 0.0f);
+  std::vector<uint8_t> labels(8 * 6, VG_CLASS_SKY);
+  vg_depth_frame frame{};
+  frame.intrinsics = {8, 6, 3.0, 3.0, 4.0, 3.0};
+  frame.depth_m = depth.data();
+  frame.labels = labels.data();
+  // Unturned, the optical z (forward) is the world's z: straight up.
+  vg_pose pose{};
+  pose.orientation[3] = 1.0;
+  pose.position[0] = 2.0;
+  pose.position[2] = 1.5;
+  ASSERT_EQ(vg_canopy_station_add_depth(station, &frame, &pose), VG_OK) << vg_last_error();
+  ASSERT_EQ(vg_canopy_station_spots(station, &spots, &count, &state), VG_OK);
+  ASSERT_EQ(count, 1u);
+  EXPECT_EQ(state.current, 0);
+  EXPECT_EQ(spots[0].frames, 1);
+  EXPECT_DOUBLE_EQ(spots[0].position[0], 2.0);
+  EXPECT_DOUBLE_EQ(spots[0].cover, 0.0);
+  EXPECT_NEAR(state.min_elevation, 3.14159265358979323846 / 6.0, 1e-12);
+  EXPECT_EQ(vg_canopy_station_add_depth(station, nullptr, &pose), VG_ERROR_INVALID_ARGUMENT);
+  vg_canopy_station_free(station);
+}

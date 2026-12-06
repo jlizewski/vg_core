@@ -238,10 +238,9 @@ the sky) and builds them first; footprints wait for a site with a shed.
       dashboard's map. On yard-guided: five, for short unknown facades at
       the boundary's corners; the house's wall isn't a facade yet (no walk
       went along it).
-- [ ] 3.4, the phone: the structure station step, live tracing over the
-      camera, the extruded facade confirmed on the overlay. Core built
-      (2026-12-05): LiveRooflines, C API 5 (`vg_structures_*`); the app's
-      station step next (vg_flutter).
+- [x] ~~3.4, the phone: the structure station step~~ (2026-12-05): live
+      tracing over the camera (LiveRooflines, C API 5, vg_flutter's station
+      step).
 
 ## Next: stage 4, sun over the whole site (planning)
 
@@ -265,6 +264,12 @@ has none: its walks looked down); there's no skyline.
       day, a run placed in the yard, Sun check at 10-20 spots (in sun and
       in shade, under the trees and in the open), at two or three times of
       day; then pull the site (layers/sun/checks.csv).
+- [ ] 4.4 (first half), the canopy station (2026-12-06): `CanopyStation`,
+      C API 6 (`vg_canopy_station_*`); the phone's step (vg_flutter).
+      **Jacob**: on the sunny day of the sun checks, a canopy station under
+      each big tree (look up and turn a full circle, from three spots
+      around it), then add the run and pull the site; `vg site sun-check`
+      then says whether the canopy now agrees.
 - [ ] 4.2, the skyline from existing walks (offline).
 
 ## Follow-ups

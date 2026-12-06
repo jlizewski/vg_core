@@ -161,5 +161,21 @@ walks of one yard, the canopy from six predicted which of the seventh's
 upward pixels were sky better than a horizon profile: sky IoU from 30% to 53%
 under the canopy, and 62% to 74% near the house.
 
-The canopy isn't yet used as an occluder by the sun stage; see the
-[roadmap](../roadmap.md).
+### The canopy station
+
+Walks mostly look down, so the canopy is the least seen of what shades a
+site. At a **canopy station** (a step on the phone, stage 4.4) the user
+stands under a tree, looks up and turns a full circle, then does the same
+from two more spots around it, a metre and a half or more apart. Its frames
+add sky evidence like any walk's; looking up from several spots is what
+carves the hull: one spot's blocked rays say only that something is up
+there along them. On the phone, `CanopyStation` (`vg_core/canopy_station.hpp`,
+C API `vg_canopy_station_*`) follows it live: the spots stood at, and at
+each how much of the sky overhead (the dome over 30°, in 48 bins of equal
+area) was seen and how much of that is canopy. It's done with three spots
+that have each seen 60% of the dome.
+
+In a test (a 6 x 6 m canopy 6-8 m up), three spots' sweeps find the canopy
+over the tree's middle where walks looking down find none, but the hull is
+loose: 61% of its cells are over the tree, the rest along the blocked rays
+past it. More spots, and walks' frames looking sideways, carve the rest.
