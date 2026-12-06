@@ -193,6 +193,11 @@ class Site {
   // checks_result.csv, and how many each agrees with.
   SunCheck check_sun(std::ostream& log, const SiteSunConfig& config = {}) const;
 
+  // Everything the sun layer has shading the site (the surface, the
+  // structures' walls, the canopy), to cast rays through: what's mapped.
+  // Throws std::runtime_error without a ground layer.
+  OccluderRays occluders(const SiteSunConfig& config = {}) const;
+
   // The site in 3D. With a ground layer (make_ground_layer): its clean
   // ground ("ground": colored by the class seen from above where measured, a
   // lighter tint where filled, dark where covered, yellow over unknown holes,

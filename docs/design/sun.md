@@ -143,6 +143,55 @@ does. A loose hull from three spots (61% of its cells over the tree in a
 test): what the yard's stations and checks show decides whether the canopy
 needs more (depth beyond 3.5 m on the canopy's underside, more spots).
 
+## 4.2: the skyline from the existing walks (2026-12-06)
+
+`vg skyline <site> <out> --recordings DIR`: each walk replayed; in every
+labeled frame (one each 0.25 s), along every 4th image line running up the
+world, the sky from the frame's upper edge down to where it stops: a ray at
+the skyline's elevation in that direction from there. Each ray is tested
+against what the sun layer already has (`Site::occluders()`): cast 1.5°
+under the edge, is it blocked? If not, what's under the edge is missing from
+the site's model. Then coverage, agreement, placement and what the unmapped
+edges would take of the sun, at the site's middle (`rays.csv`, `spots.csv`,
+`horizon.csv`, `placed.csv`, `months.csv`). On the yard's three sites
+(`yard-guided`: five 11-18 walks; `yard`: three 11-09 walks; the 12-05
+`yard`: two relocalization walks with labels):
+
+- **Coverage depends on how the phone was held.** The 11-18 walks looked
+  down, as the tilt gauge asks: 29 usable edges in five walks (232 more were
+  mislabels over 3° under level, a bright path or wall labeled sky), a
+  horizon in 1 of 72 directions. The 11-09 walks, held higher, saw all 72;
+  the 12-05 walks 56 (50 with a horizon).
+- **A frame's edge often isn't the skyline.** Under a tree, the sky touching
+  the frame's top is a gap in the canopy (78° up), where another frame from
+  the same spot sees the horizon at 3°. The skyline at a spot is the lowest
+  edge seen there: per 1.5 m spot and 5° direction, the 12-05 walks' lowest
+  unmapped edges are low (4.3° median, 0.9-11.6° 10-90%); the 11-09 walks',
+  which looked up into the trees, 17° (4-53°): mostly canopy the site's
+  model misses.
+- **Agreement can't be measured from walks.** Two walks almost never looked
+  the same way from the same spot (2 spot-directions on 11-09, none on
+  12-05). Rays in the same direction from spots within 1 m: 3.9-4.1° apart
+  on 12-05 (median, between walks and within one), but 10-22° at the 90th
+  percentile.
+- **Crossing rays doesn't place the skyline.** Edges crossed by three rays
+  or more from spots 2 m apart, at consistent heights: 90% of them; with the
+  elevations shuffled, as many (5292 against 5103 on 11-09, 856 against 797
+  on 12-05). A tree's silhouette isn't a point seen from two places, and
+  there are too many rays for a crossing to mean anything.
+- **What it would take.** At the site's middle, under the 12-05 walks'
+  horizon: 0.3-1.3 hours a day (1.3 in December, 1.0 in January); 4-7 more
+  hours a day fall in directions no walk saw a horizon in.
+
+So the walks won't give the skyline: they look down, and where they look
+up they see the canopy. It takes a **skyline station** (4.4's second half):
+at two or three spots several metres apart, the phone held a little over
+level, turned a full circle, so every direction's lowest edge is seen from
+each spot; spots far apart that agree on a direction see something far
+(the far horizon); where they differ, the parallax says how near. 4.3 then
+uses those horizons, by direction and by the nearest station, beyond what's
+mapped.
+
 ## Rollout
 
 | # | Task | Done when |

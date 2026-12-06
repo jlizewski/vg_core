@@ -270,7 +270,15 @@ has none: its walks looked down); there's no skyline.
       each big tree (look up and turn a full circle, from three spots
       around it), then add the run and pull the site; `vg site sun-check`
       then says whether the canopy now agrees.
-- [ ] 4.2, the skyline from existing walks (offline).
+- [x] ~~4.2, the skyline from existing walks~~ (2026-12-06): `vg skyline`.
+      The walks don't give it: coverage depends on how the phone was held
+      (the 11-18 walks, looking down: 1 of 72 directions), a frame's edge
+      under a tree is a gap in the canopy, crossing rays places no better
+      than chance, and two walks rarely look the same way from the same
+      spot. The 12-05 walks' horizon is low (4° median): 0.3-1.3 h a day.
+- [ ] 4.4 (second half), the skyline station: two or three spots several
+      metres apart, the phone a little over level, a full circle at each.
+- [ ] 4.3, the skyline layer: the stations' horizons beyond what's mapped.
 
 ## Follow-ups
 
