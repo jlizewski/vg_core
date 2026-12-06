@@ -59,3 +59,4 @@ Phases, each useful on its own.
 | [Relocalization: placing a new run in the site (stage 5)](relocalization.md) | Accepted |
 | [The phone app, organized around the site](phone-app.md) | Built, but for Jacob's graphics (2.5f) and the 3D model over the camera (stretch) |
 | [Structures: facades and footprints (stage 3)](structures.md) | Accepted; 3.1 (rooflines from walks) done |
+| [Sun over the whole site (stage 4)](sun.md) | Draft |

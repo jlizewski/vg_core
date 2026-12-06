@@ -243,6 +243,20 @@ the sky) and builds them first; footprints wait for a site with a shed.
       (2026-12-05): LiveRooflines, C API 5 (`vg_structures_*`); the app's
       station step next (vg_flutter).
 
+## Next: stage 4, sun over the whole site (planning)
+
+Plan: [docs/design/sun.md](docs/design/sun.md) (Draft, 2026-12-06). One sun
+map for the site, by month, shaded by everything: what depth maps, the
+structures (3.6), the canopy, and the skyline beyond the boundary. Today
+there's a sun map per walk only; the canopy isn't used (and `yard-guided`
+has none: its walks looked down); there's no skyline.
+
+- [ ] **Jacob: the six decisions** in sun.md (by month; the canopy full
+      leaf until walks say otherwise; the skyline from walks first;
+      clear sky plus diffuse light; unknown counts as open, flagged; a
+      check by marking sun and shade).
+- [ ] 4.1, a site sun map from what the site has (can start now).
+
 ## Follow-ups
 
 Small things noticed along the way, not yet scheduled.
