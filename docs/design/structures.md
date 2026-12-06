@@ -143,8 +143,21 @@ their 0.5 m stretches, 23 traced, 104 from depth, 33 unknown. Where both
 exist, the traced heights sit 0.29 m below depth's (median; 0.32 m apart,
 most of it one fence), about the spread 3.1 found.
 
-Still to do for 3.2: the facades in the 3D model, and edits (a stretch's
-height, not a structure).
+**The second part (2026-12-05)**: the facades stand in the site's 3D model
+(`current/model.glb`, a `structures` part: each stretch a wall of its
+height on the ground, warm grey where traced or edited, lighter where from
+depth; unknown stretches aren't drawn), and two edits, kept in
+`layers/structures/edits.csv` with the others' ids: **structure_height**, a
+line along a wall with a height at each point (`x y h`; the stretches of
+facades running within 30 degrees of it, whose middles are within 0.75 m,
+take its height there, interpolated: a gable can be drawn as a line rising
+along the wall), and **not_structure**, an area (stretches in it are left
+out, and a facade with none left goes: a hedge, a mislabeled bed). Edits
+win over the walks. `vg site edit`, and the dashboard's edit menu (with a
+height box). Not yet on the phone (the C API's edit kinds are the ground's
+and the boundary's). Noticed: a fence two cells thick can be found as two
+facades side by side (f1 and f3 on `yard-guided`); an edit along it sets
+both, but merging them is a follow-up.
 
 ## The structures layer
 

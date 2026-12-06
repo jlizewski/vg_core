@@ -9,6 +9,7 @@
 #include <iterator>
 #include <limits>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 
@@ -419,25 +420,27 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
     rays += w.rays.size();
     walks.push_back(std::move(w));
   }
-  const StructureLayer layer = estimate_structures(semantic, ground, features, walks, config);
-
   const auto dir = dir_ / structure_layer_file::kDir;
+  const std::vector<GroundEdit> edits = load_ground_edits(dir / structure_layer_file::kEdits);
+  const StructureLayer layer =
+      estimate_structures(semantic, ground, features, walks, config, edits);
+
   std::filesystem::create_directories(dir);
-  std::size_t traced = 0, depth = 0, unknown = 0;
+  std::size_t traced = 0, depth = 0, unknown = 0, edited = 0;
   {
     std::ofstream out(dir / structure_layer_file::kFacades);
     out.imbue(std::locale::classic());
     out.precision(10);
-    out << "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_m,depth_m,unknown_m\n";
+    out << "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_or_edited_m,depth_m,unknown_m\n";
     for (std::size_t i = 0; i < layer.facades.size(); ++i) {
       const Facade& f = layer.facades[i];
       double top = 0.0, t = 0.0, d = 0.0, u = 0.0;
       for (const FacadeStretch& st : layer.stretches[i]) {
         const double len = st.s_to - st.s_from;
         top = std::max(top, st.height);
-        (st.source == FacadeStretch::Source::Traced  ? t
+        (st.source == FacadeStretch::Source::Unknown ? u
          : st.source == FacadeStretch::Source::Depth ? d
-                                                     : u) += len;
+                                                     : t) += len;
       }
       out << f.id << ',' << f.a.x() << ',' << f.a.y() << ',' << f.b.x() << ',' << f.b.y() << ','
           << f.length() << ',' << f.cells << ',' << top << ',' << t << ',' << d << ',' << u
@@ -448,15 +451,17 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
     std::ofstream out(dir / structure_layer_file::kStretches);
     out.imbue(std::locale::classic());
     out.precision(6);
-    out << "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m\n";
+    out << "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m,edit\n";
     for (std::size_t i = 0; i < layer.facades.size(); ++i) {
       for (const FacadeStretch& st : layer.stretches[i]) {
         out << layer.facades[i].id << ',' << st.s_from << ',' << st.s_to << ','
             << stretch_source_name(st.source) << ',' << st.height << ',' << st.q25 << ','
-            << st.q75 << ',' << st.hits << ',' << st.walks << ',' << st.depth_height << '\n';
-        (st.source == FacadeStretch::Source::Traced  ? traced
-         : st.source == FacadeStretch::Source::Depth ? depth
-                                                     : unknown) += 1;
+            << st.q75 << ',' << st.hits << ',' << st.walks << ',' << st.depth_height << ','
+            << st.edit << '\n';
+        (st.source == FacadeStretch::Source::Traced   ? traced
+         : st.source == FacadeStretch::Source::Depth  ? depth
+         : st.source == FacadeStretch::Source::Edited ? edited
+                                                      : unknown) += 1;
       }
     }
   }
@@ -466,12 +471,17 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
     out << "{\n  \"layer\": \"structures\",\n  \"facades\": " << layer.facades.size()
         << ",\n  \"walks_with_rooflines\": " << walks.size() << ",\n  \"rays\": " << rays
         << ",\n  \"stretch_m\": " << config.bin << ",\n  \"stretches\": {\"traced\": " << traced
-        << ", \"depth\": " << depth << ", \"unknown\": " << unknown << "}\n}\n";
+        << ", \"depth\": " << depth << ", \"edited\": " << edited << ", \"unknown\": "
+        << unknown << "},\n  \"edits\": " << edits.size() << ",\n  \"removed_facades\": "
+        << layer.removed.size() << "\n}\n";
   }
   log << "structures: " << layer.facades.size() << " facades from " << walks.size()
       << " walks' rooflines (" << rays << " rays); stretches of " << config.bin << " m: "
-      << traced << " traced, " << depth << " from depth, " << unknown << " unknown -> "
+      << traced << " traced, " << depth << " from depth, " << edited << " edited, " << unknown
+      << " unknown -> "
       << structure_layer_file::kDir << "/ (" << seconds_since(start) << " s)" << std::endl;
+  // The model shows the structures (model(): from the files just written).
+  write_model(log);
   return layer;
 }
 
@@ -931,7 +941,64 @@ std::vector<MeshPart> Site::model() const {
     kerb.mesh.indices.insert(kerb.mesh.indices.end(),
                              {base, base + 1, base + 2, base, base + 2, base + 3});
   }
-  return {ground_part, objects_part, parts[1], kerb};
+  // The structures: each stretch of each facade a wall of its height
+  // (layers/structures/), warm grey where traced or edited, lighter where
+  // from depth; unknown stretches aren't drawn.
+  MeshPart walls;
+  walls.name = "structures";
+  walls.double_sided = true;
+  {
+    std::map<std::string, std::pair<Eigen::Vector2d, Eigen::Vector2d>> ends;
+    std::ifstream facades(dir_ / structure_layer_file::kDir / structure_layer_file::kFacades);
+    std::string line;
+    std::getline(facades, line);  // Header.
+    while (std::getline(facades, line)) {
+      std::istringstream row(line);
+      row.imbue(std::locale::classic());
+      std::string id;
+      double ax = 0.0, ay = 0.0, bx = 0.0, by = 0.0;
+      char comma = 0;
+      if (std::getline(row, id, ',') && row >> ax >> comma >> ay >> comma >> bx >> comma >> by) {
+        ends[id] = {{ax, ay}, {bx, by}};
+      }
+    }
+    std::ifstream stretches(dir_ / structure_layer_file::kDir / structure_layer_file::kStretches);
+    std::getline(stretches, line);  // Header.
+    const Rgba known{176, 160, 146, 255};
+    const Rgba shallow{214, 206, 196, 255};
+    while (std::getline(stretches, line)) {
+      std::istringstream row(line);
+      row.imbue(std::locale::classic());
+      std::string id, from, to, source, height;
+      std::getline(row, id, ',');
+      std::getline(row, from, ',');
+      std::getline(row, to, ',');
+      std::getline(row, source, ',');
+      std::getline(row, height, ',');
+      const auto it = ends.find(id);
+      if (it == ends.end() || source == "unknown" || height.empty()) continue;
+      const double h = std::strtod(height.c_str(), nullptr);
+      if (!(h > 0.0)) continue;
+      const Eigen::Vector2d a = it->second.first;
+      const Eigen::Vector2d u = (it->second.second - a).normalized();
+      const Eigen::Vector2d p = a + u * std::strtod(from.c_str(), nullptr);
+      const Eigen::Vector2d q = a + u * std::strtod(to.c_str(), nullptr);
+      const float gp = ground_near(p);
+      const float gq = ground_near(q);
+      if (std::isnan(gp) || std::isnan(gq)) continue;
+      const auto base = static_cast<std::uint32_t>(walls.mesh.positions.size());
+      const Eigen::Vector3f p0(static_cast<float>(p.x()), static_cast<float>(p.y()), gp);
+      const Eigen::Vector3f q0(static_cast<float>(q.x()), static_cast<float>(q.y()), gq);
+      const Eigen::Vector3f up(0.0f, 0.0f, static_cast<float>(h));
+      walls.mesh.positions.insert(walls.mesh.positions.end(), {p0, q0, q0 + up, p0 + up});
+      const Eigen::Vector3f side = (q0 - p0).cross(up).normalized();
+      walls.mesh.normals.insert(walls.mesh.normals.end(), 4, side);
+      walls.mesh.colors.insert(walls.mesh.colors.end(), 4, source == "depth" ? shallow : known);
+      walls.mesh.indices.insert(walls.mesh.indices.end(),
+                                {base, base + 1, base + 2, base, base + 2, base + 3});
+    }
+  }
+  return {ground_part, objects_part, parts[1], kerb, walls};
 }
 
 void Site::write_model(std::ostream& log) const {

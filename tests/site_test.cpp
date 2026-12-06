@@ -461,9 +461,33 @@ TEST(SiteModelTest, ShowsTheGroundLayerWhatStandsOnItAndTheBoundary) {
     b << "x,y,edge,push_m\n0.1,0.1,structure,1\n3.9,0.1,structure,1\n3.9,3.9,assumed,1\n0.1,3.9,"
          "edited,0\n";
   }
+  // A facade along y = 3 with a traced stretch 2.5 m tall, one from depth
+  // (1 m) and one unknown (not drawn).
+  fs::create_directories(root / vg::structure_layer_file::kDir);
+  {
+    std::ofstream f(root / vg::structure_layer_file::kDir / vg::structure_layer_file::kFacades);
+    f << "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_or_edited_m,depth_m,unknown_m\n"
+         "f1,0.5,3,2,3,1.5,10,2.5,0.5,0.5,0.5\n";
+    std::ofstream s(root / vg::structure_layer_file::kDir / vg::structure_layer_file::kStretches);
+    s << "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m,edit\n"
+         "f1,0,0.5,traced,2.5,2.4,2.6,9,2,1,\n"
+         "f1,0.5,1,depth,1,0,0,0,0,1,\n"
+         "f1,1,1.5,unknown,0,0,0,0,0,0,\n";
+  }
 
   const std::vector<vg::MeshPart> parts = vg::Site(root).model();
-  ASSERT_EQ(parts.size(), 4u);
+  ASSERT_EQ(parts.size(), 5u);
+  EXPECT_EQ(parts[4].name, "structures");
+  // Two walls, standing on the ground (1 m): 2.5 m and 1 m tall.
+  const vg::Mesh& w = parts[4].mesh;
+  ASSERT_EQ(w.positions.size(), 8u);
+  float tallest = 0.0f;
+  for (const Eigen::Vector3f& p : w.positions) {
+    EXPECT_NEAR(p.y(), 3.0f, 1e-4);
+    EXPECT_GE(p.z(), 1.0f - 1e-4f);
+    tallest = std::max(tallest, p.z());
+  }
+  EXPECT_NEAR(tallest, 3.5f, 1e-4);
   EXPECT_EQ(parts[0].name, "ground");
   EXPECT_EQ(parts[1].name, "objects");
   EXPECT_EQ(parts[2].name, "canopy");

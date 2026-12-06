@@ -185,4 +185,45 @@ TEST(StructuresTest, RaysAreWhereStructureMeetsTheSky) {
   EXPECT_NEAR(moved.direction.y(), rays[0].direction.x(), 1e-9);
 }
 
+TEST(StructuresTest, EditsSetAHeightAlongAFacadeOrTakeOneOut) {
+  const auto semantic = semantic_map(l_wall);
+  const auto ground = flat(0.2);
+  const auto features = flat(0.0);
+  // The front wall (y = 5) is 3 m at x = -6 rising to 5 m at x = 4 (a
+  // gable seen from the side), by hand; the side wall (x = 4) isn't a
+  // structure at all (a hedge).
+  vg::GroundEdit height;
+  height.id = "edit-1";
+  height.kind = vg::GroundEdit::Kind::StructureHeight;
+  height.polygon = {{-6.0, 5.1}, {4.0, 5.1}};
+  height.heights = {3.0, 5.0};
+  vg::GroundEdit hedge;
+  hedge.id = "edit-2";
+  hedge.kind = vg::GroundEdit::Kind::NotStructure;
+  hedge.polygon = {{3.0, -4.0}, {5.0, -4.0}, {5.0, 4.6}, {3.0, 4.6}};
+  const auto layer = vg::estimate_structures(semantic, ground, features, {}, {}, {height, hedge});
+  ASSERT_EQ(layer.facades.size(), 1u);
+  ASSERT_EQ(layer.removed.size(), 1u);
+  const vg::Facade& front = layer.facades[0];
+  const Eigen::Vector2d u = (front.b - front.a).normalized();
+  for (const auto& st : layer.stretches[0]) {
+    EXPECT_EQ(st.source, vg::FacadeStretch::Source::Edited);
+    EXPECT_EQ(st.edit, "edit-1");
+    const double x = (front.a + u * 0.5 * (st.s_from + st.s_to)).x();
+    EXPECT_NEAR(st.height, 3.0 + 0.2 * (x + 6.0), 0.05) << "at x = " << x;
+  }
+
+  // Kept in edits.csv with their heights.
+  const auto file = std::filesystem::temp_directory_path() / "vg_structure_edits_test.csv";
+  vg::save_ground_edits({height, hedge}, file);
+  const auto back = vg::load_ground_edits(file);
+  ASSERT_EQ(back.size(), 2u);
+  EXPECT_EQ(back[0].kind, vg::GroundEdit::Kind::StructureHeight);
+  ASSERT_EQ(back[0].heights.size(), 2u);
+  EXPECT_DOUBLE_EQ(back[0].heights[1], 5.0);
+  EXPECT_EQ(back[1].kind, vg::GroundEdit::Kind::NotStructure);
+  EXPECT_TRUE(back[1].heights.empty());
+  std::filesystem::remove(file);
+}
+
 }  // namespace

@@ -346,8 +346,16 @@ std::string_view edit_kind_name(GroundEdit::Kind kind) {
       return "not_ground";
     case GroundEdit::Kind::Boundary:
       return "boundary";
+    case GroundEdit::Kind::StructureHeight:
+      return "structure_height";
+    case GroundEdit::Kind::NotStructure:
+      return "not_structure";
   }
   return "ground";
+}
+
+bool edit_is_line(GroundEdit::Kind kind) {
+  return kind == GroundEdit::Kind::Boundary || kind == GroundEdit::Kind::StructureHeight;
 }
 
 bool recorded_after(const std::string& recorded, const std::string& time) {
@@ -442,9 +450,14 @@ std::vector<GroundEdit> load_ground_edits(const std::filesystem::path& path) {
       edit.kind = GroundEdit::Kind::NotGround;
     } else if (fields[2] == "boundary") {
       edit.kind = GroundEdit::Kind::Boundary;
+    } else if (fields[2] == "structure_height") {
+      edit.kind = GroundEdit::Kind::StructureHeight;
+    } else if (fields[2] == "not_structure") {
+      edit.kind = GroundEdit::Kind::NotStructure;
     } else {
       throw std::runtime_error("ground edits: kind '" + fields[2] + "' in " + where +
-                               " (ground, not_ground or boundary)");
+                               " (ground, not_ground, boundary, structure_height or "
+                               "not_structure)");
     }
     std::istringstream vertices(fields[3]);
     std::string vertex;
@@ -453,12 +466,21 @@ std::vector<GroundEdit> load_ground_edits(const std::filesystem::path& path) {
       if (space == std::string::npos) {
         throw std::runtime_error("ground edits: vertex '" + vertex + "' in " + where + " (x y)");
       }
+      const std::string rest = vertex.substr(space + 1);
+      const std::size_t third = rest.find(' ');
       edit.polygon.emplace_back(parse_number(vertex.substr(0, space), where),
-                                parse_number(vertex.substr(space + 1), where));
+                                parse_number(rest.substr(0, third), where));
+      if (edit.kind == GroundEdit::Kind::StructureHeight) {
+        if (third == std::string::npos) {
+          throw std::runtime_error("ground edits: vertex '" + vertex + "' in " + where +
+                                   " (x y height)");
+        }
+        edit.heights.push_back(parse_number(rest.substr(third + 1), where));
+      }
     }
-    if (edit.polygon.size() < (edit.kind == GroundEdit::Kind::Boundary ? 2u : 3u)) {
-      throw std::runtime_error(edit.kind == GroundEdit::Kind::Boundary
-                                   ? "ground edits: a boundary line needs 2 points, in " + where
+    if (edit.polygon.size() < (edit_is_line(edit.kind) ? 2u : 3u)) {
+      throw std::runtime_error(edit_is_line(edit.kind)
+                                   ? "ground edits: a line needs 2 points, in " + where
                                    : "ground edits: an area needs 3 vertices, in " + where);
     }
     edit.note = line.substr(start);
@@ -476,6 +498,7 @@ void save_ground_edits(const std::vector<GroundEdit>& edits, const std::filesyst
     out << e.id << ',' << e.time << ',' << edit_kind_name(e.kind) << ',';
     for (std::size_t i = 0; i < e.polygon.size(); ++i) {
       out << (i > 0 ? ";" : "") << e.polygon[i].x() << ' ' << e.polygon[i].y();
+      if (i < e.heights.size()) out << ' ' << e.heights[i];
     }
     out << ',' << e.note << '\n';
   }

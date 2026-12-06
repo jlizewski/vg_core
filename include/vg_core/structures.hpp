@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "vg_core/ground_layer.hpp"
 #include "vg_core/height_map.hpp"
 #include "vg_core/registration.hpp"
 #include "vg_core/sensor_data.hpp"
@@ -32,6 +33,7 @@ inline constexpr const char* kDir = "layers/structures";
 inline constexpr const char* kFacades = "facades.csv";
 inline constexpr const char* kStretches = "stretches.csv";
 inline constexpr const char* kInfo = "layer.json";
+inline constexpr const char* kEdits = "edits.csv";
 }  // namespace structure_layer_file
 
 // A ray from a camera through a pixel where structure meets the sky above it.
@@ -115,6 +117,9 @@ struct StructureConfig {
   // Depth's height of a stretch: the highest feature within this of its
   // base line (m).
   double depth_reach = 0.4;
+  // A structure_height edit's line sets the stretches whose middle is within
+  // this of it (m).
+  double edit_reach = 0.75;
 };
 
 // One stretch of a facade.
@@ -123,18 +128,23 @@ struct FacadeStretch {
   double s_to = 0.0;
   // Where its height came from: traced (rooflines), depth (the features map:
   // the structure is within depth's reach), or unknown.
-  enum class Source { Traced, Depth, Unknown } source = Source::Unknown;
+  // edited: a structure_height edit set it (it wins over the walks).
+  enum class Source { Traced, Depth, Unknown, Edited } source = Source::Unknown;
   double height = 0.0;  // Over the ground at the base (m); 0 if unknown.
   double q25 = 0.0;     // Of the traced heights, when traced.
   double q75 = 0.0;
   std::size_t hits = 0;
   std::size_t walks = 0;  // Walks with a hit here.
   double depth_height = 0.0;  // Depth's, when it has one (0 if not).
+  std::string edit;  // The edit that set or removed it, if one did.
 };
 
 struct StructureLayer {
   std::vector<Facade> facades;
   std::vector<std::vector<FacadeStretch>> stretches;  // Per facade.
+  // Facades a not_structure edit took out whole (ids), and stretches it
+  // took out of the rest are left out of stretches.
+  std::vector<std::string> removed;
 };
 
 // A walk's rays, moved into the site frame.
@@ -147,10 +157,15 @@ struct WalkRooflines {
 // walk's rays (robust: the median), else depth's (features: height over the
 // terrain), else unknown. ground: the site's ground heights (the roofline's
 // height is over the ground at the base).
+// Edits (structure_height, not_structure; others are ignored) win: a
+// stretch within edit_reach of a structure_height line takes its height there
+// (interpolated along the line), and one whose middle is in a not_structure
+// area is left out.
 StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& ground,
                                    const HeightMap& features,
                                    const std::vector<WalkRooflines>& walks,
-                                   const StructureConfig& config = {});
+                                   const StructureConfig& config = {},
+                                   const std::vector<GroundEdit>& edits = {});
 
 // A ray moved by a site placement.
 RooflineRay to_site(const RooflineRay& ray, const MapTransform& site_from_map);

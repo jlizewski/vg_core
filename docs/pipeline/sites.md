@@ -290,7 +290,14 @@ ground layer (docs/design/structures.md):
 are traced, from depth and unknown), `stretches.csv` (each stretch: source,
 height, quartiles, hits, walks, depth's height) and `layer.json`. Walks
 built before rooflines.csv existed have none: rebuilt (`vg replay`), they
-do. The dashboard's map draws the facades colored by height.
+do. The dashboard's map draws the facades colored by height, and the site's
+3D model (`current/model.glb`) stands them as walls.
+
+Two edits correct it (layers/structures/edits.csv; `vg site edit`, the
+dashboard's edit menu): **structure_height**, a line along a wall with its
+height at each point (`"x y h;x y h"`), which sets the stretches of facades
+running along it within 0.75 m (*edited*); and **not_structure**, an area
+whose stretches are left out (a hedge, a mislabeled bed).
 
 ## Ground-fill guidance
 

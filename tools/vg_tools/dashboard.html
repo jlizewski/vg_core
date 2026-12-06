@@ -106,7 +106,9 @@
           </div>
           <div class="row" style="margin-top:8px">Edit
             <select id="editKind"><option value="">(none)</option><option value="not_ground">not ground (area)</option>
-              <option value="ground">ground (area)</option><option value="boundary">boundary (line)</option></select>
+              <option value="ground">ground (area)</option><option value="boundary">boundary (line)</option>
+              <option value="structure_height">structure height (line along a wall)</option><option value="not_structure">not a structure (area)</option></select>
+            <input id="editHeight" size="5" placeholder="height m" style="display:none" title="How tall what stands along the line is, over the ground (m)">
             <input id="editNote" size="22" placeholder="note (optional)">
             <button class="act" id="editDone" disabled>Save edit</button><button class="plain" id="editCancel">Clear</button>
             <span class="hint" id="editHint" style="margin:0"></span></div>
@@ -331,19 +333,28 @@ function renderLayers() {
 // --- Editing on the map ------------------------------------------------------------------------
 let draft = [];  // Points of the edit being drawn, site frame.
 const EDIT_HINT = { ground: "Click round the area that is ground, then Save.", not_ground: "Click round the area that isn't ground (something stands there), then Save.",
-                    boundary: "Click from a point on the boundary, along where it should run, to another point on it, then Save." };
+                    boundary: "Click from a point on the boundary, along where it should run, to another point on it, then Save.",
+                    structure_height: "Click along a wall or fence, type its height (m over the ground), then Save.",
+                    not_structure: "Click round what isn't a structure (a hedge, a bed), then Save." };
+const LINE_EDITS = new Set(["boundary", "structure_height"]);
 function updateEditBar() {
   const kind = $("editKind").value;
-  const need = kind === "boundary" ? 2 : 3;
-  $("editDone").disabled = !kind || draft.length < need;
+  const need = LINE_EDITS.has(kind) ? 2 : 3;
+  $("editHeight").style.display = kind === "structure_height" ? "" : "none";
+  const height = parseFloat($("editHeight").value);
+  $("editDone").disabled = !kind || draft.length < need ||
+    (kind === "structure_height" && !(height > 0 && height <= 50));
   $("editHint").textContent = kind ? `${EDIT_HINT[kind]} (${draft.length} points)` : "";
   $("map").style.cursor = kind ? "copy" : "crosshair";
 }
 $("editKind").onchange = () => { draft = []; updateEditBar(); drawMap(); };
+$("editHeight").oninput = updateEditBar;
 $("editCancel").onclick = () => { draft = []; updateEditBar(); drawMap(); };
 $("editDone").onclick = async () => {
   const kind = $("editKind").value;
-  await startJob("/api/edit", { site: currentSite().name, kind, points: draft, note: $("editNote").value });
+  const body = { site: currentSite().name, kind, points: draft, note: $("editNote").value };
+  if (kind === "structure_height") body.height = parseFloat($("editHeight").value);
+  await startJob("/api/edit", body);
   draft = []; $("editNote").value = ""; $("editKind").value = ""; updateEditBar();
 };
 $("map").onclick = (e) => {
@@ -525,11 +536,12 @@ function drawOverlays(ctx, scale, H) {
   }
   if (draft.length) {
     const kind = $("editKind").value;
-    ctx.strokeStyle = kind === "ground" ? "#2fbf5f" : kind === "not_ground" ? "#e0403a" : "#2878e6";
+    ctx.strokeStyle = kind === "ground" ? "#2fbf5f" : kind === "not_ground" || kind === "not_structure" ? "#e0403a"
+      : kind === "structure_height" ? "#ff9f1a" : "#2878e6";
     ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 3; ctx.setLineDash([6, 4]);
     ctx.beginPath();
     draft.forEach(([x, y], k) => { const [a, b] = at(x, y); k ? ctx.lineTo(a, b) : ctx.moveTo(a, b); });
-    if (kind !== "boundary" && draft.length > 2) ctx.closePath();
+    if (!LINE_EDITS.has(kind) && draft.length > 2) ctx.closePath();
     ctx.stroke(); ctx.setLineDash([]);
     for (const [x, y] of draft) { const [a, b] = at(x, y); ctx.beginPath(); ctx.arc(a, b, 4, 0, 2 * Math.PI); ctx.fill(); }
   }

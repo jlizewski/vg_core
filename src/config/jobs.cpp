@@ -1,6 +1,7 @@
 #include "vg_core/config/jobs.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <locale>
 #include <sstream>
 #include <iomanip>
@@ -155,8 +156,13 @@ std::string add_site_edit(const std::filesystem::path& site_dir, const std::stri
     e.kind = GroundEdit::Kind::NotGround;
   } else if (kind == "boundary") {
     e.kind = GroundEdit::Kind::Boundary;
+  } else if (kind == "structure_height") {
+    e.kind = GroundEdit::Kind::StructureHeight;
+  } else if (kind == "not_structure") {
+    e.kind = GroundEdit::Kind::NotStructure;
   } else {
-    throw ConfigError("edit: kind must be ground, not_ground or boundary, not '" + kind + "'");
+    throw ConfigError("edit: kind must be ground, not_ground, boundary, structure_height or "
+                      "not_structure, not '" + kind + "'");
   }
   std::istringstream vertices(points);
   for (std::string vertex; std::getline(vertices, vertex, ';');) {
@@ -168,21 +174,42 @@ std::string add_site_edit(const std::filesystem::path& site_dir, const std::stri
       throw ConfigError("edit: point '" + vertex + "' isn't `x y`");
     }
     e.polygon.emplace_back(x, y);
+    if (e.kind == GroundEdit::Kind::StructureHeight) {
+      double h = 0.0;
+      if (!(xy >> h)) {
+        throw ConfigError("edit: point '" + vertex + "' isn't `x y height`");
+      }
+      e.heights.push_back(h);
+    }
   }
   return add_site_edit(site_dir, std::move(e), log);
 }
 
 std::string add_site_edit(const std::filesystem::path& site_dir, GroundEdit e,
                           std::ostream& log) {
-  const bool line = e.kind == GroundEdit::Kind::Boundary;
+  const bool line = edit_is_line(e.kind);
+  const bool structure = e.kind == GroundEdit::Kind::StructureHeight ||
+                         e.kind == GroundEdit::Kind::NotStructure;
   for (const Eigen::Vector2d& p : e.polygon) {
     if (!p.allFinite()) {
       throw ConfigError("edit: a point isn't a number");
     }
   }
   if (e.polygon.size() < (line ? 2u : 3u)) {
-    throw ConfigError(line ? "edit: a boundary line needs at least 2 points"
+    throw ConfigError(line ? "edit: a line needs at least 2 points"
                            : "edit: an area needs at least 3 points");
+  }
+  if (e.kind == GroundEdit::Kind::StructureHeight) {
+    if (e.heights.size() != e.polygon.size()) {
+      throw ConfigError("edit: a structure height needs a height at every point");
+    }
+    for (const double h : e.heights) {
+      if (!std::isfinite(h) || h <= 0.0 || h > 50.0) {
+        throw ConfigError("edit: a structure's height must be over 0 and at most 50 m");
+      }
+    }
+  } else {
+    e.heights.clear();
   }
   if (e.note.find_first_of("\r\n") != std::string::npos) {
     throw ConfigError("edit: the note must be one line");
@@ -199,14 +226,17 @@ std::string add_site_edit(const std::filesystem::path& site_dir, GroundEdit e,
   time << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ");
   e.time = time.str();
 
-  // Ids run across both layers' edits.
+  // Ids run across the layers' edits.
   const auto ground_file = site_dir / ground_layer_file::kDir / ground_layer_file::kEdits;
   const auto boundary_file = site_dir / boundary_layer_file::kDir / boundary_layer_file::kEdits;
+  const auto structure_file =
+      site_dir / structure_layer_file::kDir / structure_layer_file::kEdits;
   std::vector<GroundEdit> ground = load_ground_edits(ground_file);
   std::vector<GroundEdit> boundary = load_ground_edits(boundary_file);
+  std::vector<GroundEdit> structures = load_ground_edits(structure_file);
   // One more than the highest, so an id is never reused after a delete.
   long highest = 0;
-  for (const auto* edits : {&ground, &boundary}) {
+  for (const auto* edits : {&ground, &boundary, &structures}) {
     for (const GroundEdit& existing : *edits) {
       if (existing.id.rfind("edit-", 0) == 0) {
         highest = std::max(highest, std::strtol(existing.id.c_str() + 5, nullptr, 10));
@@ -214,8 +244,8 @@ std::string add_site_edit(const std::filesystem::path& site_dir, GroundEdit e,
     }
   }
   e.id = "edit-" + std::to_string(highest + 1);
-  std::vector<GroundEdit>& into = line ? boundary : ground;
-  const auto& file = line ? boundary_file : ground_file;
+  std::vector<GroundEdit>& into = structure ? structures : line ? boundary : ground;
+  const auto& file = structure ? structure_file : line ? boundary_file : ground_file;
   into.push_back(e);
   std::filesystem::create_directories(file.parent_path());
   save_ground_edits(into, file);
@@ -228,7 +258,8 @@ std::string add_site_edit(const std::filesystem::path& site_dir, GroundEdit e,
 void delete_site_edit(const std::filesystem::path& site_dir, const std::string& id,
                       std::ostream& log) {
   for (const auto& file : {site_dir / ground_layer_file::kDir / ground_layer_file::kEdits,
-                           site_dir / boundary_layer_file::kDir / boundary_layer_file::kEdits}) {
+                           site_dir / boundary_layer_file::kDir / boundary_layer_file::kEdits,
+                           site_dir / structure_layer_file::kDir / structure_layer_file::kEdits}) {
     std::vector<GroundEdit> edits = load_ground_edits(file);
     const auto it =
         std::find_if(edits.begin(), edits.end(), [&](const GroundEdit& e) { return e.id == id; });

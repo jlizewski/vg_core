@@ -4,13 +4,16 @@
 //   vg_site maps <site_dir>
 //   vg_site ground <site_dir>
 //   vg_site structures <site_dir>
-//   vg_site edit <site_dir> ground|not_ground|boundary "x y;x y;..." [note]
+//   vg_site edit <site_dir> ground|not_ground|boundary|not_structure "x y;x y;..." [note]
+//   vg_site edit <site_dir> structure_height "x y h;x y h;..." [note]
 //   vg_site list <site_dir>
 //
-// edit adds a correction (an area that is or isn't ground, or a line the
-// boundary runs along instead, in the site frame) and remakes the layers. Edits
-// are kept in layers/ground/edits.csv and layers/boundary/edits.csv and win
-// over what walks measure; walks recorded later that disagree are reported.
+// edit adds a correction (an area that is or isn't ground, a line the
+// boundary runs along instead, a line along a wall with its height h over the
+// ground at each point, or an area with no structure, in the site frame) and
+// remakes the layers. Edits are kept in layers/ground/, layers/boundary/ and
+// layers/structures/edits.csv and win over what walks measure; walks recorded
+// later that disagree with a ground edit are reported.
 //
 // ground builds the site's ground layer (layers/ground/, see
 // vg_core/ground_layer.hpp): every visit's ground combined, with the edits in
@@ -51,7 +54,9 @@ int usage(const vg::config::ParamSet& params) {
                "       vg_site ground <site_dir>\n"
                "       vg_site localizability <site_dir>\n"
                "       vg_site structures <site_dir>\n"
-               "       vg_site edit <site_dir> ground|not_ground|boundary \"x y;x y;...\" [note]\n"
+               "       vg_site edit <site_dir> ground|not_ground|boundary|not_structure "
+               "\"x y;x y;...\" [note]\n"
+               "       vg_site edit <site_dir> structure_height \"x y h;x y h;...\" [note]\n"
                "       vg_site delete-edit <site_dir> <edit_id>\n"
                "       vg_site list <site_dir>\n"
             << params.flags_help();

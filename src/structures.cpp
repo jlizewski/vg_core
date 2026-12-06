@@ -3,6 +3,7 @@
 #include <Eigen/Eigenvalues>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <fstream>
 #include <locale>
 #include <map>
@@ -269,16 +270,60 @@ const char* stretch_source_name(FacadeStretch::Source source) {
       return "traced";
     case FacadeStretch::Source::Depth:
       return "depth";
+    case FacadeStretch::Source::Edited:
+      return "edited";
     case FacadeStretch::Source::Unknown:
       break;
   }
   return "unknown";
 }
 
+namespace {
+
+bool inside(const std::vector<Eigen::Vector2d>& polygon, const Eigen::Vector2d& p) {
+  bool in = false;
+  for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+    const Eigen::Vector2d& a = polygon[i];
+    const Eigen::Vector2d& b = polygon[j];
+    if ((a.y() > p.y()) != (b.y() > p.y()) &&
+        p.x() < (b.x() - a.x()) * (p.y() - a.y()) / (b.y() - a.y()) + a.x()) {
+      in = !in;
+    }
+  }
+  return in;
+}
+
+// The nearest point to p of the polyline's segments running within 30
+// degrees of direction u (a facade's: a line drawn along one wall doesn't set
+// the wall it meets at a corner): its distance (infinite if none), and the
+// height there, interpolated between the points' heights.
+std::pair<double, double> nearest_on(const GroundEdit& line, const Eigen::Vector2d& p,
+                                     const Eigen::Vector2d& u) {
+  constexpr double kCos30 = 0.8660254037844386;
+  double best = std::numeric_limits<double>::infinity();
+  double height = 0.0;
+  for (std::size_t i = 0; i + 1 < line.polygon.size(); ++i) {
+    const Eigen::Vector2d a = line.polygon[i];
+    const Eigen::Vector2d e = line.polygon[i + 1] - a;
+    const double len2 = e.squaredNorm();
+    if (len2 <= 0.0 || std::abs(e.dot(u)) < kCos30 * std::sqrt(len2)) continue;
+    const double w = std::clamp((p - a).dot(e) / len2, 0.0, 1.0);
+    const double d = (a + w * e - p).norm();
+    if (d < best) {
+      best = d;
+      height = line.heights[i] + w * (line.heights[i + 1] - line.heights[i]);
+    }
+  }
+  return {best, height};
+}
+
+}  // namespace
+
 StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& ground,
                                    const HeightMap& features,
                                    const std::vector<WalkRooflines>& walks,
-                                   const StructureConfig& config) {
+                                   const StructureConfig& config,
+                                   const std::vector<GroundEdit>& edits) {
   StructureLayer layer;
   layer.facades = find_facades(semantic, config.facades);
   // Per facade, per stretch: heights over the ground, and which walks.
@@ -335,9 +380,36 @@ StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& g
         st.source = FacadeStretch::Source::Depth;
         st.height = st.depth_height;
       }
-      stretches.push_back(st);
+      // The edits win: a height drawn along the facade, or no structure.
+      const Eigen::Vector2d middle = f.a + u * 0.5 * (st.s_from + st.s_to);
+      bool removed = false;
+      for (const GroundEdit& e : edits) {
+        if (e.kind == GroundEdit::Kind::NotStructure && e.polygon.size() >= 3 &&
+            inside(e.polygon, middle)) {
+          removed = true;
+        } else if (e.kind == GroundEdit::Kind::StructureHeight && e.polygon.size() >= 2 &&
+                   e.heights.size() == e.polygon.size()) {
+          const auto [d, h] = nearest_on(e, middle, u);
+          if (d <= config.edit_reach) {
+            st.source = FacadeStretch::Source::Edited;
+            st.height = h;
+            st.edit = e.id;
+          }
+        }
+      }
+      if (!removed) stretches.push_back(st);
+    }
+    if (stretches.empty()) {
+      layer.removed.push_back(f.id);
     }
     layer.stretches.push_back(std::move(stretches));
+  }
+  // Facades a not_structure edit took out whole go.
+  for (std::size_t i = layer.facades.size(); i-- > 0;) {
+    if (layer.stretches[i].empty()) {
+      layer.facades.erase(layer.facades.begin() + static_cast<std::ptrdiff_t>(i));
+      layer.stretches.erase(layer.stretches.begin() + static_cast<std::ptrdiff_t>(i));
+    }
   }
   return layer;
 }

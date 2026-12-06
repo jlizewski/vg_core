@@ -273,7 +273,7 @@ def _read_edits(path: Path) -> list[dict]:
         points = []
         for vertex in parts[3].split(";"):
             xy = vertex.split()
-            if len(xy) == 2:
+            if len(xy) >= 2:  # x y, or x y height (structure_height).
                 points.append([float(xy[0]), float(xy[1])])
         edits.append({"id": parts[0], "time": parts[1], "kind": parts[2], "points": points,
                       "note": parts[4] if len(parts) > 4 else ""})
@@ -338,7 +338,7 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
         structures.append({"id": r["id"], "a": [ax, ay], "b": [bx, by], "length": length,
                            "height": height, "stretches": stretches.get(r["id"], [])})
     edits = []
-    for layer in ("ground", "boundary"):
+    for layer in ("ground", "boundary", "structures"):
         for e in _read_edits(layers / layer / "edits.csv"):
             edits.append({**e, "layer": layer, "review": reviews.get(e["id"])})
     return {
@@ -352,12 +352,14 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
     }
 
 
-EDIT_KINDS = {"ground": 3, "not_ground": 3, "boundary": 2}
+EDIT_KINDS = {"ground": 3, "not_ground": 3, "boundary": 2, "structure_height": 2,
+              "not_structure": 3}
 
 
 def start_site_edit(ws: Workspace, jobs: Jobs, site: str, kind: str, points: list,
-                    note: str) -> Job:
-    """vg site edit: adds an area (ground, not_ground) or a boundary line,
+                    note: str, height: float | None = None) -> Job:
+    """vg site edit: adds an area (ground, not_ground, not_structure) or a line
+    (boundary; structure_height, with the height in m of what stands along it),
     points [[x, y], ...] in the site frame, then remakes the layers."""
     base = ws.site(site)
     if kind not in EDIT_KINDS:
@@ -368,7 +370,13 @@ def start_site_edit(ws: Workspace, jobs: Jobs, site: str, kind: str, points: lis
     if not all(math.isfinite(v) for p in pts for v in p):
         raise ValueError("bad point")
     note = " ".join(str(note).split())  # One line.
-    text = ";".join(f"{x:.3f} {y:.3f}" for x, y in pts)
+    if kind == "structure_height":
+        h = float(height) if height is not None else math.nan
+        if not math.isfinite(h) or not 0 < h <= 50:
+            raise ValueError("a structure height needs a height over 0 and at most 50 m")
+        text = ";".join(f"{x:.3f} {y:.3f} {h:.3f}" for x, y in pts)
+    else:
+        text = ";".join(f"{x:.3f} {y:.3f}" for x, y in pts)
     args = ["site", "edit", str(base), kind, text]
     if note:
         args.append(note)
@@ -635,7 +643,8 @@ def make_handler(ws: Workspace, jobs: Jobs):
                     job = start_stats(ws, jobs, body["recording"])
                 elif url.path == "/api/edit":
                     job = start_site_edit(ws, jobs, body["site"], body["kind"],
-                                          list(body["points"]), body.get("note", ""))
+                                          list(body["points"]), body.get("note", ""),
+                                          body.get("height"))
                 elif url.path == "/api/edit/delete":
                     job = delete_site_edit(ws, jobs, body["site"], body["id"])
                 elif url.path == "/api/foxglove":
