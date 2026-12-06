@@ -15,6 +15,7 @@
 #include "vg_core/io/session_reader.hpp"
 #include "vg_core/map_package.hpp"
 #include "vg_core/pose_jumps.hpp"
+#include "vg_core/skyline.hpp"
 #include "vg_core/structures.hpp"
 
 namespace vg::io {
@@ -51,6 +52,7 @@ BuildSummary build_map_package(const std::filesystem::path& session,
   Eigen::Isometry3d body_from_camera = Eigen::Isometry3d::Identity();
   SkyEvidence sky(options.sky.cell_size);
   std::vector<RooflineRay> rooflines;
+  std::vector<SkylineRay> skyline;
   const std::size_t messages = play(
       reader,
       [&](const SessionMessage& m) {
@@ -110,6 +112,13 @@ BuildSummary build_map_package(const std::filesystem::path& session,
                         ? static_cast<double>(timestamp_of(m) - *first_reading) * 1e-9
                         : 0.0;
               rooflines.push_back(r);
+            }
+            for (SkylineRay r :
+                 skyline_rays(depth->frame, poses.back().world_from_frame * body_from_camera)) {
+              r.t = first_reading
+                        ? static_cast<double>(timestamp_of(m) - *first_reading) * 1e-9
+                        : 0.0;
+              skyline.push_back(r);
             }
           }
           frames_with_confidence += depth->frame.confidence.empty() ? 0 : 1;
@@ -237,6 +246,11 @@ BuildSummary build_map_package(const std::filesystem::path& session,
     save_roofline_rays(rooflines, dir / package_file::kRooflines);
     log << "rooflines: " << rooflines.size() << " rays where structure meets the sky -> "
         << package_file::kRooflines << '\n';
+  }
+  if (!skyline.empty()) {
+    save_skyline_rays(skyline, dir / package_file::kSkyline);
+    log << "skyline: " << skyline.size() << " rays at the sky's lowest edge -> "
+        << package_file::kSkyline << '\n';
   }
   if (!sky.empty()) {
     save_sky(sky, dir / package_file::kSky);

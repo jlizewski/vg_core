@@ -66,6 +66,7 @@
 #include "vg_core/pose_jumps.hpp"
 #include "vg_core/semantics.hpp"
 #include "vg_core/site.hpp"
+#include "vg_core/skyline.hpp"
 #include "vg_core/solar.hpp"
 
 namespace {
@@ -222,7 +223,7 @@ int main(int argc, char** argv) {
       std::optional<vg::Timestamp> first;
       double last_t = -1e9;
       Eigen::Isometry3d body_from_camera = Eigen::Isometry3d::Identity();
-      std::size_t labeled = 0, used = 0, with_sky = 0, off_frame = 0;
+      std::size_t labeled = 0, used = 0, with_sky = 0;
       const std::size_t before = rays.size();
       vg::io::PlaybackOptions playback;
       playback.rate = 0.0;
@@ -246,77 +247,43 @@ int main(int argc, char** argv) {
               if (t - last_t < every) return true;
               last_t = t;
               ++used;
-              const auto& k = f.intrinsics;
               const auto sky = static_cast<std::uint8_t>(vg::SemanticClass::Sky);
-              const auto unknown = static_cast<std::uint8_t>(vg::SemanticClass::Unknown);
-              bool any_sky = false;
-              for (const auto l : f.labels) any_sky = any_sky || l == sky;
-              if (!any_sky) return true;
+              if (std::find(f.labels.begin(), f.labels.end(), sky) == f.labels.end()) return true;
               ++with_sky;
               const Eigen::Isometry3d site_from_camera =
                   site_from_world * pose->world_from_frame * body_from_camera;
-              // The world's up in the image: along columns or rows, and which way.
-              const Eigen::Vector3d up = site_from_camera.linear().transpose() * Eigen::Vector3d::UnitZ();
-              const bool columns = std::abs(up.y()) >= std::abs(up.x());
-              const int up_sign = (columns ? up.y() : up.x()) > 0.0 ? 1 : -1;
-              const int lines = columns ? k.width : k.height;
-              const int length = columns ? k.height : k.width;
-              const auto pixel = [&](int line, int i) {
-                // i counts up the world from the line's bottom end.
-                const int along = up_sign > 0 ? i : length - 1 - i;
-                return columns ? std::pair{line, along} : std::pair{along, line};
-              };
-              for (int line = stride / 2; line < lines; line += stride) {
-                // The sky from the frame's upper edge down: where it stops.
-                // (Sky not at the upper edge is a gap in a canopy, or a
-                // mislabel: a bright wall.)
-                {
-                  const auto [ut, vt] = pixel(line, length - 1);
-                  if (f.labels[f.index(ut, vt)] != sky) continue;
+              vg::SkylineConfig config;
+              config.stride = stride;
+              config.depth_reach = depth_reach;
+              config.min_elevation_deg = -90.0;  // Counted, then left out, below.
+              for (const vg::SkylineRay& edge : vg::skyline_rays(f, site_from_camera, config)) {
+                Ray r;
+                r.walk = w;
+                r.t = t;
+                r.origin = edge.origin;
+                r.direction = edge.direction;
+                const Eigen::Vector3d enu = geo->enu_from_world(r.direction);
+                r.azimuth = std::fmod(std::atan2(enu.x(), enu.y()) / kDeg + 360.0, 360.0);
+                r.elevation = edge.elevation_deg();
+                r.under = edge.under;
+                r.near = edge.near;
+                // Mapped: the site's occluders block a ray a little under it.
+                const double h = std::hypot(r.direction.x(), r.direction.y());
+                if (h > 1e-6) {
+                  const double e = (r.elevation - under_edge) * kDeg;
+                  const Eigen::Vector3d lower(r.direction.x() / h * std::cos(e),
+                                              r.direction.y() / h * std::cos(e), std::sin(e));
+                  r.mapped = occluders.blocked(r.origin, lower);
                 }
-                for (int i = length - 2; i >= 0; --i) {
-                  const auto [u, v] = pixel(line, i + 1);
-                  const auto [ub, vb] = pixel(line, i);
-                  const std::uint8_t below = f.labels[f.index(ub, vb)];
-                  if (below == sky) {
-                    if (i == 0) ++off_frame;  // Sky down to the frame's edge.
-                    continue;
-                  }
-                  if (below == unknown) break;
-                  Ray r;
-                  r.walk = w;
-                  r.t = t;
-                  r.origin = site_from_camera.translation();
-                  // Between the two pixels.
-                  const double pu = (u + ub) / 2.0 + 0.5, pv = (v + vb) / 2.0 + 0.5;
-                  r.direction = (site_from_camera.linear() *
-                                 Eigen::Vector3d((pu - k.cx) / k.fx, (pv - k.cy) / k.fy, 1.0))
-                                    .normalized();
-                  const Eigen::Vector3d enu = geo->enu_from_world(r.direction);
-                  r.azimuth = std::fmod(std::atan2(enu.x(), enu.y()) / kDeg + 360.0, 360.0);
-                  r.elevation = std::asin(std::clamp(r.direction.z(), -1.0, 1.0)) / kDeg;
-                  r.under = below;
-                  const float d = f.depth.empty() ? 0.0f : f.depth[f.index(ub, vb)];
-                  r.near = std::isfinite(d) && d > 0.0f && d <= depth_reach;
-                  // Mapped: the site's occluders block a ray a little under it.
-                  const double h = std::hypot(r.direction.x(), r.direction.y());
-                  if (h > 1e-6) {
-                    const double e = (r.elevation - under_edge) * kDeg;
-                    const Eigen::Vector3d lower(r.direction.x() / h * std::cos(e),
-                                                r.direction.y() / h * std::cos(e), std::sin(e));
-                    r.mapped = occluders.blocked(r.origin, lower);
-                  }
-                  rays.push_back(r);
-                  break;
-                }
+                rays.push_back(r);
               }
             }
             return true;
           },
           playback);
       std::cout << walk << ": " << labeled << " labeled frames, " << used << " used, "
-                << with_sky << " with sky; " << rays.size() - before << " skyline rays, "
-                << off_frame << " lines with sky to the frame's lower edge" << std::endl;
+                << with_sky << " with sky; " << rays.size() - before << " skyline rays"
+                << std::endl;
     }
     if (rays.empty()) {
       std::cout << "no skyline rays" << std::endl;
