@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <sstream>
 
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/site.hpp"
@@ -115,6 +116,51 @@ TEST_F(SiteSunTest, AWallShadesTheGroundNorthOfItInWinterNotInSummer) {
     EXPECT_TRUE(fs::is_regular_file(root_ / "layers" / "sun" / f)) << f;
   }
   EXPECT_NE(log.str().find("sun: "), std::string::npos);
+}
+
+TEST_F(SiteSunTest, SunChecksSayWhichOccludersAgreeWithWhatTheUserSaw) {
+  // The wall scene: flat ground, a 2.5 m wall along x = 5 (north of it is
+  // x < 5: the site's x points south).
+  const double cell = 0.1524;
+  const int n = 66;
+  auto ground = flat(n, cell, 0.0, {0.0, 0.0});
+  auto surface = ground;
+  for (int y = 0; y < n; ++y) {
+    for (int x = 0; x < n; ++x) {
+      if (std::abs((x + 0.5) * cell - 5.0) < 0.15) {
+        surface.heights[static_cast<std::size_t>(y * n + x)] = 2.5f;
+      }
+    }
+  }
+  fs::create_directories(root_ / "layers" / "ground");
+  fs::create_directories(root_ / "layers" / "sun");
+  fs::create_directories(root_ / "current");
+  vg::save_height_map(ground, root_ / "layers" / "ground" / "ground.asc");
+  vg::save_height_map(surface, root_ / "current" / "surface.asc");
+  // The phone's AR session, placed in the site where its world is the site's.
+  vg::Site(root_).place_tracking_frame("run-1", vg::MapTransform{});
+  // December 15 2026 at local noon (17:00 UTC): 1 m north of the wall, 1 m
+  // up, the user saw shade; 1 m south of it, sun. And one in a session the
+  // site doesn't know.
+  const double noon = 1797354000.0;  // 2026-12-15T17:00:00Z
+  std::ofstream(root_ / "layers" / "sun" / "checks.csv")
+      << "time_utc_s,tracking_frame,x,y,z,observed,note\n"
+      << std::fixed << noon << ",run-1,4,5,1,shade,by the wall, north\n"
+      << noon << ",run-1,6,5,1,sun,\n"
+      << noon << ",other,6,5,1,sun,\n";
+  std::ostringstream log;
+  const vg::SunCheck check = vg::Site(root_).check_sun(log);
+  EXPECT_EQ(check.checks, 3u);
+  EXPECT_EQ(check.placed, 2u);
+  EXPECT_EQ(check.agree[0], 1u);  // Open sky: sun everywhere, wrong north of the wall.
+  EXPECT_EQ(check.agree[1], 2u);  // With the surface (the wall): both right.
+  EXPECT_EQ(check.agree[3], 2u);
+  std::ifstream result(root_ / "layers" / "sun" / "checks_result.csv");
+  std::string header, first;
+  std::getline(result, header);
+  std::getline(result, first);
+  EXPECT_NE(first.find("shade,"), std::string::npos) << first;
+  EXPECT_NE(first.find("by the wall, north"), std::string::npos) << first;
 }
 
 }  // namespace

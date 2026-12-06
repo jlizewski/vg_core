@@ -364,6 +364,20 @@ HeightMap compute_sky_view(const HeightMap& heights, const std::vector<Eigen::Ve
   return out;
 }
 
+struct OccluderRays::Impl {
+  OccluderGrid grid;
+};
+
+OccluderRays::OccluderRays(const std::vector<Eigen::Vector3i>& voxels, double voxel_size)
+    : impl_(std::make_unique<Impl>(Impl{OccluderGrid(voxels, voxel_size)})) {}
+OccluderRays::~OccluderRays() = default;
+OccluderRays::OccluderRays(OccluderRays&&) noexcept = default;
+OccluderRays& OccluderRays::operator=(OccluderRays&&) noexcept = default;
+
+bool OccluderRays::blocked(const Eigen::Vector3d& point, const Eigen::Vector3d& dir) const {
+  return impl_->grid.blocked(point, dir);
+}
+
 SunMapConfig sun_map_config_for_year(int year, double time_step) {
   SunMapConfig config;
   config.start_time = unix_time_of_year_start(year);

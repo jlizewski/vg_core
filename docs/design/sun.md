@@ -114,6 +114,21 @@ an enclosed yard loses the low sun. So the canopy is both what shades most
 and what's least known; the canopy station (4.4) and the check against the
 sun (4.6) matter more than the skyline for this yard.
 
+## 4.6: the sun check (2026-12-06, built ahead of 4.2-4.5)
+
+4.1 showed the canopy decides most and is known least, so the check comes
+first. On the phone (vg_flutter), with the run placed in the site, **Sun
+check** asks "is the sun shining on the phone right now?" and records, in
+`layers/sun/checks.csv`, when (UTC), the AR session's tracking frame, where
+the phone was in its world, and the answer. `vg site sun-check` places each
+check in the site (by its session's placement), casts its ray to the sun at
+that moment through the occluders added one kind at a time (exactly the sun
+layer's), and says how many checks each agrees with (`checks_result.csv`
+per check). Which of open sky, the surface, the structures and the canopy
+agrees best says which to trust, and which site's canopy is right. The
+point is the phone itself (unambiguous: is the sun on it?), not the ground
+under it (the user's own shadow is there).
+
 ## Rollout
 
 | # | Task | Done when |

@@ -113,6 +113,16 @@ bed's), else on the ground. The site is placed on the Earth by the walk
 with the surest GPS heading. Clear sky; beyond what's mapped, open. See
 [design/sun.md](../design/sun.md).
 
+### The sun check
+
+`vg site sun-check` reads `layers/sun/checks.csv` (`time_utc_s,
+tracking_frame,x,y,z,observed,note`: the phone's Sun check, the position in
+its AR session's world, observed `sun` or `shade`), places each check by its
+session's placement in the site, and casts its ray to the sun at that time
+through the sun layer's occluders added one kind at a time. Writes
+`checks_result.csv` (per check, the prediction with each) and logs how many
+each agrees with.
+
 ## Sky and canopy
 
 Phone depth reaches about 3.5 m, but a tree canopy or a roofline 6–15 m up
