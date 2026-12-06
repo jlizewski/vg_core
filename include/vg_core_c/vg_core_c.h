@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 4
+#define VG_C_API_VERSION 5
 
 typedef int32_t vg_status;
 enum {
@@ -699,6 +699,66 @@ VG_API vg_status vg_site_overlay_boundary(const vg_site_overlay* overlay,
 VG_API vg_status vg_site_overlay_cells(const vg_site_overlay* overlay,
                                        const vg_overlay_cell** cells, size_t* count,
                                        double* cell_size, double* yaw);
+
+/* ---- Structures --------------------------------------------------------- */
+
+/* A site's structures (include/vg_core/structures.hpp, stage 3): its facades
+ * (walls and fences) in stretches with heights, and the stations to trace
+ * the unknown or doubtful ones from, in the world frame of the AR session
+ * being recorded (placed as live guidance is), with the heights traced live
+ * from the frames fed to it: to draw the roofline over the camera while the
+ * user pans along it at a station. The station's recording, added to the
+ * site as a walk, is the evidence that counts. Since API version 5. */
+typedef struct vg_structures vg_structures;
+
+/* Where a stretch's height came from. */
+enum {
+  VG_STRETCH_TRACED = 0,
+  VG_STRETCH_DEPTH = 1,
+  VG_STRETCH_UNKNOWN = 2,
+  VG_STRETCH_EDITED = 3
+};
+
+typedef struct vg_structure_stretch {
+  int32_t facade;          /* index of its facade */
+  double from[3], to[3];   /* its base line's ends, on the ground */
+  double height;           /* the layer's (m over the ground; 0 if unknown) */
+  int32_t source;          /* VG_STRETCH_* */
+  int32_t live_hits;       /* rays of the frames fed that met it */
+  double live_height;      /* their median (0 without) */
+} vg_structure_stretch;
+
+/* Why a station is there. */
+enum { VG_STATION_UNKNOWN = 0, VG_STATION_DEPTH = 1, VG_STATION_DOUBTFUL = 2 };
+
+typedef struct vg_structure_station {
+  int32_t facade;        /* the facade it looks at */
+  double position[3];    /* where to stand, on the ground */
+  double heading;        /* to face: radians counter-clockwise from the world's x */
+  double target[3];      /* the middle of the stretch it looks at, on the ground */
+  double distance;       /* to it (m) */
+  double look_up;        /* how far up to look at its expected top (radians) */
+  double expected;       /* the height expected (m) */
+  double s_from, s_to;   /* the run of the facade it looks at (m along it) */
+  int32_t reason;        /* VG_STATION_* */
+} vg_structure_station;
+
+/* For the site in site_dir (its structures layer as last made) and the
+ * tracking frame of the walk being recorded. VG_ERROR_FAILED, saying why,
+ * without facades or a placement. */
+VG_API vg_status vg_structures_open(const char* site_dir, const char* tracking_frame,
+                                    vg_structures** out);
+VG_API void vg_structures_free(vg_structures* structures);
+/* A frame with labels (none: nothing traced), seen from world_from_camera
+ * (optical frame, z forward, in the walk's world). */
+VG_API vg_status vg_structures_add_depth(vg_structures* structures, const vg_depth_frame* frame,
+                                         const vg_pose* world_from_camera);
+/* Every stretch of every facade; owned by the handle until the next call. */
+VG_API vg_status vg_structures_stretches(vg_structures* structures,
+                                         const vg_structure_stretch** stretches, size_t* count);
+/* The stations, most needed first; owned by the handle. */
+VG_API vg_status vg_structures_stations(const vg_structures* structures,
+                                        const vg_structure_station** stations, size_t* count);
 
 /* ---- Relocalization ---------------------------------------------------- */
 

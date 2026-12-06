@@ -215,6 +215,76 @@ struct StationConfig {
 std::vector<Station> plan_stations(const StructureLayer& layer, const HeightMap& ground_state,
                                    const StationConfig& config = {});
 
+// A site's structures layer as last made (layers/structures/: facades.csv,
+// stretches.csv; stations.csv). Empty if it hasn't been made. Throws
+// std::runtime_error on a malformed file.
+StructureLayer load_structure_layer(const std::filesystem::path& site_dir);
+std::vector<Station> load_stations(const std::filesystem::path& site_dir);
+
+// Tracing a site's facades live (stage 3.4), in the world frame of the AR
+// session being recorded: the frames' roofline rays, as they come, crossed
+// with the facades; per stretch, the heights traced so far. For drawing the
+// roofline over the camera while the user pans along it at a station. The
+// evidence that counts is the station's recording itself, added to the site
+// as a walk (its rooflines.csv): this is only feedback.
+class LiveRooflines {
+ public:
+  // A stretch as drawn: its base line's ends in the session's world frame
+  // (z on the ground), the layer's height and source, and the live trace.
+  struct Stretch {
+    std::size_t facade = 0;
+    Eigen::Vector3d from = Eigen::Vector3d::Zero();
+    Eigen::Vector3d to = Eigen::Vector3d::Zero();
+    double height = 0.0;
+    FacadeStretch::Source source = FacadeStretch::Source::Unknown;
+    std::size_t live_hits = 0;
+    double live_height = 0.0;  // Median of the live hits (0 without).
+  };
+  // A station in the session's world frame: where to stand (z on the
+  // ground), the heading to face (radians from the world's x), and the
+  // middle of the stretch it looks at.
+  struct WorldStation {
+    Station station;
+    std::size_t facade = 0;
+    Eigen::Vector3d position = Eigen::Vector3d::Zero();
+    double heading = 0.0;
+    Eigen::Vector3d target = Eigen::Vector3d::Zero();
+  };
+
+  // site_from_world: where the session's world sits in the site.
+  LiveRooflines(StructureLayer layer, std::vector<Station> stations, HeightMap ground,
+                const MapTransform& site_from_world, const StructureConfig& config = {});
+  // For the site in site_dir (its structures layer as last made) and the
+  // tracking frame of the walk being recorded (placed as live guidance is:
+  // by a walk of that session in the site, or by relocalization). Throws
+  // std::runtime_error, saying why, without a layer or a placement.
+  static LiveRooflines for_site(const std::filesystem::path& site_dir,
+                                const std::string& tracking_frame,
+                                const StructureConfig& config = {});
+
+  // A frame's rays (none without labels), seen from world_from_camera
+  // (optical frame, the session's world).
+  void add_frame(const DepthFrame& frame, const Eigen::Isometry3d& world_from_camera);
+
+  const std::vector<Stretch>& stretches();
+  const std::vector<WorldStation>& stations() const { return stations_; }
+  std::size_t rays() const { return rays_; }
+
+ private:
+  StructureLayer layer_;
+  HeightMap ground_;
+  MapTransform site_from_world_;
+  StructureConfig config_;
+  std::vector<WorldStation> stations_;
+  std::vector<Stretch> stretches_;
+  // Per stretch (index into stretches_): live heights.
+  std::vector<std::vector<double>> live_;
+  // Per facade, the index of its first stretch in stretches_.
+  std::vector<std::size_t> first_;
+  std::size_t rays_ = 0;
+  bool dirty_ = true;
+};
+
 // A ray moved by a site placement.
 RooflineRay to_site(const RooflineRay& ray, const MapTransform& site_from_map);
 

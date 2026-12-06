@@ -909,3 +909,66 @@ TEST(CApi, RelocalizesALiveWalkAndPlacesItsSession) {
   vg_relocalizer_free(relocalizer);
   vg_map_builder_free(builder);
 }
+
+TEST(CApi, StructuresAreDrawnInTheSessionsWorldWithItsStations) {
+  TempDir dir("vg_c_api_structures");
+  const auto site = dir.path() / "site";
+  const auto layer = site / "layers" / "structures";
+  std::filesystem::create_directories(layer);
+  std::ofstream(layer / "facades.csv")
+      << "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_or_edited_m,depth_m,unknown_m\n"
+         "f1,0,5,2,5,2,20,3,1,0,1\n";
+  std::ofstream(layer / "stretches.csv")
+      << "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m,edit\n"
+         "f1,0,1,traced,3,2.9,3.1,8,2,0,\n"
+         "f1,1,2,unknown,0,0,0,0,0,0,\n";
+  std::ofstream(layer / "stations.csv")
+      << "station,x,y,heading_deg,distance_m,look_up_deg,expected_m,facade,s_from_m,s_to_m,"
+         "reason\n"
+         "s1,1.5,1,90,4,32,4,f1,1,2,unknown\n";
+
+  vg_structures* structures = nullptr;
+  // Not placed in the site yet: nothing to draw it in.
+  EXPECT_EQ(vg_structures_open(utf8(site).c_str(), "run-1", &structures), VG_ERROR_FAILED);
+  // Relocalization placed the session: the site is its world turned 90
+  // degrees and shifted (2, 1).
+  const vg_site_placement placement{3.14159265358979323846 / 2.0, 2.0, 1.0, 0.0};
+  ASSERT_EQ(vg_site_place_tracking_frame(utf8(site).c_str(), "run-1", &placement), VG_OK)
+      << vg_last_error();
+  ASSERT_EQ(vg_structures_open(utf8(site).c_str(), "run-1", &structures), VG_OK) << vg_last_error();
+
+  const vg_structure_stretch* stretches = nullptr;
+  std::size_t count = 0;
+  ASSERT_EQ(vg_structures_stretches(structures, &stretches, &count), VG_OK);
+  ASSERT_EQ(count, 2u);
+  EXPECT_EQ(stretches[0].source, VG_STRETCH_TRACED);
+  EXPECT_DOUBLE_EQ(stretches[0].height, 3.0);
+  EXPECT_EQ(stretches[1].source, VG_STRETCH_UNKNOWN);
+  // The site's (0, 5) in the session's world: site = Rz(90) world + (2, 1),
+  // so world = Rz(-90) (site - (2, 1)) = (4, 2).
+  EXPECT_NEAR(stretches[0].from[0], 4.0, 1e-9);
+  EXPECT_NEAR(stretches[0].from[1], 2.0, 1e-9);
+  EXPECT_EQ(stretches[0].live_hits, 0);
+
+  const vg_structure_station* stations = nullptr;
+  ASSERT_EQ(vg_structures_stations(structures, &stations, &count), VG_OK);
+  ASSERT_EQ(count, 1u);
+  EXPECT_EQ(stations[0].reason, VG_STATION_UNKNOWN);
+  EXPECT_EQ(stations[0].facade, 0);
+  // Facing site north (90 degrees) is facing the world's x (0).
+  EXPECT_NEAR(stations[0].heading, 0.0, 1e-9);
+  EXPECT_NEAR(stations[0].position[0], 0.0, 1e-9);  // Site (1.5, 1) -> world (0, 0.5).
+  EXPECT_NEAR(stations[0].position[1], 0.5, 1e-9);
+
+  // A frame without labels traces nothing.
+  std::vector<float> depth(4 * 3, 1.0f);
+  vg_depth_frame frame{};
+  frame.intrinsics = {4, 3, 3.0, 3.0, 2.0, 1.5};
+  frame.depth_m = depth.data();
+  vg_pose pose{};
+  pose.orientation[3] = 1.0;
+  ASSERT_EQ(vg_structures_add_depth(structures, &frame, &pose), VG_OK) << vg_last_error();
+  ASSERT_EQ(vg_structures_stretches(structures, &stretches, &count), VG_OK);
+  EXPECT_EQ(stretches[0].live_hits, 0);
+  vg_structures_free(structures);
+}

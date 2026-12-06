@@ -275,4 +275,54 @@ TEST(StructuresTest, StationsStandBackFromWhatsUnknownOnTheSitesGround) {
   }
 }
 
+TEST(StructuresTest, LiveRooflinesTraceAFacadeInTheSessionsWorld) {
+  // The L-shaped wall, all unknown, its site 90 degrees turned from the
+  // session's world and shifted.
+  auto layer = vg::estimate_structures(semantic_map(l_wall), flat(0.2), flat(0.0), {}, {}, {});
+  vg::MapTransform site_from_world;
+  site_from_world.yaw = kPi / 2.0;
+  site_from_world.translation = Eigen::Vector3d(1.0, 2.0, 0.0);
+  vg::LiveRooflines live(layer, {}, flat(0.2), site_from_world);
+  // A stretch's base, back in the site, is on its facade, on the ground.
+  const auto& before = live.stretches();
+  ASSERT_FALSE(before.empty());
+  const Eigen::Vector3d base = site_from_world.apply(before[0].from);
+  EXPECT_NEAR(base.z(), 0.2, 1e-6);
+  EXPECT_EQ(before[0].live_hits, 0u);
+
+  // A camera at the site's (0, 0), 1.5 m up, looking north (site +y) at
+  // the front wall 5 m away: sky over rows 0-9, structure below. The ray at
+  // the image's middle rises atan(5 / 30): it meets the wall's plane
+  // 5 tan(that) above the camera.
+  vg::DepthFrame f;
+  f.intrinsics = {40, 30, 30.0, 30.0, 20.0, 15.0};
+  f.depth.assign(40 * 30, 0.0f);
+  f.labels.assign(40 * 30, static_cast<std::uint8_t>(vg::SemanticClass::Structure));
+  for (int v = 0; v < 10; ++v) {
+    for (int u = 0; u < 40; ++u) f.labels[f.index(u, v)] = static_cast<std::uint8_t>(vg::SemanticClass::Sky);
+  }
+  // Optical frame (z forward, x right, y down) to the site: forward +y,
+  // right +x, down -z.
+  Eigen::Isometry3d site_from_camera = Eigen::Isometry3d::Identity();
+  site_from_camera.linear() << 1, 0, 0, 0, 0, 1, 0, -1, 0;
+  site_from_camera.translation() = Eigen::Vector3d(0.0, 0.0, 1.5);
+  Eigen::Isometry3d world_from_site = Eigen::Isometry3d::Identity();
+  const vg::MapTransform w = site_from_world.inverse();
+  world_from_site.linear() = Eigen::AngleAxisd(w.yaw, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  world_from_site.translation() = w.translation;
+  live.add_frame(f, world_from_site * site_from_camera);
+  EXPECT_GT(live.rays(), 10u);
+  const double expected = 1.5 + 5.0 * (5.0 / 30.0) - 0.2;
+  bool near_middle = false;
+  for (const auto& st : live.stretches()) {
+    if (st.live_hits == 0) continue;
+    // Off the middle the rays rise less (farther columns), and meet the wall
+    // farther: within a few cm of the middle's.
+    EXPECT_NEAR(st.live_height, expected, 0.1);
+    const Eigen::Vector3d a = site_from_world.apply(st.from);
+    near_middle = near_middle || std::abs(a.x()) < 0.6;
+  }
+  EXPECT_TRUE(near_middle);
+}
+
 }  // namespace

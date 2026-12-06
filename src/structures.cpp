@@ -13,7 +13,9 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "vg_core/height_map_io.hpp"
 #include "vg_core/semantics.hpp"
+#include "vg_core/site.hpp"
 
 namespace vg {
 namespace {
@@ -357,6 +359,204 @@ std::vector<Station> plan_stations(const StructureLayer& layer, const HeightMap&
   }
   for (std::size_t k = 0; k < stations.size(); ++k) stations[k].id = "s" + std::to_string(k + 1);
   return stations;
+}
+
+namespace {
+
+std::vector<std::string> split_row(const std::string& line) {
+  std::vector<std::string> out;
+  std::string field;
+  std::istringstream row(line);
+  while (std::getline(row, field, ',')) out.push_back(field);
+  if (!line.empty() && line.back() == ',') out.emplace_back();
+  return out;
+}
+
+double number(const std::string& s, const std::string& where) {
+  std::istringstream in(s);
+  in.imbue(std::locale::classic());
+  double v = 0.0;
+  if (!(in >> v)) throw std::runtime_error("structures: '" + s + "' isn't a number in " + where);
+  return v;
+}
+
+FacadeStretch::Source source_of(const std::string& name) {
+  if (name == "traced") return FacadeStretch::Source::Traced;
+  if (name == "depth") return FacadeStretch::Source::Depth;
+  if (name == "edited") return FacadeStretch::Source::Edited;
+  return FacadeStretch::Source::Unknown;
+}
+
+}  // namespace
+
+StructureLayer load_structure_layer(const std::filesystem::path& site_dir) {
+  StructureLayer layer;
+  const auto dir = site_dir / structure_layer_file::kDir;
+  std::ifstream facades(dir / structure_layer_file::kFacades);
+  if (!facades) return layer;
+  std::string line;
+  std::getline(facades, line);
+  std::map<std::string, std::size_t> index;
+  while (std::getline(facades, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const auto f = split_row(line);
+    if (f.size() < 7) continue;
+    Facade facade;
+    facade.id = f[0];
+    facade.a = {number(f[1], "facades.csv"), number(f[2], "facades.csv")};
+    facade.b = {number(f[3], "facades.csv"), number(f[4], "facades.csv")};
+    facade.cells = static_cast<std::size_t>(number(f[6], "facades.csv"));
+    index[facade.id] = layer.facades.size();
+    layer.facades.push_back(facade);
+  }
+  layer.stretches.resize(layer.facades.size());
+  std::ifstream stretches(dir / structure_layer_file::kStretches);
+  std::getline(stretches, line);
+  while (std::getline(stretches, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const auto f = split_row(line);
+    if (f.size() < 10) continue;
+    const auto it = index.find(f[0]);
+    if (it == index.end()) continue;
+    FacadeStretch st;
+    st.s_from = number(f[1], "stretches.csv");
+    st.s_to = number(f[2], "stretches.csv");
+    st.source = source_of(f[3]);
+    st.height = number(f[4], "stretches.csv");
+    st.q25 = number(f[5], "stretches.csv");
+    st.q75 = number(f[6], "stretches.csv");
+    st.hits = static_cast<std::size_t>(number(f[7], "stretches.csv"));
+    st.walks = static_cast<std::size_t>(number(f[8], "stretches.csv"));
+    st.depth_height = number(f[9], "stretches.csv");
+    if (f.size() > 10) st.edit = f[10];
+    layer.stretches[it->second].push_back(st);
+  }
+  return layer;
+}
+
+std::vector<Station> load_stations(const std::filesystem::path& site_dir) {
+  std::vector<Station> stations;
+  std::ifstream in(site_dir / structure_layer_file::kDir / structure_layer_file::kStations);
+  if (!in) return stations;
+  std::string line;
+  std::getline(in, line);
+  constexpr double kDeg = 3.14159265358979323846 / 180.0;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const auto f = split_row(line);
+    if (f.size() < 11) continue;
+    Station s;
+    s.id = f[0];
+    s.position = {number(f[1], "stations.csv"), number(f[2], "stations.csv")};
+    s.heading = number(f[3], "stations.csv") * kDeg;
+    s.distance = number(f[4], "stations.csv");
+    s.look_up = number(f[5], "stations.csv") * kDeg;
+    s.expected = number(f[6], "stations.csv");
+    s.facade = f[7];
+    s.s_from = number(f[8], "stations.csv");
+    s.s_to = number(f[9], "stations.csv");
+    s.reason = f[10];
+    stations.push_back(s);
+  }
+  return stations;
+}
+
+LiveRooflines::LiveRooflines(StructureLayer layer, std::vector<Station> stations, HeightMap ground,
+                             const MapTransform& site_from_world, const StructureConfig& config)
+    : layer_(std::move(layer)),
+      ground_(std::move(ground)),
+      site_from_world_(site_from_world),
+      config_(config) {
+  const MapTransform world_from_site = site_from_world_.inverse();
+  const auto to_world = [&](const Eigen::Vector2d& p) {
+    const double z = ground_near(ground_, p, 1.0).value_or(0.0);
+    return world_from_site.apply(Eigen::Vector3d(p.x(), p.y(), z));
+  };
+  for (std::size_t fi = 0; fi < layer_.facades.size(); ++fi) {
+    const Facade& f = layer_.facades[fi];
+    const Eigen::Vector2d u = (f.b - f.a).normalized();
+    first_.push_back(stretches_.size());
+    for (const FacadeStretch& st : layer_.stretches[fi]) {
+      Stretch s;
+      s.facade = fi;
+      s.from = to_world(f.a + u * st.s_from);
+      s.to = to_world(f.a + u * st.s_to);
+      s.height = st.height;
+      s.source = st.source;
+      stretches_.push_back(s);
+    }
+  }
+  live_.resize(stretches_.size());
+  for (const Station& st : stations) {
+    WorldStation w;
+    w.station = st;
+    for (std::size_t fi = 0; fi < layer_.facades.size(); ++fi) {
+      if (layer_.facades[fi].id != st.facade) continue;
+      w.facade = fi;
+      const Facade& f = layer_.facades[fi];
+      w.target = to_world(f.a + (f.b - f.a).normalized() * 0.5 * (st.s_from + st.s_to));
+    }
+    w.position = to_world(st.position);
+    w.heading = st.heading - site_from_world_.yaw;
+    stations_.push_back(w);
+  }
+}
+
+LiveRooflines LiveRooflines::for_site(const std::filesystem::path& site_dir,
+                                      const std::string& tracking_frame,
+                                      const StructureConfig& config) {
+  StructureLayer layer = load_structure_layer(site_dir);
+  if (layer.facades.empty()) {
+    throw std::runtime_error("structures: " + site_dir.string() +
+                             " has no facades yet (vg site structures)");
+  }
+  const std::optional<MapTransform> placement =
+      Site(site_dir).placement_of_tracking_frame(tracking_frame);
+  if (!placement) {
+    throw std::runtime_error("structures: no walk of " + site_dir.string() +
+                             " was recorded in tracking frame '" + tracking_frame +
+                             "', so this one can't be placed in the site while it runs");
+  }
+  const auto ground_file = site_dir / ground_layer_file::kDir / ground_layer_file::kHeights;
+  HeightMap ground;
+  if (std::filesystem::is_regular_file(ground_file)) ground = load_height_map(ground_file);
+  return LiveRooflines(std::move(layer), load_stations(site_dir), std::move(ground), *placement,
+                       config);
+}
+
+void LiveRooflines::add_frame(const DepthFrame& frame, const Eigen::Isometry3d& world_from_camera) {
+  for (const RooflineRay& world : roofline_rays(frame, world_from_camera)) {
+    const RooflineRay ray = to_site(world, site_from_world_);
+    FacadeHit hit;
+    if (!cross_facades(layer_.facades, ray, config_.min_distance, config_.max_distance, hit)) {
+      continue;
+    }
+    const Facade& f = layer_.facades[hit.facade];
+    const auto g = ground_near(ground_, f.a + (f.b - f.a).normalized() * hit.s, 1.0);
+    if (!g) continue;
+    const double h = hit.height - *g;
+    if (h < config_.min_height) continue;
+    const auto& stretches = layer_.stretches[hit.facade];
+    for (std::size_t k = 0; k < stretches.size(); ++k) {
+      if (hit.s >= stretches[k].s_from && hit.s < stretches[k].s_to + 1e-9) {
+        live_[first_[hit.facade] + k].push_back(h);
+        ++rays_;
+        dirty_ = true;
+        break;
+      }
+    }
+  }
+}
+
+const std::vector<LiveRooflines::Stretch>& LiveRooflines::stretches() {
+  if (dirty_) {
+    for (std::size_t i = 0; i < stretches_.size(); ++i) {
+      stretches_[i].live_hits = live_[i].size();
+      stretches_[i].live_height = live_[i].empty() ? 0.0 : quantile(live_[i], 0.5);
+    }
+    dirty_ = false;
+  }
+  return stretches_;
 }
 
 RooflineRay to_site(const RooflineRay& ray, const MapTransform& site_from_map) {

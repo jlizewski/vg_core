@@ -169,6 +169,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/map_builder.cpp
       src/c_api/maps.cpp
       src/c_api/overlay.cpp
+      src/c_api/structures.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp
       src/c_api/relocalizer.cpp
