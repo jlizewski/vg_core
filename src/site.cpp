@@ -475,6 +475,24 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
         << unknown << "},\n  \"edits\": " << edits.size() << ",\n  \"removed_facades\": "
         << layer.removed.size() << "\n}\n";
   }
+  // Where to stand to trace what's unknown or doubtful (3.3).
+  const auto state = load(dir_ / ground_layer_file::kDir / ground_layer_file::kState);
+  const std::vector<Station> stations = plan_stations(layer, state);
+  {
+    std::ofstream out(dir / structure_layer_file::kStations);
+    out.imbue(std::locale::classic());
+    out.precision(6);
+    out << "station,x,y,heading_deg,distance_m,look_up_deg,expected_m,facade,s_from_m,s_to_m,"
+           "reason" << std::endl;
+    for (const Station& s : stations) {
+      out << s.id << ',' << s.position.x() << ',' << s.position.y() << ','
+          << s.heading * 180.0 / kPi << ',' << s.distance << ',' << s.look_up * 180.0 / kPi
+          << ',' << s.expected << ',' << s.facade << ',' << s.s_from << ',' << s.s_to << ','
+          << s.reason << std::endl;
+    }
+  }
+  log << "structures: " << stations.size() << " stations to trace from -> "
+      << structure_layer_file::kDir << "/" << structure_layer_file::kStations << std::endl;
   log << "structures: " << layer.facades.size() << " facades from " << walks.size()
       << " walks' rooflines (" << rays << " rays); stretches of " << config.bin << " m: "
       << traced << " traced, " << depth << " from depth, " << edited << " edited, " << unknown

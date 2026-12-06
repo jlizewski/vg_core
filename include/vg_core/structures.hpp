@@ -34,6 +34,7 @@ inline constexpr const char* kFacades = "facades.csv";
 inline constexpr const char* kStretches = "stretches.csv";
 inline constexpr const char* kInfo = "layer.json";
 inline constexpr const char* kEdits = "edits.csv";
+inline constexpr const char* kStations = "stations.csv";
 }  // namespace structure_layer_file
 
 // A ray from a camera through a pixel where structure meets the sky above it.
@@ -166,6 +167,53 @@ StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& g
                                    const std::vector<WalkRooflines>& walks,
                                    const StructureConfig& config = {},
                                    const std::vector<GroundEdit>& edits = {});
+
+// Where to stand to trace a facade's top (stage 3.3): a spot on the site's
+// ground about as far back from the facade as it's likely tall, looking at a
+// run of stretches whose height is unknown or doubtful.
+struct Station {
+  std::string id;  // s1, s2, ... in order of need (unknown first, longest first).
+  std::string facade;
+  double s_from = 0.0;  // The run of the facade it looks at (m along it).
+  double s_to = 0.0;
+  Eigen::Vector2d position = Eigen::Vector2d::Zero();
+  double heading = 0.0;    // Radians, counter-clockwise from x: at the run's middle.
+  double distance = 0.0;   // To the run's middle (m).
+  double look_up = 0.0;    // Elevation to the expected top from the phone's height (rad).
+  double expected = 0.0;   // The height it's expected to be (m), for the look up.
+  // unknown (no height), depth (depth measured it, and it may be taller than
+  // depth reaches), or doubtful (traced by one walk, or widely spread).
+  std::string reason;
+};
+
+struct StationConfig {
+  // A run of stretches looked at from one station is at most this long (m).
+  double max_run = 6.0;
+  // Runs shorter than this (m) aren't worth a station.
+  double min_run = 1.0;
+  // A depth height at or over this (m) may be the top of what depth reaches,
+  // not of the structure: doubtful.
+  double depth_reach_height = 2.0;
+  // A traced stretch is doubtful seen by fewer walks than this, or spread
+  // (q75 - q25) over max_spread (m).
+  std::size_t min_walks = 2;
+  double max_spread = 0.5;
+  // The height assumed of an unknown stretch (m), for where to stand.
+  double assumed_height = 4.0;
+  // How far back to stand: the expected height, within these (m).
+  double min_distance = 3.0;
+  double max_distance = 8.0;
+  // The phone's height over the ground (m), for the look up.
+  double phone_height = 1.5;
+  int max_stations = 20;
+};
+
+// Stations for the layer's unknown and doubtful stretches. ground_state: the
+// ground layer's states (state.asc): a station stands on measured or filled
+// ground (inside the site, walkable), on the facade's side that has it.
+// Runs no spot fits are left out.
+std::vector<Station> plan_stations(const StructureLayer& layer, const HeightMap& ground_state,
+                                   const StationConfig& config = {});
 
 // A ray moved by a site placement.
 RooflineRay to_site(const RooflineRay& ray, const MapTransform& site_from_map);

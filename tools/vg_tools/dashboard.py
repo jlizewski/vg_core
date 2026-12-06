@@ -337,6 +337,14 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
                                                  "height_m")
         structures.append({"id": r["id"], "a": [ax, ay], "b": [bx, by], "length": length,
                            "height": height, "stretches": stretches.get(r["id"], [])})
+    # Where to stand to trace an unknown or doubtful stretch (3.3).
+    stations = []
+    for r in _csv_rows(layers / "structures" / "stations.csv"):
+        x, y, heading, distance, look_up, s_from, s_to = _floats(
+            r, "x", "y", "heading_deg", "distance_m", "look_up_deg", "s_from_m", "s_to_m")
+        stations.append({"id": r["station"], "x": x, "y": y, "heading_deg": heading,
+                         "distance_m": distance, "look_up_deg": look_up, "facade": r["facade"],
+                         "from": s_from, "to": s_to, "reason": r["reason"]})
     edits = []
     for layer in ("ground", "boundary", "structures"):
         for e in _read_edits(layers / layer / "edits.csv"):
@@ -346,6 +354,7 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
         "boundary_walks": boundary_walks,
         "features": features,
         "structures": structures,
+        "stations": stations,
         "guidance": {"done": summary.get("done"), "unknown_m2": summary.get("unknown_m2"),
                      "targets": sorted(targets.values(), key=lambda t: t["order"])},
         "edits": edits,

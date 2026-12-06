@@ -299,6 +299,12 @@ height at each point (`"x y h;x y h"`), which sets the stretches of facades
 running along it within 0.75 m (*edited*); and **not_structure**, an area
 whose stretches are left out (a hedge, a mislabeled bed).
 
+`stations.csv` says where to stand to trace what's unknown or doubtful
+(stage 3.3): per run of up to 6 m of such stretches, a spot on the site's
+walkable ground about as far back as the stretch is likely tall (3-8 m),
+which way to face and how far up to look; on the dashboard's map in
+orange.
+
 ## Ground-fill guidance
 
 `vg site ground` also plans where to go and look to finish the ground

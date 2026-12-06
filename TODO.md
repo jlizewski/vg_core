@@ -232,7 +232,14 @@ the sky) and builds them first; footprints wait for a site with a shed.
       yard-guided: 21 facades (the fences, 1.0-1.6 m), 23 stretches traced,
       104 from depth. Not yet: structure edits on the phone (C API); merging
       a fence found twice side by side.
-- [ ] 3.3, stations: where to stand for unknown or doubtful stretches.
+- [x] ~~3.3, stations~~ (2026-12-05): where to stand for unknown, depth
+      (2 m or more) or doubtful stretches, about as far back as they're
+      likely tall, on the site's walkable ground; stations.csv, on the
+      dashboard's map. On yard-guided: five, for short unknown facades at
+      the boundary's corners; the house's wall isn't a facade yet (no walk
+      went along it).
+- [ ] 3.4, the phone: the structure station step, live tracing over the
+      camera, the extruded facade confirmed on the overlay.
 
 ## Follow-ups
 
