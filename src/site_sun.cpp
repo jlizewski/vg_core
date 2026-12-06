@@ -1,11 +1,13 @@
 // The site's sun layer (stage 4.1, docs/design/sun.md).
 
+#include <Eigen/Geometry>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <ctime>
 #include <fstream>
 #include <locale>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -243,6 +245,112 @@ std::optional<GeoReference> site_geo_reference(const std::filesystem::path& site
   return best;
 }
 
+// The site's skyline layer, if it has one.
+std::optional<Skyline> load_site_skyline(const std::filesystem::path& dir) {
+  const auto file = dir / "layers" / "skyline" / "skyline.csv";
+  if (!std::filesystem::is_regular_file(file)) return std::nullopt;
+  Skyline sky = load_skyline(file);
+  if (sky.known() == 0) return std::nullopt;
+  return sky;
+}
+
+SiteSkyline Site::make_skyline_layer(std::ostream& log, const SiteSunConfig& sun,
+                                     const SkylineLayerConfig& config) const {
+  const auto start = std::chrono::steady_clock::now();
+  const auto ground_file = dir_ / ground_layer_file::kDir / ground_layer_file::kHeights;
+  if (!std::filesystem::is_regular_file(ground_file)) {
+    throw std::runtime_error("skyline: " + dir_.string() + " has no ground layer yet");
+  }
+  // The ring's center and inner reach: the ground's middle, and past its
+  // farthest cell.
+  const HeightMap ground = load_height_map(ground_file);
+  Eigen::Vector2d center = Eigen::Vector2d::Zero();
+  std::size_t n = 0;
+  for (int y = 0; y < ground.height; ++y) {
+    for (int x = 0; x < ground.width; ++x) {
+      if (!ground.has_data(x, y)) continue;
+      center += ground.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) *
+                                    ground.cell_size;
+      ++n;
+    }
+  }
+  if (n == 0) throw std::runtime_error("skyline: the ground layer is empty");
+  center /= static_cast<double>(n);
+  double radius = 0.0;
+  for (int y = 0; y < ground.height; ++y) {
+    for (int x = 0; x < ground.width; ++x) {
+      if (!ground.has_data(x, y)) continue;
+      const Eigen::Vector2d p = ground.origin + (Eigen::Vector2d(x, y) +
+                                                 Eigen::Vector2d::Constant(0.5)) *
+                                                    ground.cell_size;
+      radius = std::max(radius, (p - center).norm());
+    }
+  }
+  const SunScene scene = build_scene(dir_, ground_file, sun);
+  const OccluderRays mapped(scene.stages.back(), sun.voxel_size);
+  SiteSkyline out;
+  std::vector<SkylineRay> unmapped;
+  for (const SiteVisit& v : visits_) {
+    ++out.visits;
+    const auto file = package_dir(v) / package_file::kSkyline;
+    if (!std::filesystem::is_regular_file(file)) continue;
+    ++out.visits_with_rays;
+    const Eigen::Matrix3d turn =
+        Eigen::AngleAxisd(v.site_from_map.yaw, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+    for (SkylineRay r : load_skyline_rays(file)) {
+      r.origin = turn * r.origin + v.site_from_map.translation;
+      r.direction = turn * r.direction;
+      ++out.rays;
+      // The site's own model explains it if a ray a little under it is
+      // blocked (the house, the canopy as mapped).
+      const double h = r.direction.head<2>().norm();
+      if (h < 1e-6) continue;
+      const double e = (r.elevation_deg() - 1.5) * kPi / 180.0;
+      const Eigen::Vector3d lower(r.direction.x() / h * std::cos(e),
+                                  r.direction.y() / h * std::cos(e), std::sin(e));
+      if (mapped.blocked(r.origin, lower)) continue;
+      unmapped.push_back(r);
+    }
+  }
+  out.unmapped = unmapped.size();
+  out.skyline = make_skyline(unmapped, center, radius, config);
+  std::size_t far = 0, placed = 0, single = 0;
+  for (const auto& s : out.skyline.segments) {
+    far += s.source == SkylineSegment::Source::Far;
+    placed += s.source == SkylineSegment::Source::Placed;
+    single += s.source == SkylineSegment::Source::Single;
+  }
+  const auto dir = dir_ / "layers" / "skyline";
+  std::filesystem::create_directories(dir);
+  save_skyline(out.skyline, dir / "skyline.csv");
+  {
+    std::ofstream info(dir / "layer.json");
+    info.imbue(std::locale::classic());
+    info.precision(10);
+    info << "{\n  \"layer\": \"skyline\",\n  \"visits\": " << out.visits
+         << ",\n  \"visits_with_skyline_rays\": " << out.visits_with_rays
+         << ",\n  \"rays\": " << out.rays << ",\n  \"unmapped_rays\": " << out.unmapped
+         << ",\n  \"center\": [" << center.x() << ", " << center.y()
+         << "],\n  \"inner_radius_m\": " << radius << ",\n  \"directions\": "
+         << out.skyline.segments.size() << ",\n  \"far\": " << far << ",\n  \"placed\": "
+         << placed << ",\n  \"single\": " << single << ",\n  \"unknown\": "
+         << out.skyline.segments.size() - out.skyline.known()
+         << ",\n  \"assumes\": \"a direction no spot saw is open; one only one spot saw "
+         << "is far\"\n}\n";
+  }
+  log << "skyline: " << out.rays << " rays from " << out.visits_with_rays << " of "
+      << out.visits << " visits, " << out.unmapped << " past what's mapped; "
+      << out.skyline.known() << " of " << out.skyline.segments.size() << " directions ("
+      << far << " far, " << placed << " placed, " << single << " seen once) -> layers/skyline/ ("
+      << seconds_since(start) << " s)" << std::endl;
+  if (out.visits_with_rays < out.visits) {
+    log << "skyline: " << out.visits - out.visits_with_rays
+        << " visits have no skyline.csv (built before it, or without labels; vg replay "
+           "rebuilds them)" << std::endl;
+  }
+  return out;
+}
+
 SiteSun Site::make_sun_layer(std::ostream& log, const SiteSunConfig& config) const {
   const auto start = std::chrono::steady_clock::now();
   const auto ground_file = dir_ / ground_layer_file::kDir / ground_layer_file::kHeights;
@@ -258,15 +366,28 @@ SiteSun Site::make_sun_layer(std::ostream& log, const SiteSunConfig& config) con
   const HeightMap& sample = scene.sample;
   const auto& stages = scene.stages;
   const double v = config.voxel_size;
+  // Past the voxels, the skyline layer, if there is one.
+  const std::optional<Skyline> skyline = load_site_skyline(dir_);
+  BeyondOccluders beyond;
+  if (skyline) {
+    beyond = [&skyline](const Eigen::Vector3d& p, const Eigen::Vector3d& d) {
+      return skyline->blocked(p, d);
+    };
+  }
   // Each month's middle day, through the occluders added one kind at a time
-  // (the last, all of them, is the layer).
+  // (the last, all of them, is the layer): the voxel stages, then the
+  // skyline past them.
   SiteSun sun;
   sun.geo = *geo;
-  std::array<double, 4> year_means{};
+  sun.skyline = skyline.has_value();
+  const std::size_t passes = stages.size() + (skyline ? 1 : 0);
+  std::array<double, 5> year_means{};
   SunMapConfig sun_config;
   sun_config.time_step = config.time_step;
   sun_config.sample_height = 1.01 * v;
-  for (std::size_t k = 0; k < stages.size(); ++k) {
+  for (std::size_t k = 0; k < passes; ++k) {
+    const auto& voxels = stages[std::min(k, stages.size() - 1)];
+    sun_config.beyond = k >= stages.size() ? beyond : BeyondOccluders{};
     HeightMap year = sample;
     for (float& h : year.heights) {
       if (!std::isnan(h)) h = 0.0f;
@@ -274,24 +395,30 @@ SiteSun Site::make_sun_layer(std::ostream& log, const SiteSunConfig& config) con
     for (int month = 1; month <= 12; ++month) {
       sun_config.start_time = utc_midnight(config.year, month, 15);
       sun_config.end_time = sun_config.start_time + 86400.0;
-      const SunMap map = compute_sun_map(sample, stages[k], v, *geo, sun_config);
+      const SunMap map = compute_sun_map(sample, voxels, v, *geo, sun_config);
       const int days = days_in_month(config.year, month);
       for (std::size_t i = 0; i < year.heights.size(); ++i) {
         if (!std::isnan(year.heights[i])) {
           year.heights[i] += map.sun_hours.heights[i] * static_cast<float>(days);
         }
       }
-      if (k + 1 == stages.size()) sun.months.push_back(map.sun_hours);
+      if (k + 1 == stages.size()) sun.month_without_skyline.push_back(mean_of(map.sun_hours));
+      if (k + 1 == passes) {
+        sun.months.push_back(map.sun_hours);
+        sun.month_with_skyline.push_back(mean_of(map.sun_hours));
+      }
     }
     year_means[k] = mean_of(year);
-    if (k + 1 == stages.size()) sun.year = year;
+    if (k + 1 == passes) sun.year = year;
   }
   sun.open = year_means[0];
   sun.with_surface = year_means[1];
   sun.with_structures = year_means[2];
   sun.with_canopy = year_means[3];
+  sun.with_skyline = skyline ? year_means[4] : year_means[3];
   SkyViewConfig sky = config.sky;
   sky.sample_height = 1.01 * v;
+  sky.beyond = beyond;
   sun.sky_view = compute_sky_view(sample, stages.back(), v, sky);
   for (const float h : sun.year.heights) sun.cells += std::isnan(h) ? 0 : 1;
 
@@ -316,16 +443,31 @@ SiteSun Site::make_sun_layer(std::ostream& log, const SiteSunConfig& config) con
          << ", \"bearing_sigma_deg\": " << geo->heading_sigma * 180.0 / kPi << "},\n  \"cells\": "
          << sun.cells << ",\n  \"mean_year_hours\": {\"open\": " << sun.open
          << ", \"surface\": " << sun.with_surface << ", \"structures\": " << sun.with_structures
-         << ", \"canopy\": " << sun.with_canopy << "},\n  \"occluder_voxels\": {\"surface\": "
+         << ", \"canopy\": " << sun.with_canopy << ", \"skyline\": " << sun.with_skyline
+         << "},\n  \"skyline_layer\": " << (sun.skyline ? "true" : "false")
+         << ",\n  \"occluder_voxels\": {\"surface\": "
          << scene.surface_voxels << ", \"structures\": " << scene.wall_voxels
          << ", \"canopy\": " << scene.canopy_voxels << "},\n  \"assumes\": \"clear sky; the "
-         << "canopy as seen (full leaf); beyond what's mapped, open\"\n}\n";
+         << "canopy as seen (full leaf); beyond what's mapped, the skyline layer where it has "
+         << "one, else open\"\n}\n";
   }
-  log << "sun: " << sun.cells << " cells; mean hours a year " << sun.with_canopy << " of "
+  log << "sun: " << sun.cells << " cells; mean hours a year " << sun.with_skyline << " of "
       << sun.open << " open (the surface takes " << sun.open - sun.with_surface
       << ", structures " << sun.with_surface - sun.with_structures << ", the canopy "
-      << sun.with_structures - sun.with_canopy << "); sky view " << mean_of(sun.sky_view)
+      << sun.with_structures - sun.with_canopy;
+  if (sun.skyline) log << ", the skyline " << sun.with_canopy - sun.with_skyline;
+  log << "); sky view " << mean_of(sun.sky_view)
       << " -> layers/sun/ (" << seconds_since(start) << " s)" << std::endl;
+  if (sun.skyline) {
+    static const char* names[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    log << "sun: the skyline takes, on each month's 15th (mean hours):";
+    for (std::size_t m = 0; m < 12 && m < sun.month_with_skyline.size(); ++m) {
+      log << ' ' << names[m] << ' '
+          << std::round(10.0 * (sun.month_without_skyline[m] - sun.month_with_skyline[m])) / 10.0;
+    }
+    log << std::endl;
+  }
   return sun;
 }
 
@@ -356,13 +498,14 @@ SunCheck Site::check_sun(std::ostream& log, const SiteSunConfig& config) const {
   const SunScene scene = build_scene(dir_, ground_file, config);
   std::vector<OccluderRays> rays;
   for (const auto& stage : scene.stages) rays.emplace_back(stage, config.voxel_size);
+  const std::optional<Skyline> skyline = load_site_skyline(dir_);
 
   SunCheck check;
   std::ofstream out(sun_dir / "checks_result.csv");
   out.imbue(std::locale::classic());
   out.precision(10);
   out << "time_utc_s,tracking_frame,site_x,site_y,site_z,observed,sun_elevation_deg,"
-         "open,surface,structures,canopy,note\n";
+         "open,surface,structures,canopy,skyline,note\n";
   std::string line;
   std::getline(in, line);  // Header.
   while (std::getline(in, line)) {
@@ -396,16 +539,22 @@ SunCheck Site::check_sun(std::ostream& log, const SiteSunConfig& config) const {
     const Eigen::Vector3d toward = geo->world_from_enu(position.direction_enu).normalized();
     out << f[0] << ',' << f[1] << ',' << point.x() << ',' << point.y() << ',' << point.z() << ','
         << (observed_sun ? "sun" : "shade") << ',' << position.elevation_deg;
+    bool predicted = false;
     for (std::size_t k = 0; k < rays.size() && k < 4; ++k) {
-      const bool predicted = position.elevation_deg > 0.0 && !rays[k].blocked(point, toward);
+      predicted = position.elevation_deg > 0.0 && !rays[k].blocked(point, toward);
       out << ',' << (predicted ? "sun" : "shade");
       check.agree[k] += predicted == observed_sun ? 1 : 0;
     }
+    // Then the skyline, past them all (without one, as the canopy's).
+    predicted = predicted && !(skyline && skyline->blocked(point, toward));
+    out << ',' << (predicted ? "sun" : "shade");
+    check.agree[4] += predicted == observed_sun ? 1 : 0;
     out << ',' << note << '\n';
   }
-  const char* names[] = {"open sky", "the surface", "the structures", "the canopy"};
+  const char* names[] = {"open sky", "the surface", "the structures", "the canopy",
+                         "the skyline"};
   log << "sun check: " << check.checks << " checks, " << check.placed << " placed in the site;";
-  for (std::size_t k = 0; k < 4; ++k) {
+  for (std::size_t k = 0; k < 5; ++k) {
     log << (k > 0 ? "," : "") << " with " << names[k] << ' ' << check.agree[k] << " agree";
   }
   log << " -> layers/sun/checks_result.csv" << std::endl;

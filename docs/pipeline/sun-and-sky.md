@@ -105,12 +105,14 @@ The garden model will report these with each value (see
 times their days), `sky_view.asc` (the share of a uniform sky's light a
 horizontal surface gets: rays over the hemisphere, cosine-weighted) and
 `layer.json` (the geo-reference, the mean hours a year with the occluders
-added one by one: open, the surface, the structures, the canopy). The
+added one by one: open, the surface, the structures, the canopy, the
+skyline). The
 occluders are the site's surface over its ground layer (not the bare ground
 itself), its structures' walls and its canopy (capped 4 m over its bottom),
 as voxels at the site's cells; the sun is sampled on low objects' tops (a
 bed's), else on the ground. The site is placed on the Earth by the walk
-with the surest GPS heading. Clear sky; beyond what's mapped, open. See
+with the surest GPS heading. Clear sky; beyond what's mapped, the skyline
+layer where it has one (below), else open. See
 [design/sun.md](../design/sun.md).
 
 ### The sun check
@@ -181,7 +183,34 @@ follows it live: the spots, at each the share of the circle's 72
 directions (5 degrees each) seen and its median lowest edge, and the share
 of directions two spots saw where they agree within 2 degrees (something
 far; where they differ, it's near). Done with two spots that have each
-seen three quarters of the circle. The skyline layer (4.3) is to come.
+seen three quarters of the circle.
+
+### The skyline layer
+
+`vg site skyline` (and `vg site ground`, before the sun) writes
+`layers/skyline/`: every visit's `skyline.csv` moved into the site frame,
+the edges the site's own model already explains dropped (cast 1.5 degrees
+under the edge through the sun layer's occluders, something's hit: the
+house, the canopy as mapped), and the rest made into a ring around the
+ground layer's middle (`make_skyline()`). Per 5 degree direction from the
+center, a segment at a distance and up to a height (`skyline.csv`):
+
+- each spot (origins within 1.5 m) has, in each direction it saw with 3
+  edges or more, its lowest edge;
+- for each distance tried (2 to 80 m past the ground's farthest cell, and
+  2 km), each spot's edge meets the ring somewhere, implying a height
+  there; per ring direction, the median height, and the mean misfit
+  between the spots' edges and it;
+- **far** (2 km) where it fits; **placed** at a nearer distance where that
+  fits the spots 1 degree better (a neighbour's house rises higher over
+  one end of the yard than the other); **single** (taken as far) where only
+  one spot saw it; **unknown** (open) where none did.
+
+`layer.json` counts the rays, the visits with them (walks built before
+`skyline.csv` existed have none: `vg replay` rebuilds them) and the
+directions of each kind. The sun layer then blocks a ray that passes under
+a segment, after the surface, the walls and the canopy, and logs what the
+skyline takes on each month's 15th; the sun check gets a skyline column.
 
 ### The canopy station
 

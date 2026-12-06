@@ -46,6 +46,7 @@
 #include "vg_core/localizability.hpp"
 #include "vg_core/registration.hpp"
 #include "vg_core/sky.hpp"
+#include "vg_core/skyline.hpp"
 #include "vg_core/structures.hpp"
 #include "vg_core/sun_map.hpp"
 #include "vg_core/surface_mesh.hpp"
@@ -109,18 +110,32 @@ struct SiteSun {
   HeightMap sky_view;
   GeoReference geo;
   // Mean hours over the year per cell, with the occluders added one by one:
-  // none (open sky), the surface, then the structures, then the canopy.
-  double open = 0.0, with_surface = 0.0, with_structures = 0.0, with_canopy = 0.0;
+  // none (open sky), the surface, then the structures, then the canopy, then
+  // the skyline (the same as with the canopy without a skyline layer).
+  double open = 0.0, with_surface = 0.0, with_structures = 0.0, with_canopy = 0.0,
+         with_skyline = 0.0;
+  // Per month, the mean hours on its middle day before and after the
+  // skyline: what it takes.
+  std::vector<double> month_without_skyline, month_with_skyline;
+  bool skyline = false;  // The site had a skyline layer.
   std::size_t cells = 0;
+};
+
+// The skyline layer's tally (Site::make_skyline_layer()).
+struct SiteSkyline {
+  Skyline skyline;
+  std::size_t visits = 0, visits_with_rays = 0;
+  std::size_t rays = 0, unmapped = 0;
 };
 
 // The sun check's tally (Site::check_sun()): checks, those placed in the
 // site, and how many the prediction agrees with, with the occluders added one
-// kind at a time: open sky, the surface, the structures, the canopy.
+// kind at a time: open sky, the surface, the structures, the canopy, the
+// skyline.
 struct SunCheck {
   std::size_t checks = 0;
   std::size_t placed = 0;
-  std::array<std::size_t, 4> agree{};
+  std::array<std::size_t, 5> agree{};
 };
 
 // Where a GPS position (degrees) is in the site, through the visit with the
@@ -184,7 +199,16 @@ class Site {
   // layers/sun/. Needs make_maps(), make_ground_layer() (and for walls,
   // make_structure_layer()) first, and a walk with GPS to place the site on
   // the Earth. Throws std::runtime_error without them.
+  // With a skyline layer (make_skyline_layer()), it shades too, past them.
   SiteSun make_sun_layer(std::ostream& log, const SiteSunConfig& config = {}) const;
+  // The skyline layer (stage 4.3, skyline.hpp): every visit's skyline.csv
+  // (its labeled frames' sky edges; stations' above all) moved into the site
+  // frame; the edges the site's own model doesn't explain (cast a little
+  // under them through occluders(), nothing's hit) make a ring around the
+  // ground layer, written to layers/skyline/ (skyline.csv, layer.json).
+  // Needs the ground layer; throws std::runtime_error without it.
+  SiteSkyline make_skyline_layer(std::ostream& log, const SiteSunConfig& sun = {},
+                                 const SkylineLayerConfig& config = {}) const;
   // The sun check (stage 4.6): each check in layers/sun/checks.csv (the
   // phone's: when, the AR session's tracking frame, where the phone was in
   // its world, and whether the user saw the sun on it) placed in the site

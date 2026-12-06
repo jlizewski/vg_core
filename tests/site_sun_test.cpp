@@ -5,6 +5,9 @@
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <vector>
+
+#include <Eigen/Geometry>
 
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/site.hpp"
@@ -57,6 +60,7 @@ class SiteSunTest : public ::testing::Test {
            "inliers_30cm,median_m\nwalks/w,20261205-101641,90,100,0,0,,,,,,,\n";
   }
   void TearDown() override { fs::remove_all(root_); }
+  std::ostringstream log_;
   fs::path root_;
 };
 
@@ -161,6 +165,64 @@ TEST_F(SiteSunTest, SunChecksSayWhichOccludersAgreeWithWhatTheUserSaw) {
   std::getline(result, first);
   EXPECT_NE(first.find("shade,"), std::string::npos) << first;
   EXPECT_NE(first.find("by the wall, north"), std::string::npos) << first;
+}
+
+TEST_F(SiteSunTest, TheSkylinePastWhatsMappedShadesTheLowSun) {
+  // Open flat ground: nothing mapped stands on it.
+  const double cell = 0.1524;
+  const int n = 66;
+  const auto ground = flat(n, cell, 0.0, {0.0, 0.0});
+  fs::create_directories(root_ / "layers" / "ground");
+  fs::create_directories(root_ / "current");
+  vg::save_height_map(ground, root_ / "layers" / "ground" / "ground.asc");
+  vg::save_height_map(ground, root_ / "current" / "surface.asc");
+  const vg::SiteSun without = vg::Site(root_).make_sun_layer(log_);
+  EXPECT_FALSE(without.skyline);
+  EXPECT_DOUBLE_EQ(without.with_skyline, without.with_canopy);
+
+  // The walk's skyline edges: from three spots on the ground, a far horizon
+  // 20 degrees up all round. Written in the walk's frame: the site is it
+  // turned 90 degrees and shifted (100, 0).
+  const Eigen::Matrix3d site_from_walk =
+      Eigen::AngleAxisd(3.14159265358979323846 / 2.0, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+  const Eigen::Vector3d shift(100, 0, 0);
+  std::vector<vg::SkylineRay> rays;
+  for (const Eigen::Vector3d spot : {Eigen::Vector3d(3, 3, 1.5), Eigen::Vector3d(7, 3, 1.5),
+                                     Eigen::Vector3d(5, 7, 1.5)}) {
+    for (int a = 0; a < 360; ++a) {
+      for (const double off : {0.2, 0.5, 0.8}) {
+        const double az = (a + off) * 3.14159265358979323846 / 180.0;
+        const double e = 20.0 * 3.14159265358979323846 / 180.0;
+        vg::SkylineRay r;
+        r.origin = site_from_walk.transpose() * (spot - shift);
+        r.direction = site_from_walk.transpose() *
+                      Eigen::Vector3d(std::cos(e) * std::cos(az), std::cos(e) * std::sin(az),
+                                      std::sin(e));
+        rays.push_back(r);
+      }
+    }
+  }
+  vg::save_skyline_rays(rays, root_ / "walks" / "w" / "skyline.csv");
+  const vg::SiteSkyline sky = vg::Site(root_).make_skyline_layer(log_);
+  EXPECT_EQ(sky.visits_with_rays, 1u);
+  EXPECT_EQ(sky.unmapped, rays.size());  // Nothing mapped explains them.
+  EXPECT_EQ(sky.skyline.known(), 72u);
+  for (const auto& s : sky.skyline.segments) {
+    EXPECT_EQ(s.source, vg::SkylineSegment::Source::Far);
+  }
+  EXPECT_TRUE(fs::is_regular_file(root_ / "layers" / "skyline" / "skyline.csv"));
+  EXPECT_TRUE(fs::is_regular_file(root_ / "layers" / "skyline" / "layer.json"));
+
+  // The sun layer now shades the low sun: most of all in December, whose
+  // noon sun is 26 degrees up.
+  const vg::SiteSun with = vg::Site(root_).make_sun_layer(log_);
+  EXPECT_TRUE(with.skyline);
+  EXPECT_LT(with.with_skyline, 0.8 * with.with_canopy);
+  ASSERT_EQ(with.month_with_skyline.size(), 12u);
+  const double june = with.month_with_skyline[5] / with.month_without_skyline[5];
+  const double december = with.month_with_skyline[11] / with.month_without_skyline[11];
+  EXPECT_LT(december, june);
+  EXPECT_LT(december, 0.7);
 }
 
 }  // namespace

@@ -13,6 +13,7 @@
 
 #include <Eigen/Core>
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 #include "vg_core/geo_reference.hpp"
@@ -20,6 +21,11 @@
 #include "vg_core/height_map.hpp"
 
 namespace vg {
+
+// What shades beyond the voxels (the skyline: skyline.hpp's Skyline::blocked):
+// whether a ray from a point (the ground map's frame) toward a unit direction
+// is blocked out there. Asked only of rays the voxels let through.
+using BeyondOccluders = std::function<bool(const Eigen::Vector3d&, const Eigen::Vector3d&)>;
 
 struct SunMapConfig {
   // Simulated period, in UTC seconds since the Unix epoch: [start_time,
@@ -35,6 +41,8 @@ struct SunMapConfig {
   double min_elevation_deg = 0.0;
   // Worker threads; 0 uses all hardware threads.
   int threads = 0;
+  // What shades beyond the voxels; empty: nothing (open).
+  BeyondOccluders beyond;
 };
 
 struct SunMap {
@@ -71,6 +79,7 @@ struct SkyViewConfig {
   int elevations = 6;  // Rings, evenly spaced from the horizon to straight up.
   double sample_height = 0.04;
   int threads = 0;
+  BeyondOccluders beyond;  // As SunMapConfig's.
 };
 HeightMap compute_sky_view(const HeightMap& ground, const std::vector<Eigen::Vector3i>& voxels,
                            double voxel_size, const SkyViewConfig& config = {});

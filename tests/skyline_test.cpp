@@ -146,4 +146,90 @@ TEST(SkylineTest, AStationFollowsTheSpotsTheCircleSeenAndWhatsFar) {
   EXPECT_LT(far, 1.0);
 }
 
+// The skyline from a spot, in a direction (radians, counter-clockwise from
+// x): a far horizon 5 degrees up, and a neighbour's house past the site, a
+// box over x 20-24, y -3-3, 8 m tall, wherever it stands higher.
+double skyline_from(const Eigen::Vector3d& spot, double azimuth) {
+  double up = 5.0 * kDeg;
+  const Eigen::Vector2d u(std::cos(azimuth), std::sin(azimuth));
+  for (double d = 0.5; d < 100.0; d += 0.05) {
+    const Eigen::Vector2d p = spot.head<2>() + d * u;
+    if (p.x() >= 20.0 && p.x() <= 24.0 && std::abs(p.y()) <= 3.0) {
+      up = std::max(up, std::atan2(8.0 - spot.z(), d));
+    }
+  }
+  return up;
+}
+
+// Edges seen from spots, every degree around (three rays a degree).
+std::vector<vg::SkylineRay> edges_from(const std::vector<Eigen::Vector3d>& spots) {
+  std::vector<vg::SkylineRay> rays;
+  for (const auto& s : spots) {
+    for (int a = 0; a < 360; ++a) {
+      for (const double off : {0.2, 0.5, 0.8}) {
+        const double az = (a + off) * kDeg;
+        const double e = skyline_from(s, az);
+        vg::SkylineRay r;
+        r.origin = s;
+        r.direction = Eigen::Vector3d(std::cos(e) * std::cos(az), std::cos(e) * std::sin(az),
+                                      std::sin(e));
+        rays.push_back(r);
+      }
+    }
+  }
+  return rays;
+}
+
+TEST(SkylineLayerTest, FarWhereSpotsAgreePlacedWhereTheyDontUnknownWhereNoneSaw) {
+  const std::vector<Eigen::Vector3d> spots = {{0, 0, 1.5}, {0, -6, 1.5}, {-4, 4, 1.5}};
+  const vg::Skyline sky = vg::make_skyline(edges_from(spots), {0, 0}, 10.0);
+  ASSERT_EQ(sky.segments.size(), 72u);
+  EXPECT_EQ(sky.known(), 72u);
+  // Toward the house (direction 0: 0-5 degrees): placed near, not far.
+  const auto& house = sky.segments[0];
+  EXPECT_EQ(house.source, vg::SkylineSegment::Source::Placed);
+  EXPECT_GE(house.distance, 15.0);
+  EXPECT_LE(house.distance, 30.0);
+  // The far side (180 degrees): far, 5 degrees up from everywhere.
+  const auto& back = sky.segments[36];
+  EXPECT_EQ(back.source, vg::SkylineSegment::Source::Far);
+  EXPECT_LT(back.misfit_deg, 1.0);
+
+  // From somewhere none of the spots stood: the house shades low sun toward
+  // it; the far horizon shades under 5 degrees, not over.
+  const Eigen::Vector3d at(2, 1, 0.1);
+  const auto toward = [](double az_deg, double el_deg) {
+    const double a = az_deg * kDeg, e = el_deg * kDeg;
+    return Eigen::Vector3d(std::cos(e) * std::cos(a), std::cos(e) * std::sin(a), std::sin(e));
+  };
+  EXPECT_TRUE(sky.blocked(at, toward(-2, 15)));   // Under the house's top (about 21 deg).
+  EXPECT_FALSE(sky.blocked(at, toward(-2, 30)));
+  EXPECT_TRUE(sky.blocked(at, toward(180, 3)));   // Under the far horizon.
+  EXPECT_FALSE(sky.blocked(at, toward(180, 8)));
+  EXPECT_FALSE(sky.blocked(at, Eigen::Vector3d::UnitZ()));
+
+  // Spots that saw only half the circle: the rest is unknown, and open.
+  std::vector<vg::SkylineRay> half;
+  for (const auto& r : edges_from(spots)) {
+    if (r.direction.y() >= 0.0) half.push_back(r);
+  }
+  const vg::Skyline part = vg::make_skyline(half, {0, 0}, 10.0);
+  EXPECT_LT(part.known(), 40u);
+  EXPECT_FALSE(part.blocked(at, toward(-90, 1)));
+  // One spot alone: what it saw is taken as far.
+  const vg::Skyline one = vg::make_skyline(edges_from({{0, 0, 1.5}}), {0, 0}, 10.0);
+  EXPECT_EQ(one.segments[36].source, vg::SkylineSegment::Source::Single);
+
+  // Its file.
+  const auto path = std::filesystem::temp_directory_path() / "vg_skyline_layer_test.csv";
+  vg::save_skyline(sky, path);
+  const vg::Skyline back_in = vg::load_skyline(path);
+  std::filesystem::remove(path);
+  ASSERT_EQ(back_in.segments.size(), 72u);
+  EXPECT_DOUBLE_EQ(back_in.bin_deg, 5.0);
+  EXPECT_EQ(back_in.segments[0].source, vg::SkylineSegment::Source::Placed);
+  EXPECT_NEAR(back_in.segments[0].height, house.height, 1e-6);
+  EXPECT_TRUE(back_in.blocked(at, toward(-2, 15)));
+}
+
 }  // namespace

@@ -283,7 +283,8 @@ SunMap compute_sun_map(const HeightMap& heights, const std::vector<Eigen::Vector
         double energy = 0.0;
         for (const SunStep& step : steps) {
           const double incidence = normal.dot(step.direction);
-          if (incidence <= 0.0 || occluders.blocked(start, step.direction)) {
+          if (incidence <= 0.0 || occluders.blocked(start, step.direction) ||
+              (config.beyond && config.beyond(start, step.direction))) {
             continue;
           }
           hours += step_hours;
@@ -348,7 +349,9 @@ HeightMap compute_sky_view(const HeightMap& heights, const std::vector<Eigen::Ve
                                     heights.at(x, y) + config.sample_height);
         double seen = 0.0;
         for (const auto& [dir, w] : rays) {
-          if (!occluders.blocked(start, dir)) seen += w;
+          if (!occluders.blocked(start, dir) && !(config.beyond && config.beyond(start, dir))) {
+            seen += w;
+          }
         }
         out.heights[i] = static_cast<float>(seen / total);
       }
