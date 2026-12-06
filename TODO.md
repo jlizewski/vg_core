@@ -276,8 +276,11 @@ has none: its walks looked down); there's no skyline.
       under a tree is a gap in the canopy, crossing rays places no better
       than chance, and two walks rarely look the same way from the same
       spot. The 12-05 walks' horizon is low (4° median): 0.3-1.3 h a day.
-- [ ] 4.4 (second half), the skyline station: two or three spots several
-      metres apart, the phone a little over level, a full circle at each.
+- [ ] 4.4 (second half), the skyline station (2026-12-06): `skyline_rays()`
+      (walks keep `skyline.csv`), `SkylineStation`, C API 7; the phone's
+      step (vg_flutter). **Jacob**: on the sunny day, a skyline station at
+      two or three open spots of the yard (3 m or more apart, the phone a
+      little over level, a full circle at each), then add the run.
 - [ ] 4.3, the skyline layer: the stations' horizons beyond what's mapped.
 
 ## Follow-ups

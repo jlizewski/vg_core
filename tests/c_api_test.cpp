@@ -1008,3 +1008,44 @@ TEST(CApi, CanopyStationFollowsTheSpotsLookingUp) {
   EXPECT_EQ(vg_canopy_station_add_depth(station, nullptr, &pose), VG_ERROR_INVALID_ARGUMENT);
   vg_canopy_station_free(station);
 }
+
+TEST(CApi, SkylineStationFollowsTheSpots) {
+  vg_skyline_station* station = nullptr;
+  ASSERT_EQ(vg_skyline_station_new(&station), VG_OK) << vg_last_error();
+  const vg_skyline_spot* spots = nullptr;
+  std::size_t count = 9;
+  vg_skyline_station_state state{};
+  ASSERT_EQ(vg_skyline_station_spots(station, &spots, &count, &state), VG_OK);
+  EXPECT_EQ(count, 0u);
+  EXPECT_EQ(state.current, -1);
+  EXPECT_EQ(state.spots_wanted, 2);
+  EXPECT_DOUBLE_EQ(state.done_seen, 0.75);
+  EXPECT_DOUBLE_EQ(state.spot_spacing, 3.0);
+  // Facing the world's x, level (optical z = x, y = -z): sky over the
+  // image's middle row, tree under it.
+  std::vector<float> depth(8 * 6, 0.0f);
+  std::vector<uint8_t> labels(8 * 6, VG_CLASS_SKY);
+  for (int v = 3; v < 6; ++v) {
+    for (int u = 0; u < 8; ++u) labels[static_cast<std::size_t>(v * 8 + u)] = VG_CLASS_TREE;
+  }
+  vg_depth_frame frame{};
+  frame.intrinsics = {8, 6, 3.0, 3.0, 4.0, 3.0};
+  frame.depth_m = depth.data();
+  frame.labels = labels.data();
+  // world_from_camera: columns x = (0, -1, 0), y = (0, 0, -1), z = (1, 0, 0);
+  // as a quaternion (x, y, z, w) = (-0.5, 0.5, -0.5, 0.5).
+  vg_pose pose{};
+  pose.orientation[0] = -0.5;
+  pose.orientation[1] = 0.5;
+  pose.orientation[2] = -0.5;
+  pose.orientation[3] = 0.5;
+  pose.position[2] = 1.5;
+  ASSERT_EQ(vg_skyline_station_add_depth(station, &frame, &pose), VG_OK) << vg_last_error();
+  ASSERT_EQ(vg_skyline_station_spots(station, &spots, &count, &state), VG_OK);
+  ASSERT_EQ(count, 1u);
+  EXPECT_EQ(state.current, 0);
+  EXPECT_EQ(spots[0].frames, 1);
+  EXPECT_DOUBLE_EQ(spots[0].position[2], 1.5);
+  EXPECT_EQ(vg_skyline_station_add_depth(station, nullptr, &pose), VG_ERROR_INVALID_ARGUMENT);
+  vg_skyline_station_free(station);
+}

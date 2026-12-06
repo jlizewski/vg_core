@@ -192,6 +192,20 @@ each spot; spots far apart that agree on a direction see something far
 uses those horizons, by direction and by the nearest station, beyond what's
 mapped.
 
+## 4.4, second half: the skyline station (2026-12-06)
+
+4.2 showed the walks can't give the skyline, so a station asks for it. On
+the phone, **Skyline station**: stand in the open, the phone a little over
+level (the panel says to tilt up or down), turn a full circle; then again
+at another open spot 3 m or more away. The panel says how much of the
+circle each spot has seen, how high the skyline is there, and, once two
+spots have, how much of it they agree on (far: the same from both). Core:
+`skyline_rays()` (shared by the map build, which now keeps `skyline.csv` in
+every labeled walk's package, by `vg skyline`, and by the station),
+`SkylineStation` (C API 7). The skyline layer (4.3) then reads the
+stations' `skyline.csv`: per direction the lowest edge at each station,
+far where the stations agree, placed by their parallax where they don't.
+
 ## Rollout
 
 | # | Task | Done when |

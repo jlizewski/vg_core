@@ -38,6 +38,7 @@ add_executable(vg_core_tests
   site_test.cpp
   sky_test.cpp
   canopy_station_test.cpp
+  skyline_test.cpp
   structures_test.cpp
   solar_test.cpp
   sun_map_test.cpp
