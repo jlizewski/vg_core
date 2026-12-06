@@ -268,7 +268,11 @@ function renderSites() {
 
   // Layers: the site's current maps, then each walk's own.
   const ls = $("layerSel"), keepLayer = ls.value;
-  ls.innerHTML = (site.localizability ? `<option value="@localizability|localizability.asc">localizability · where a new walk can be placed</option>` : "") +
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const sunLabel = (m) => m === "hours_year.asc" ? "hours of direct sun a year" : m === "sky_view.asc" ? "sky view (diffuse light, 0-1)"
+    : /^hours_\d\d\.asc$/.test(m) ? `hours of direct sun on ${MONTHS[+m.slice(6, 8) - 1]} 15` : m.replace(".asc", "");
+  ls.innerHTML = (site.sun_maps || []).map((m) => `<option value="@sun|${esc(m)}">sun · ${esc(sunLabel(m))}</option>`).join("") +
+    (site.localizability ? `<option value="@localizability|localizability.asc">localizability · where a new walk can be placed</option>` : "") +
     (site.layer_maps || []).map((m) => `<option value="@ground|${esc(m)}">ground layer · ${esc(m.replace(".asc", ""))}</option>`).join("") +
     site.maps.map((m) => `<option value="|${esc(m)}">site · ${esc(m.replace(".asc", ""))}</option>`).join("") +
     site.walks.map((w) => w.maps.map((m) => `<option value="${esc(w.name)}|${esc(m)}">${esc(w.name)} · ${esc(m.replace(".asc", ""))}</option>`).join("")).join("");
@@ -291,7 +295,7 @@ async function loadMap() {
   if (!site || !map) { grid = null; drawMap(); return; }
   try {
     const q = new URLSearchParams({ site: site.name, map, ...(walk ? { walk } : {}) });
-    const inSite = !walk || walk === "@ground" || walk === "@localizability";  // Drawn in the site frame.
+    const inSite = !walk || walk === "@ground" || walk === "@localizability" || walk === "@sun";  // Drawn in the site frame.
     const s = encodeURIComponent(site.name);
     [grid, paths, overlays] = await Promise.all([api(`/api/grid?${q}`),
       inSite ? api(`/api/paths?site=${s}`) : Promise.resolve([]),

@@ -4,6 +4,7 @@
 //   vg_site maps <site_dir>
 //   vg_site ground <site_dir>
 //   vg_site structures <site_dir>
+//   vg_site sun <site_dir>
 //   vg_site edit <site_dir> ground|not_ground|boundary|not_structure "x y;x y;..." [note]
 //   vg_site edit <site_dir> structure_height "x y h;x y h;..." [note]
 //   vg_site list <site_dir>
@@ -54,6 +55,7 @@ int usage(const vg::config::ParamSet& params) {
                "       vg_site ground <site_dir>\n"
                "       vg_site localizability <site_dir>\n"
                "       vg_site structures <site_dir>\n"
+               "       vg_site sun <site_dir>\n"
                "       vg_site edit <site_dir> ground|not_ground|boundary|not_structure "
                "\"x y;x y;...\" [note]\n"
                "       vg_site edit <site_dir> structure_height \"x y h;x y h;...\" [note]\n"
@@ -143,7 +145,8 @@ int main(int argc, char** argv) {
   }
   if ((command == "add") == packages.empty() ||
       (command != "add" && command != "maps" && command != "ground" && command != "list" &&
-       command != "localizability" && command != "structures")) {
+       command != "localizability" && command != "structures" &&
+       command != "sun")) {
     return usage(params);
   }
   try {
@@ -156,6 +159,10 @@ int main(int argc, char** argv) {
       vg::config::make_site_ground(site_dir, settings, std::cout);
     } else if (command == "structures") {
       vg::Site(site_dir).make_structure_layer(std::cout);
+      return 0;
+    } else if (command == "sun") {
+      // Direct sun by month and the sky view (layers/sun/, stage 4.1).
+      vg::Site(site_dir).make_sun_layer(std::cout);
       return 0;
     } else if (command == "localizability") {
       // Where a new walk's first metres can be placed (relocalization).
