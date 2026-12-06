@@ -239,7 +239,9 @@ the sky) and builds them first; footprints wait for a site with a shed.
       the boundary's corners; the house's wall isn't a facade yet (no walk
       went along it).
 - [ ] 3.4, the phone: the structure station step, live tracing over the
-      camera, the extruded facade confirmed on the overlay.
+      camera, the extruded facade confirmed on the overlay. Core built
+      (2026-12-05): LiveRooflines, C API 5 (`vg_structures_*`); the app's
+      station step next (vg_flutter).
 
 ## Follow-ups
 

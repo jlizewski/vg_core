@@ -180,6 +180,19 @@ back, looking up 32°. Its walks never mapped the house's wall as a facade
 (the house's top was seen by one 12-05 walk only, 3.1), so the house gets
 stations once a walk has gone along its wall.
 
+## 3.4: on the phone (core, 2026-12-05)
+
+`LiveRooflines` traces the facades live, in the world frame of the AR
+session being recorded (placed as live guidance is: by a walk of that
+session in the site, or by relocalization): each frame's roofline rays,
+crossed with the layer's facades as they come; per stretch, the heights so
+far. It's feedback for drawing the roofline over the camera; the evidence
+that counts is the station's recording, added to the site as a walk. The C
+API (version 5) has it as `vg_structures_*`: the stretches with their
+base lines in the session's world, the layer's height and source and the
+live trace, and the stations (where to stand, which way to face, how far up
+to look), for the app's station step.
+
 ## The structures layer
 
 As every layer (guided-mapping.md, *Layers*):
