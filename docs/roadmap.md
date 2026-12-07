@@ -18,14 +18,14 @@ stands on it, the canopy and sun, and many walks combine into one site.
 | Sky evidence and canopy | ✅ | [pipeline/sun-and-sky.md](pipeline/sun-and-sky.md#sky-and-canopy) |
 | Annual sun hours and energy per walk | ✅ | |
 | Sites: register walks, current maps, change | ✅ | [pipeline/sites.md](pipeline/sites.md) |
-| Guided mapping: layered site model | 🔨 | [design/guided-mapping.md](design/guided-mapping.md). Stages 1-2 built: ground layer, boundary, feature elements, ground-fill guidance, edits ([pipeline/sites.md](pipeline/sites.md#the-ground-layer)); on the phone, guided runs, live guidance, the site over the camera ([design/phone-app.md](design/phone-app.md)). Next: structures, skyline, canopy; relocalization alongside |
+| Guided mapping: layered site model | 🔨 | [design/guided-mapping.md](design/guided-mapping.md). Built: ground layer, boundary, feature elements, ground-fill guidance, edits ([pipeline/sites.md](pipeline/sites.md#the-ground-layer)); on the phone, guided runs, live guidance, the site over the camera ([design/phone-app.md](design/phone-app.md)); structures and their stations ([structures.md](design/structures.md)); the sun over the site with the canopy and skyline stations and the sun check ([sun.md](design/sun.md)); relocalization ([relocalization.md](design/relocalization.md)). Waiting on data: the yard's stations and sun checks; the canopy by season (4.5), footprints (3.5) |
 | Dashboard for the workflow | ✅ | README |
 | iOS recorder | ⬜ | In vg_flutter ([D12](decisions.md#d12-phone-apps-in-flutter-with-native-capture)); vg_core needs an iOS build |
-| Sun by month | ✅ | Needed for planning ([garden-model.md](design/garden-model.md#what-this-needs-from-the-maps)) |
+| Sun by month | ✅ | Needed for planning ([garden-model.md](design/garden-model.md#what-exists-now-2026-12-06)); on the phone's site map too |
 | Sun over the site, with the canopy as occluder | ✅ | Site-wide geo-reference from all walks' GPS |
 | Diffuse light (sky-view fraction) | ✅ | Same rays as the sun map |
 | Run the pipeline on the phone after a walk | ✅ | After each step of a run, 10-14 s on a Pixel 10a; the same layers as the PC ([pipeline/sites.md](pipeline/sites.md#on-the-phone)) |
-| C API for bindings | 🔨 | Version 3: recording, reading recordings, live map, grids, packages, sites, site layers, live guidance, the site overlay, segmentation, jobs ([c-api.md](c-api.md)). Next: garden model, job progress and cancel. |
+| C API for bindings | 🔨 | Version 7: recording, reading recordings, live map, grids, packages, sites, site layers, live guidance, the site overlay, segmentation, jobs, relocalization, structures, the canopy and skyline stations ([c-api.md](c-api.md)). Next: garden model, job progress and cancel. |
 | vg_core builds for iOS and Android from vg_flutter | 🔨 | Android ✅ (the plugin's CMake, with LiteRT); iOS: a static C API, Core ML for segmentation |
 | Commercially usable segmentation model | ⬜ | Licenses, yard accuracy, phone cost |
 
@@ -36,8 +36,8 @@ and plant knowledge; history kept.
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Garden model design | 🔨 | [design/garden-model.md](design/garden-model.md) (Proposed) |
-| Places and summaries | ⬜ | Phase 1 of the garden model |
+| Garden model design | 🔨 | [design/garden-model.md](design/garden-model.md) (Draft, refreshed 2026-12-06: seven decisions for Jacob) |
+| Places and summaries | ⬜ | Phase 1 of the garden model: core (1a), the phone (1b), corners in the yard (1c) |
 | vg_data repository: taxa, regions | ⬜ | [design/plant-data.md](design/plant-data.md) |
 | Plantings, light suitability | ⬜ | |
 | Companion relations, with evidence levels | ⬜ | |

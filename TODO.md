@@ -287,6 +287,27 @@ has none: its walks looked down); there's no skyline.
       checked; then **Jacob**: rebuild the yard's labeled walks
       (`vg replay`) so they add their skyline rays too.
 
+- [x] ~~The sun on the phone's site map~~ (2026-12-06, vg_flutter): a month
+      slider, the year, the sky view, gardeners' classes; a spot's sun by
+      month on tap.
+
+## Next: M2, the garden model (planning)
+
+Plan: [docs/design/garden-model.md](docs/design/garden-model.md) (Draft,
+refreshed 2026-12-06). Places (beds, containers) drawn in the site frame,
+summarized over the site's layers (sun by month with its spread, coverage,
+age), stored as an edit log with the site; then plantings with vg_data.
+
+- [ ] **Jacob: the seven decisions** (garden-model.md, "Decisions for
+      Jacob"): drawing (the map, then corners in the yard), the edit log as
+      the store, a raised bed's height measured and offered, summaries in
+      core, plantings as points/lines/polygons, one garden per site, no
+      number under 50% coverage.
+- [ ] 1a, places and summaries in core (`vg garden`, the dashboard).
+- [ ] 1b, places on the phone (C API `vg_garden_*`, the site map, a place's
+      sheet).
+- [ ] 1c, a place's corners marked in the yard (AR).
+
 ## Follow-ups
 
 Small things noticed along the way, not yet scheduled.

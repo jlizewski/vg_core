@@ -114,13 +114,16 @@ geometry. Doubtful fits are refused.
 store them. GPS is meters off; map registration is about half a meter.
 See [pipeline/sites.md](pipeline/sites.md).
 
-## D10. Garden data in the site frame and in SQLite
+## D10. Garden data in the site frame, as an edit log
 
-**Proposed** · 2026-11-14
+**Proposed** · 2026-11-14 · Revised 2026-12-06 (garden-model.md, decision 2)
 
 Places, plantings and observations are positioned in the site frame (meters)
-and stored in `garden/garden.sqlite` in the site directory, as entities plus
-an ordered edit log.
+and stored in the site directory as an ordered edit log (`garden/edits.csv`),
+replayed in memory, as the site's own edits are. The 2026-11-14 proposal
+kept entities in `garden/garden.sqlite` beside the log; SQLite isn't a
+dependency anywhere yet, so it comes in only as a cache built from the log,
+if observations ever make replay slow.
 
 *Why:* see [design/garden-model.md](design/garden-model.md#storage).
 
