@@ -309,7 +309,10 @@ age), stored as an edit log with the site; then plantings with vg_data.
       with its sun by month, class, coverage, a raised bed's rim to confirm.
       **Jacob**: draw the yard's beds on the phone and see whether their sun
       looks right.
-- [ ] 1c, a place's corners marked in the yard (AR).
+- [x] ~~1c, a place's corners marked in the yard~~ (2026-12-07): the
+      recorder's Mark a place (C API 9, `vg_site_tracking_frame_placement`).
+      **Jacob**: in a placed run, mark a bed by its corners and compare it
+      with the same bed drawn on the map.
 
 ## Follow-ups
 
