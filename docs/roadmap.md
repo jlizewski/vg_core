@@ -38,7 +38,7 @@ and plant knowledge; history kept.
 | --- | --- | --- |
 | Garden model design | ✅ | [design/garden-model.md](design/garden-model.md) (Accepted 2026-12-06) |
 | Places and summaries | 🔨 | Phase 1: core ✅ (1a, [pipeline/garden.md](pipeline/garden.md)); the phone ✅ (1b); corners in the yard ✅ (1c) |
-| vg_data repository: taxa, regions | ⬜ | [design/plant-data.md](design/plant-data.md) |
+| vg_data repository: taxa, regions | ⬜ | [design/plant-data.md](design/plant-data.md) (Draft, refreshed 2026-12-07: eight decisions for Jacob) |
 | Plantings, light suitability | ⬜ | |
 | Companion relations, with evidence levels | ⬜ | |
 | Observations, photos, harvests | ⬜ | |
