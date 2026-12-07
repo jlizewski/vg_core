@@ -167,8 +167,17 @@ by `vg site ground`.
 | `targets.csv` | CSV | One line per spot to look from: `target` (rank, 1 = largest), `order` (when to visit), `area_m2`, `cells`, `center_x`, `center_y`, `seen` (share in view from all its spots), `spot` (1, 2, ...), `spot_x`, `spot_y`, `heading_deg` (which way to face), `distance_m`, `sees`; a hole with no spot has the spot fields empty |
 | `guidance.json` | JSON | `done`, `targets`, `spots`, `unknown_m2` |
 
+### `garden/`
+
+The garden's places ([garden.hpp](../include/vg_core/garden.hpp),
+[pipeline/garden.md](pipeline/garden.md)), written by `vg garden` (and, from
+1b, the phone).
+
+| File | Format | Contents |
+| --- | --- | --- |
+| `edits.csv` | CSV (quoted where needed) | The log, one change a line: `seq`, `time_utc`, `edit` (`add_place`, `set_place`, `end_place`), `place` (`p1`, ...), `name`, `kind`, `group`, `height_m`, `outline` (`x y;x y;...`, site frame, m), `note`. In `set_place` an empty field is unchanged, `none` clears a group, height or note |
+| `summaries.json` | JSON | `places`: per active place `id`, `name`, `kind`, `area_m2`, `status`, `sun_class`, `sun_year_hours`, `sun_month_hours` (12), `sky_view` (each `mean`, `min`, `max`, `p10`, `p50`, `p90`, `coverage`, or null), `ground` (shares), `raised_m`, `slope_deg`, `downhill_compass_deg`, `newest`, `oldest`, `sun_assumes` |
+
 ## Planned
 
-- **Garden model** storage inside the site directory:
-  [design/garden-model.md](design/garden-model.md#storage).
 - **vg_data** release file (SQLite): [design/plant-data.md](design/plant-data.md#build-and-release).

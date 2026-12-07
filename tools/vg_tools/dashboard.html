@@ -101,6 +101,7 @@
               <label><input type="checkbox" id="showBoundary" checked> boundary</label>
               <label><input type="checkbox" id="showFeatures" checked> features</label>
               <label title="Facades: walls and fences, colored by height (0 to 6 m); solid where traced against the sky, thin where depth measured it, dashed where unknown"><input type="checkbox" id="showStructures" checked> structures</label>
+              <label title="The garden's places (vg garden): beds, containers, borders, with their sun a day over the year and class (vg garden summary)"><input type="checkbox" id="showPlaces" checked> places</label>
               <label><input type="checkbox" id="showGuidance" checked> guidance</label></div>
             <div class="row">range <input id="vmin" size="6" placeholder="auto"> – <input id="vmax" size="6" placeholder="auto"></div>
           </div>
@@ -284,7 +285,7 @@ function renderSites() {
 $("siteSel").onchange = () => { renderSites(); loadMap(); };
 $("layerSel").onchange = loadMap;
 $("showPaths").onchange = drawMap;
-$("showBoundary").onchange = drawMap; $("showFeatures").onchange = drawMap; $("showGuidance").onchange = drawMap; $("showStructures").onchange = drawMap;
+$("showBoundary").onchange = drawMap; $("showFeatures").onchange = drawMap; $("showGuidance").onchange = drawMap; $("showStructures").onchange = drawMap; $("showPlaces").onchange = drawMap;
 $("vmin").onchange = drawMap; $("vmax").onchange = drawMap;
 $("remake").onclick = () => currentSite() && startJob("/api/site/maps", { site: currentSite().name });
 $("localize").onclick = () => currentSite() && startJob("/api/site/localizability", { site: currentSite().name });
@@ -527,6 +528,27 @@ function drawOverlays(ctx, scale, H) {
       ctx.font = "11px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       const label = `${s.id} ↑${Math.round(s.look_up_deg)}°`;
       ctx.strokeText(label, sx + 10, sy); ctx.fillText(label, sx + 10, sy);
+    }
+  }
+  if (o && o.places && $("showPlaces").checked) {
+    // The garden's places: green outlines, named, with their sun a day.
+    for (const p of o.places) {
+      if (p.outline.length < 3) continue;
+      ctx.strokeStyle = "#7CFC9A"; ctx.lineWidth = Math.max(2, scale / 2); ctx.setLineDash([]);
+      ctx.beginPath();
+      p.outline.forEach(([x, y], k) => { const [sx, sy] = at(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.closePath(); ctx.stroke();
+      const cx = p.outline.reduce((a, v) => a + v[0], 0) / p.outline.length;
+      const cy = p.outline.reduce((a, v) => a + v[1], 0) / p.outline.length;
+      const [lx, ly] = at(cx, cy);
+      const s = p.summary;
+      const sun = s && s.sun_year_hours && s.status !== "unmapped"
+        ? ` · ${(s.sun_year_hours.p50 / 365).toFixed(1)} h ${s.sun_class.replace("_", " ")}${s.status === "partly_mapped" ? " (partly mapped)" : ""}`
+        : s ? " · map it for its sun" : "";
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 3;
+      ctx.font = "11px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const label = `${p.id} ${p.name}${sun}`;
+      ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
     }
   }
   if (o && $("showBoundary").checked && o.boundary.length > 2) {

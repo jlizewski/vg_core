@@ -374,3 +374,27 @@ def test_foxglove_starts_without_electrons_settings(monkeypatch, tmp_path: Path)
     assert started["args"][0] == "/opt/fox/foxglove"
     assert "ELECTRON_RUN_AS_NODE" not in started["env"]
     assert started["env"]["VG_FOXGLOVE"] == "/opt/fox/foxglove"  # The rest is kept.
+
+
+def test_read_places_replays_the_garden_log(tmp_path: Path):
+    garden = tmp_path / "garden"
+    garden.mkdir()
+    (garden / "edits.csv").write_text(
+        "seq,time_utc,edit,place,name,kind,group,height_m,outline,note\n"
+        "1,2026-12-06T10:00:00Z,add_place,p1,\"Bed 1, by the fence\",raised_bed,,,0 0;2 0;2 1;0 1,\n"
+        "2,2026-12-06T10:01:00Z,add_place,p2,Pot,container,,,3 3;3.3 3;3.3 3.3;3 3.3,\n"
+        "3,2026-12-06T10:02:00Z,set_place,p1,,,back,0.35,,\n"
+        "4,2026-12-06T10:03:00Z,end_place,p2,,,,,,\n"
+        "5,2026-12-06T10:04:00Z,set_pla", encoding="utf-8")
+    (garden / "summaries.json").write_text(
+        '{"places": [{"id": "p1", "status": "mapped", "sun_class": "full_sun", '
+        '"sun_year_hours": {"p50": 3285}}]}')
+    places = dashboard.read_places(tmp_path)
+    assert [p["id"] for p in places] == ["p1"]
+    bed = places[0]
+    assert bed["name"] == "Bed 1, by the fence"
+    assert bed["group"] == "back"
+    assert bed["height"] == 0.35
+    assert bed["outline"] == [[0, 0], [2, 0], [2, 1], [0, 1]]
+    assert bed["summary"]["sun_class"] == "full_sun"
+    assert dashboard.read_places(tmp_path / "nowhere") == []

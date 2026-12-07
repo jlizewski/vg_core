@@ -284,6 +284,52 @@ def _read_edits(path: Path) -> list[dict]:
     return edits
 
 
+def read_places(site: Path) -> list[dict]:
+    """The garden's active places (vg_core/garden.hpp): garden/edits.csv
+    replayed (add_place, set_place, end_place), each with its summary from
+    garden/summaries.json (vg garden summary) when there is one."""
+    log = site / "garden" / "edits.csv"
+    places: dict[str, dict] = {}
+    if log.is_file():
+        with log.open(newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if None in r.values() or None in r:
+                    continue  # A line torn by a kill.
+                edit, pid = r.get("edit"), r.get("place", "")
+                outline = []
+                for vertex in (r.get("outline") or "").split(";"):
+                    xy = vertex.split()
+                    if len(xy) >= 2:
+                        outline.append([float(xy[0]), float(xy[1])])
+                if edit == "add_place":
+                    places[pid] = {"id": pid, "name": r["name"], "kind": r["kind"],
+                                   "group": r["group"], "outline": outline, "note": r["note"],
+                                   "height": float(r["height_m"]) if r["height_m"] else None,
+                                   "ended": ""}
+                elif pid in places and edit == "set_place":
+                    p = places[pid]
+                    for key in ("name", "kind"):
+                        if r[key]:
+                            p[key] = r[key]
+                    for key in ("group", "note"):
+                        if r[key]:
+                            p[key] = "" if r[key] == "none" else r[key]
+                    if r["height_m"]:
+                        p["height"] = None if r["height_m"] == "none" else float(r["height_m"])
+                    if outline:
+                        p["outline"] = outline
+                elif pid in places and edit == "end_place":
+                    places[pid]["ended"] = r["time_utc"]
+    summaries = {}
+    path = site / "garden" / "summaries.json"
+    if path.is_file():
+        try:
+            summaries = {s["id"]: s for s in json.loads(path.read_text()).get("places", [])}
+        except (ValueError, KeyError, AttributeError):
+            summaries = {}
+    return [{**p, "summary": summaries.get(p["id"])} for p in places.values() if not p["ended"]]
+
+
 def site_overlays(ws: Workspace, site_name: str) -> dict:
     """What a site's map shows over it, in the site frame: the boundary (and
     each boundary walk's loop), feature elements, ground-fill guidance, and
@@ -362,6 +408,7 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
         "guidance": {"done": summary.get("done"), "unknown_m2": summary.get("unknown_m2"),
                      "targets": sorted(targets.values(), key=lambda t: t["order"])},
         "edits": edits,
+        "places": read_places(site),
     }
 
 

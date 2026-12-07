@@ -298,12 +298,12 @@ refreshed 2026-12-06). Places (beds, containers) drawn in the site frame,
 summarized over the site's layers (sun by month with its spread, coverage,
 age), stored as an edit log with the site; then plantings with vg_data.
 
-- [ ] **Jacob: the seven decisions** (garden-model.md, "Decisions for
-      Jacob"): drawing (the map, then corners in the yard), the edit log as
-      the store, a raised bed's height measured and offered, summaries in
-      core, plantings as points/lines/polygons, one garden per site, no
-      number under 50% coverage.
-- [ ] 1a, places and summaries in core (`vg garden`, the dashboard).
+- [x] ~~Jacob: the seven decisions~~ (2026-12-06): as recommended.
+- [x] ~~1a, places and summaries in core~~ (2026-12-07): `vg garden`,
+      `garden/edits.csv`, `summaries.json`, the dashboard's places. On a copy
+      of the 12-05 yard the beds' sun agrees with the sun map. **Jacob**,
+      any time: draw the real beds (`vg garden place add`, or wait for 1b
+      on the phone).
 - [ ] 1b, places on the phone (C API `vg_garden_*`, the site map, a place's
       sheet).
 - [ ] 1c, a place's corners marked in the yard (AR).

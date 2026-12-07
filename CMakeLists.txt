@@ -53,6 +53,7 @@ add_library(vg_core
   src/depth_spool.cpp
   src/diagnostics.cpp
   src/features.cpp
+  src/garden.cpp
   src/geo_reference.cpp
   src/ground_layer.cpp
   src/guidance.cpp

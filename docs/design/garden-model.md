@@ -1,7 +1,7 @@
 # Garden model
 
-Status: Draft · Updated: 2026-12-06 (refreshed from the 2026-11-14 proposal;
-seven decisions for Jacob, [below](#decisions-for-jacob))
+Status: Accepted · Updated: 2026-12-07 (2026-12-06: the seven decisions as
+recommended; 1a built)
 
 ## Summary
 
@@ -307,6 +307,17 @@ class Garden {
 In vg_core itself (no SQLite, so no separate target needed), with `vg
 garden place add|set|end|list` and `vg garden summary` on the command line
 and `vg_garden_*` in the C API for the phone (decision 4).
+
+## 1a: places and summaries in core (2026-12-07)
+
+`vg_core/garden.hpp`, `vg garden`, the dashboard's places
+([pipeline/garden.md](../pipeline/garden.md)). On a copy of the 12-05 yard,
+three 2 m^2 beds drawn on the PC where the sun map is sunny, shady and in
+between: 9.1 h a day over the year (5.9-10.1 across it, full sun), 0.0
+(shade) and 4.6 (3.3-5.6, part sun: 1 h on December 15, 10 h on June 15),
+all 99-100% mapped, as the sun map shows them; a pot off the sun layer
+says so. Raised: -0.01 to -0.17 m on flat beds, so the app offers a height
+only past 0.1 m. Not yet: `vg_garden_*` (1b).
 
 ## Alternatives considered
 
