@@ -80,7 +80,8 @@ then the site layers (`vg_site_layers_*`) and their jobs, and reading a
 recording's session info (`vg_session_*`), and live guidance
 (`vg_live_guidance_*`). Version 6 (2026-12-06) added the canopy station
 (`vg_canopy_station_*`), version 7 (2026-12-06) the skyline station
-(`vg_skyline_station_*`), version 8 (2026-12-07) the garden (`vg_garden_*`).
+(`vg_skyline_station_*`), version 8 (2026-12-07) the garden (`vg_garden_*`), version 9
+(2026-12-07) `vg_site_tracking_frame_placement`.
 
 ## Examples
 

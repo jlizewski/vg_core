@@ -5,6 +5,8 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "common.hpp"
@@ -172,6 +174,24 @@ vg_status vg_site_place_tracking_frame(const char* site_dir, const char* trackin
     t.yaw = placement->yaw;
     t.translation = Eigen::Vector3d(placement->x, placement->y, placement->z);
     vg::Site(dir).place_tracking_frame(tracking_frame, t);
+  });
+}
+
+vg_status vg_site_tracking_frame_placement(const char* site_dir, const char* tracking_frame,
+                                           vg_site_placement* out) {
+  return guard([&] {
+    const auto dir = vg::c_api::path_of(site_dir, "site_dir");
+    require(tracking_frame, "tracking_frame");
+    require(out, "out");
+    const auto t = vg::Site(dir).placement_of_tracking_frame(tracking_frame);
+    if (!t) {
+      throw std::runtime_error(std::string("site: the tracking frame ") + tracking_frame +
+                               " isn't placed in the site yet");
+    }
+    out->yaw = t->yaw;
+    out->x = t->translation.x();
+    out->y = t->translation.y();
+    out->z = t->translation.z();
   });
 }
 
