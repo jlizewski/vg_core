@@ -1144,3 +1144,57 @@ TEST(CApi, ReadsWhereATrackingFrameSitsInTheSite) {
   EXPECT_NEAR(out.z, -0.25, 1e-9);
   EXPECT_EQ(vg_site_tracking_frame_placement(site.c_str(), "run-2", &out), VG_ERROR_FAILED);
 }
+
+TEST(CApi, ReadsPlantKnowledge) {
+  TempDir dir("vg_c_api_knowledge");
+  const auto path = dir.path() / "release.json";
+  std::ofstream(path, std::ios::binary) << R"({
+ "meta": {"dataset": "vg_data", "dataset_version": "2026.12.0", "schema_version": 1},
+ "sources": [{"id": "isu-1", "kind": "extension", "title": "Partial shade",
+              "publisher": "ISU Extension", "url": "https://example.org", "accessed": "2026-12-07"}],
+ "taxa": [
+  {"id": "lactuca-sativa", "scientific_name": "Lactuca sativa",
+   "common_names": {"en-US": ["lettuce", "leaf lettuce"]}, "family": "Asteraceae",
+   "taxonomy_checked": false,
+   "season": {"value": "cool", "sources": ["isu-1"]},
+   "frost": {"class": "hardy", "sources": ["isu-1"]},
+   "light": {"min_hours": [3, 4], "basis": "crop", "sources": ["isu-1"], "note": "Leafy."},
+   "days_to_harvest": {"days": 60, "from": "unspecified", "sources": ["isu-1"]}},
+  {"id": "ocimum-basilicum", "scientific_name": "Ocimum basilicum",
+   "common_names": {"en-US": ["basil"]}, "family": "Lamiaceae", "taxonomy_checked": false}
+ ]})";
+  vg_knowledge* k = nullptr;
+  ASSERT_EQ(vg_knowledge_open(utf8(path).c_str(), &k), VG_OK) << vg_last_error();
+  EXPECT_STREQ(vg_knowledge_version(k), "2026.12.0");
+  const vg_taxon* taxa = nullptr;
+  std::size_t count = 0;
+  ASSERT_EQ(vg_knowledge_taxa(k, &taxa, &count), VG_OK);
+  ASSERT_EQ(count, 2u);
+  const vg_taxon& lettuce = taxa[0];
+  EXPECT_STREQ(lettuce.id, "lactuca-sativa");
+  EXPECT_STREQ(lettuce.common_name, "lettuce");
+  EXPECT_STREQ(lettuce.common_names, "lettuce; leaf lettuce");
+  EXPECT_EQ(lettuce.season, VG_SEASON_COOL);
+  EXPECT_EQ(lettuce.frost, VG_FROST_HARDY);
+  EXPECT_DOUBLE_EQ(lettuce.light_min_hours.low, 3.0);
+  EXPECT_DOUBLE_EQ(lettuce.light_min_hours.high, 4.0);
+  EXPECT_TRUE(std::isnan(lettuce.light_ideal_hours.low));
+  EXPECT_EQ(lettuce.light_basis, VG_LIGHT_CROP);
+  EXPECT_STREQ(lettuce.light_note, "Leafy.");
+  EXPECT_DOUBLE_EQ(lettuce.days_to_harvest.low, 60.0);
+  EXPECT_EQ(lettuce.days_from, VG_DAYS_UNSPECIFIED);
+  EXPECT_TRUE(std::isnan(lettuce.spacing_in_row.low));
+  EXPECT_STREQ(lettuce.sources, "isu-1");
+  // Basil: no facts but its names, so nothing known.
+  EXPECT_EQ(taxa[1].season, VG_SEASON_UNKNOWN);
+  EXPECT_EQ(taxa[1].light_basis, VG_LIGHT_UNKNOWN);
+  EXPECT_TRUE(std::isnan(taxa[1].light_min_hours.low));
+
+  vg_knowledge_source s{};
+  ASSERT_EQ(vg_knowledge_get_source(k, "isu-1", &s), VG_OK);
+  EXPECT_STREQ(s.publisher, "ISU Extension");
+  EXPECT_EQ(vg_knowledge_get_source(k, "nope", &s), VG_ERROR_INVALID_ARGUMENT);
+  vg_knowledge_free(k);
+
+  EXPECT_EQ(vg_knowledge_open(utf8(dir.path() / "missing.json").c_str(), &k), VG_ERROR_FAILED);
+}

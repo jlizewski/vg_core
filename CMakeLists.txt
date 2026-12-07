@@ -156,6 +156,7 @@ if(VG_CORE_BUILD_IO)
     include(cmake/ConfigDependencies.cmake)
     add_library(vg_core_config
       src/config/jobs.cpp
+      src/config/knowledge.cpp
       src/config/mapping_config.cpp
       src/config/params.cpp)
     add_library(vg_core::vg_core_config ALIAS vg_core_config)
@@ -176,6 +177,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/structures.cpp
       src/c_api/canopy_station.cpp
       src/c_api/garden.cpp
+      src/c_api/knowledge.cpp
       src/c_api/skyline_station.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp

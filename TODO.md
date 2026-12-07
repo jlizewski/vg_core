@@ -11,6 +11,39 @@ Updated: 2026-12-05
 
 Things only you can do, most pressing first.
 
+- [ ] **The field session** (from 2026-12-07; one run in the yard, the app
+      on screen throughout, the latest build from vg_flutter `main`). Each
+      part tests something built but never run in the yard:
+  - [ ] **Relocalization**: start near the places the site's map
+        highlights; is the run placed before you've walked far?
+  - [ ] **Structures** (stage 3): a ground fill along the house wall, 2-3 m
+        out, looking at its base; then the structure station it offers
+        (pan along the roofline until it turns green); the same for a
+        fence. **Measure by tape** the eaves at 2-3 points and the fence at
+        2, noting where. Tests: does the wall become a facade, and do the
+        traced heights match the tape (within about 30 cm)?
+  - [ ] **Skyline** (4.4): a skyline station at 2-3 open spots, 3 m or more
+        apart (opposite ends of the yard is best), the phone a little over
+        level, a full circle at each; any weather with sky to see. Note the
+        neighbours' houses and tall trees in view. Tests: does done come at
+        sensible coverage, do the spots agree on the far horizon, are near
+        things placed believably?
+  - [ ] **Canopy** (4.4): a canopy station under each big tree, three spots
+        round the trunk, looking up and turning. Note each tree's rough
+        spread. Tests: does the (winter) canopy land where the trees are;
+        are three spots enough?
+  - [ ] **Sun checks** (4.6), **sunny day only**: 10-20 spots in sun and
+        shade, under the trees and in the open, at 2-3 times of day. Tests
+        everything above: which layers agree with what you saw.
+  - [ ] **Places** (garden 1c, 1b): mark 2-3 real beds by their corners in
+        the run; later draw the same beds on the site's map; tap each: does
+        its sun by month look right for that spot?
+  - [ ] **Overlay** (2.6): does the boundary line sit on the fence and stay
+        put?
+  - [ ] Then **export the site with its recordings** and pull the `logs`
+        folder; Claude rebuilds the walks (their skyline rays), remakes the
+        layers, runs `vg site sun-check`, compares the eaves with the tape.
+
 - [x] ~~Run the vg_flutter phone test~~ (2026-11-20, at night, Pixel 10a):
       session types ✅, magnetometer at 50 Hz ✅, every message type ✅. The
       boundary walk and the first ground fill got **different** tracking
@@ -324,7 +357,8 @@ Next, phase 3 (plantings and the light check) needs plant knowledge:
       Virginia Tech, Colorado State). **Jacob**: spot-check a handful of
       rows (the PR has the table) against their sources; make vg_data public
       and cut its first release when you're happy (decision 8).
-- [ ] 1b, the reader in vg_core (`vg::knowledge`, `vg_knowledge_*`).
+- [x] ~~1b, the reader in vg_core~~ (2026-12-07): `vg::knowledge::Dataset`,
+      C API 10 `vg_knowledge_*`; the phone's Plants list (vg_flutter).
 - [ ] Garden phase 3: plantings, the light check, the garden's frost dates.
 
 ## Follow-ups

@@ -21,6 +21,7 @@ over the C++ library. Decision: [D11](decisions.md#d11-a-c-api-for-the-app-bindi
 | Live guidance | `vg_live_guidance_*` | Holes closing as the phone sees them during a ground fill, and where to go next |
 | Relocalization | `vg_relocalizer_*`, `vg_site_place_tracking_frame`, `vg_site_overlay_open_placed`, `vg_site_make_localizability` | Placing a new run in the site while it walks: the live map tried against the site every few meters, the candidate shown over the camera, the placement kept for the session (API version 3) |
 | Site overlay | `vg_site_overlay_*` | The site's boundary and ground states placed in the running AR session's world, to draw over the camera (API version 3) |
+| Plant knowledge | `vg_knowledge_*` | A vg_data release: every taxon with what it needs (season, frost class, light, days to harvest, spacing), what each figure rests on, and the sources it cites (API version 10) |
 | Garden | `vg_garden_*` | The garden's places (beds, containers, borders) in the site frame: list, add, change, end, and a place's summary over the site's layers: sun by month with its spread, class and how well it's mapped, the sky view, the ground, a raised bed's rim, the slope, the data's age (API version 8) |
 | Skyline station | `vg_skyline_station_*` | Turning a full circle at a few spots, the phone a little over level: at each, how much of the circle's skyline was seen, and where spots agree (something far), live, in the AR session's world (API version 7) |
 | Canopy station | `vg_canopy_station_*` | Looking up under a tree from a few spots: at each, how much of the sky overhead was seen and how much of it is canopy, live, in the AR session's world (API version 6) |
@@ -81,7 +82,8 @@ recording's session info (`vg_session_*`), and live guidance
 (`vg_live_guidance_*`). Version 6 (2026-12-06) added the canopy station
 (`vg_canopy_station_*`), version 7 (2026-12-06) the skyline station
 (`vg_skyline_station_*`), version 8 (2026-12-07) the garden (`vg_garden_*`), version 9
-(2026-12-07) `vg_site_tracking_frame_placement`.
+(2026-12-07) `vg_site_tracking_frame_placement`, version 10 (2026-12-07) plant
+knowledge (`vg_knowledge_*`).
 
 ## Examples
 

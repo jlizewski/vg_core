@@ -227,6 +227,17 @@ taxon's season against the garden's frost dates: **the user enters the last
 spring and first fall frost dates** for the garden (from their extension
 office or a frost-date lookup) until step 3's regions fill them in.
 
+## 1b: the reader (2026-12-07)
+
+`vg::knowledge::Dataset` (`vg_core/config/knowledge.hpp`, in
+`vg_core_config` beside the settings, which already reads YAML and so JSON):
+opens a release, refuses another dataset or schema version, gives the taxa
+by id with each fact typed (ranges as low and high, NaN where no source
+gives it), their sources, and a search by common or scientific name. C API
+10, `vg_knowledge_*`: the taxa as flat records (enums for season, frost
+class, the light figure's basis), a source by id. Tested on vg_data's own
+step-1 release (37 taxa, every cited source found).
+
 ## Rollout
 
 | # | Task | Done when |
