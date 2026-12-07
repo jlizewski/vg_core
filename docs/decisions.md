@@ -56,14 +56,16 @@ rules and regions first; other countries later.
 
 *Why:* the user's choice for the product. It also limits the risk of
 recommending products that harm people, pollinators or soil. See
-[design/plant-data.md](design/plant-data.md#remedies).
+[design/plant-data.md](design/plant-data.md#relations-problems-remedies-regions).
 
 ## D5. Plant knowledge in a separate repository
 
 **Decided** · 2026-11-14
 
 Species, companion relations, pests, diseases and remedies live in a separate
-data repository, **vg_data** (public), released as a versioned SQLite file.
+data repository, **vg_data** (public), released as a versioned file: SQLite
+as decided 2026-11-14; one JSON file proposed instead on 2026-12-07
+(plant-data.md, decision 2), which vg_core reads with yaml-cpp.
 
 *Why:* different contributors, a faster release pace, a separate license,
 and every app shares it. See [design/plant-data.md](design/plant-data.md).

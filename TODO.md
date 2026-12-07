@@ -314,6 +314,20 @@ age), stored as an edit log with the site; then plantings with vg_data.
       **Jacob**: in a placed run, mark a bed by its corners and compare it
       with the same bed drawn on the map.
 
+Next, phase 3 (plantings and the light check) needs plant knowledge:
+[docs/design/plant-data.md](docs/design/plant-data.md) (Draft, refreshed
+2026-12-07).
+
+- [ ] **Jacob: the eight decisions** (plant-data.md, "Decisions for
+      Jacob"): the name, one JSON release (not SQLite), step 1's fields,
+      sources and review, the light check's months and frost dates,
+      vegetables and herbs first, pre-harvest intervals, CC BY 4.0 and
+      public.
+- [ ] vg_data step 1: repository, schema, validation, about 30 vegetables
+      and herbs, each fact cited; **Jacob** spot-checks a handful.
+- [ ] 1b, the reader in vg_core (`vg::knowledge`, `vg_knowledge_*`).
+- [ ] Garden phase 3: plantings, the light check, the garden's frost dates.
+
 ## Follow-ups
 
 Small things noticed along the way, not yet scheduled.

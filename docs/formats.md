@@ -180,4 +180,4 @@ The garden's places ([garden.hpp](../include/vg_core/garden.hpp),
 
 ## Planned
 
-- **vg_data** release file (SQLite): [design/plant-data.md](design/plant-data.md#build-and-release).
+- **vg_data** release file (one JSON file, proposed): [design/plant-data.md](design/plant-data.md#build-and-release).
