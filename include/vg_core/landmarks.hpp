@@ -1,0 +1,327 @@
+#pragma once
+
+// Landmarks (docs/design/landmarks.md): something fixed, a house corner, a
+// shed door, captured as camera keyframes whose features have 3D points
+// behind them, so a later run can find where it is by pointing the phone at
+// it.
+//
+//   1. A FeatureExtractor finds XFeat keypoints and descriptors in a camera
+//      image (the model through an InferenceBackend, as segmentation runs).
+//   2. make_view() lifts them to the world with the depth image taken with it,
+//      and its labels: a LandmarkView.
+//   3. LandmarkCapture keeps keyframes of a capture (or a structure station),
+//      says how far along it is, and makes the Landmark.
+//   4. locate() places a view of another run against a landmark: features
+//      matched to its keyframes' 3D points, the run's world to the
+//      landmark's found by RANSAC over yaw and translation (both worlds have
+//      z up), refined on the reprojection error.
+//   5. LandmarkFinder places a run in the site from the landmarks it has,
+//      once several views agree.
+//
+// A landmark lives in the world frame of the AR session that captured it
+// (its tracking_frame) and is placed in the site wherever that session is
+// (Site::placement_of_tracking_frame()), as walks are.
+
+#include <Eigen/Geometry>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "vg_core/registration.hpp"
+#include "vg_core/segmentation.hpp"
+#include "vg_core/sensor_data.hpp"
+
+namespace vg {
+
+inline constexpr int kDescriptorSize = 64;
+
+// Keypoints and descriptors in one image, in its pixels.
+struct ImageFeatures {
+  int width = 0;
+  int height = 0;
+  std::vector<Eigen::Vector2f> points;
+  std::vector<float> scores;
+  std::vector<float> descriptors;  // kDescriptorSize per point, unit length.
+
+  std::size_t size() const { return points.size(); }
+  const float* descriptor(std::size_t i) const { return descriptors.data() + i * kDescriptorSize; }
+};
+
+struct FeatureOptions {
+  int max_keypoints = 1024;
+  float threshold = 0.05f;  // On the keypoint heatmap (XFeat's default).
+};
+
+// XFeat (verlab/accelerated_features, Apache-2.0) as exported by
+// tools/export_xfeat.py: one RGB image in, one output of 130 channels at an
+// eighth of its size (64 descriptor, 65 keypoint probabilities, 1
+// reliability).
+class FeatureExtractor {
+ public:
+  // Throws std::invalid_argument if the backend isn't that model.
+  explicit FeatureExtractor(std::unique_ptr<InferenceBackend> backend,
+                            FeatureOptions options = {});
+
+  // The image turned upright by rotation_cw (0, 90, 180, 270) and fitted into
+  // the model's input; the keypoints come back in the image's own pixels.
+  ImageFeatures extract(const ImageView& image, int rotation_cw);
+
+  const InferenceBackend& backend() const { return *backend_; }
+  double last_inference_ms() const { return inference_ms_; }
+
+ private:
+  std::unique_ptr<InferenceBackend> backend_;
+  FeatureOptions options_;
+  InferenceBackend::Tensor in_;
+  InferenceBackend::Tensor out_;
+  std::vector<float> input_;
+  std::vector<float> output_;
+  std::vector<float> heat_;  // The full-size keypoint heatmap.
+  double inference_ms_ = 0.0;
+};
+
+// One camera frame for landmarks: its features, each with its point in the
+// world (NaN where the depth has none) and the label there.
+struct LandmarkView {
+  Timestamp time = 0;
+  ImageFeatures features;
+  std::vector<Eigen::Vector3f> world;
+  std::vector<std::uint8_t> labels;
+  CameraIntrinsics intrinsics;  // Of the image the features are in.
+  Eigen::Isometry3d world_from_camera = Eigen::Isometry3d::Identity();
+
+  bool has_point(std::size_t i) const { return std::isfinite(world[i].x()); }
+  // Points with depth, and those on structures.
+  std::size_t points() const;
+  std::size_t structure_points() const;
+};
+
+struct LiftOptions {
+  double min_depth = 0.3;
+  double max_depth = 8.0;
+  // Depth that jumps by more than this share around a point is an edge:
+  // between two surfaces, no point.
+  double edge_jump = 0.08;
+  std::uint8_t min_confidence = 0;
+  // A depth image of another aspect than the camera image covers its middle
+  // (as ARCore's 16:9 depth does a 4:3 CPU image), rather than the depth's
+  // recorded intrinsics (the camera's, stretched to it).
+  bool depth_center_crop = false;
+};
+
+// The view of a frame: its features lifted with depth (depth.labels where
+// labeled; unknown otherwise). intrinsics are the camera image's, for any
+// size: they're scaled to the features' image.
+LandmarkView make_view(ImageFeatures features, const CameraIntrinsics& intrinsics,
+                       const DepthFrame* depth, const Eigen::Isometry3d& world_from_camera,
+                       Timestamp time, const LiftOptions& options = {});
+
+struct LandmarkKeyframe {
+  std::string id;
+  // The run it came from (its recording's YYYYMMDD-HHMMSS, or empty).
+  std::string visit;
+  Timestamp time = 0;
+  Eigen::Isometry3d world_from_camera = Eigen::Isometry3d::Identity();
+  CameraIntrinsics intrinsics;
+  int image_width = 0, image_height = 0;
+  // Only features with a point.
+  std::vector<Eigen::Vector2f> points;
+  std::vector<Eigen::Vector3f> world;
+  std::vector<std::uint8_t> labels;
+  std::vector<float> descriptors;
+  std::vector<std::uint8_t> jpeg;  // The camera image, when kept.
+
+  const float* descriptor(std::size_t i) const { return descriptors.data() + i * kDescriptorSize; }
+};
+
+namespace landmark_kind {
+inline constexpr const char* kPrimary = "primary";
+inline constexpr const char* kStation = "station";
+}  // namespace landmark_kind
+
+struct Landmark {
+  std::string id;
+  std::string kind = landmark_kind::kPrimary;
+  std::string name;
+  // The AR session whose world the keyframes are in.
+  std::string tracking_frame;
+  std::string created;  // ISO 8601 UTC.
+  std::string source;   // The recording it was made from, if any.
+  double quality = 0.0;
+  std::vector<LandmarkKeyframe> keyframes;
+
+  std::size_t points() const;
+};
+
+// Keeps the view's features with points (on structures only, unless
+// all_classes) as a keyframe.
+LandmarkKeyframe make_keyframe(const LandmarkView& view, std::string id, bool all_classes = false);
+
+struct LocateOptions {
+  // Matches: mutual nearest descriptors at least this alike (XFeat's 0.82).
+  float min_cosine = 0.82f;
+  // Match against the keyframes with the most matches, this many.
+  int keyframes = 3;
+  bool all_classes = false;  // Landmark points of any class, not structures only.
+  // A match fits when it reprojects within this share of the image's width.
+  double inlier_share = 0.012;
+  int iterations = 400;
+  // A fix needs this many fitting matches, spread over this many of the
+  // image's 4 x 4 cells, and this share of the matches fitting. From the
+  // 12-04 to 12-07 recordings (landmarks.md): bunched fixes, and those under
+  // 30, were where the wrong ones (90 and 180 degrees off, on walls alike)
+  // came from.
+  int min_inliers = 30;
+  int min_cells = 4;
+  double min_inlier_ratio = 0.2;
+  std::uint32_t seed = 1;
+};
+
+// Where a view of another run puts a landmark: the transform from the
+// landmark's world to the view's.
+struct LandmarkFix {
+  bool ok = false;
+  MapTransform view_from_landmark;
+  int matches = 0;
+  int inliers = 0;
+  int cells = 0;
+  double rms_px = 0.0;
+  int keyframe = -1;  // The keyframe with the most matches.
+  std::string why;    // Why not ok.
+};
+
+LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
+                   const LocateOptions& options = {});
+
+// Live progress of a capture.
+struct CaptureProgress {
+  double progress = 0.0;  // 0-1: done at 1.
+  bool done = false;
+  int keyframes = 0;
+  int points = 0;           // Structure points over the keyframes.
+  double span_deg = 0.0;    // Across the angles the landmark was seen from.
+  int view_points = 0;      // Structure points in the last view.
+  double view_structure = 0.0;  // Share of its points with depth on structures.
+  std::string hint;         // What to do, when it isn't going well.
+};
+
+struct CaptureOptions {
+  // A new keyframe once moved this far or turned this much from each kept.
+  double keyframe_m = 0.25;
+  double keyframe_deg = 8.0;
+  int keyframe_min_points = 40;  // Structure points a keyframe needs.
+  int max_keyframes = 12;
+  // Done with at least this many keyframes, points and span.
+  int min_keyframes = 4;
+  int target_points = 800;
+  double target_span_deg = 15.0;
+  bool all_classes = false;
+};
+
+// The landmark's self-check: later keyframes placed against earlier ones, as
+// a return visit would place a view (same session: the truth is identity).
+struct LandmarkCheck {
+  int tries = 0;
+  int placed = 0;
+  double worst_m = 0.0;  // Of the placed, at the camera.
+  double worst_deg = 0.0;
+  bool ok = false;
+  std::string why;
+};
+
+class LandmarkCapture {
+ public:
+  explicit LandmarkCapture(CaptureOptions options = {});
+
+  // A view of the landmark (jpeg: its camera image, kept with a keyframe if
+  // it becomes one).
+  CaptureProgress add(const LandmarkView& view, std::vector<std::uint8_t> jpeg = {},
+                      const std::string& visit = {});
+  const CaptureProgress& progress() const { return progress_; }
+
+  // The landmark so far (kind, id and the rest for the caller to fill).
+  Landmark landmark() const;
+
+ private:
+  CaptureOptions options_;
+  std::vector<LandmarkKeyframe> keyframes_;
+  CaptureProgress progress_;
+};
+
+LandmarkCheck check_landmark(const Landmark& landmark, const LocateOptions& options = {});
+
+// A landmark's quality, 0-1, from its points, keyframes and self-check.
+double landmark_quality(const Landmark& landmark, const LandmarkCheck& check,
+                        const CaptureOptions& options = {});
+
+// Adds a return view's keyframe to a landmark as a new look, moved into its
+// world by the accepted fix; keeps at most max_keyframes, dropping the
+// keyframe nearest another (in place and look) first.
+void add_look(Landmark& landmark, const LandmarkView& view, const LandmarkFix& fix,
+              const std::string& visit, std::vector<std::uint8_t> jpeg = {},
+              int max_keyframes = 16);
+
+// Places a run in the site from landmarks, once views agree.
+struct FinderOptions {
+  LocateOptions locate;
+  // Clear once this many fixes in a row agree: within this distance at the
+  // camera and this turn.
+  int agree = 3;
+  double agree_m = 0.3;
+  double agree_deg = 2.0;
+  // Fixes older than this many tries don't count toward agreement.
+  int window = 5;
+};
+
+class LandmarkFinder {
+ public:
+  struct Placed {
+    Landmark landmark;
+    MapTransform site_from_landmark;
+  };
+  struct State {
+    bool clear = false;
+    MapTransform site_from_world;  // The run's world in the site (when clear, or the last fix).
+    bool has_fix = false;
+    int tries = 0;
+    int agreeing = 0;
+    std::string landmark;  // Of the last fix.
+    LandmarkFix last;
+  };
+
+  explicit LandmarkFinder(std::vector<Placed> landmarks, FinderOptions options = {});
+
+  const State& add(const LandmarkView& view);
+  const State& state() const { return state_; }
+  void reset();
+  const std::vector<Placed>& landmarks() const { return landmarks_; }
+
+ private:
+  struct Recent {
+    int try_index = 0;
+    MapTransform site_from_world;
+  };
+  std::vector<Placed> landmarks_;
+  FinderOptions options_;
+  State state_;
+  std::vector<Recent> recent_;
+  std::size_t next_ = 0;  // Which landmark to try first.
+};
+
+// How far apart two placements of a world put a point (m) and how far they
+// turn (degrees).
+double placement_distance(const MapTransform& a, const MapTransform& b, const Eigen::Vector3d& at);
+double placement_turn_deg(const MapTransform& a, const MapTransform& b);
+
+// Storage: a site's landmarks/ (landmarks.csv; per landmark a folder of
+// keyframes.csv, <keyframe>.feat and <keyframe>.jpg).
+void save_landmark(const std::filesystem::path& landmarks_dir, const Landmark& landmark);
+std::vector<Landmark> load_landmarks(const std::filesystem::path& landmarks_dir);
+void remove_landmark(const std::filesystem::path& landmarks_dir, const std::string& id);
+
+}  // namespace vg

@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 10
+#define VG_C_API_VERSION 11
 
 typedef int32_t vg_status;
 enum {
@@ -139,6 +139,7 @@ typedef struct vg_recorder vg_recorder;
 #define VG_SESSION_STRUCTURE_STATION "structure_station"
 #define VG_SESSION_CANOPY_STATION "canopy_station"
 #define VG_SESSION_RELOCALIZATION "relocalization"
+#define VG_SESSION_LANDMARK "landmark" /* since API version 11: a landmark's capture */
 
 typedef struct vg_session_info {
   const char* producer;     /* e.g. "vg_flutter 0.1.0" */
@@ -1139,6 +1140,152 @@ VG_API vg_status vg_segmenter_label_nv21(vg_segmenter* segmenter, const uint8_t*
  * world_from_camera in vg's camera frame (OpenCV's: x right, y down). Since
  * API version 3. */
 VG_API int32_t vg_upright_rotation(const vg_pose* world_from_camera);
+
+/* ---- Landmarks ---------------------------------------------------------- */
+
+/* Something fixed (a house corner, a shed door) captured as camera keyframes
+ * with 3D points, so a later run finds where it is by pointing the phone at
+ * it (docs/design/landmarks.md, include/vg_core/landmarks.hpp). A landmark
+ * is kept with the site (landmarks/) in the world of the AR session that
+ * captured it, and placed wherever the site places that session.
+ *
+ *  - Capture: a landmark step is recorded as any step; while it is, feed its
+ *    frames to a vg_landmark_capture for the meter; once it ends,
+ *    vg_site_add_landmark() makes the landmark from the recording.
+ *  - A structure station's recording makes one too (kind "station").
+ *  - Return: feed a run's frames to a vg_landmark_finder; once clear, show
+ *    the overlay placed by it (vg_site_overlay_open_placed) to confirm, then
+ *    vg_landmark_finder_accept().
+ *
+ * The feature model (XFeat, an ONNX file) runs with ONNX Runtime where the
+ * library has it built in (the desktop; Android). Since API version 11. */
+typedef struct vg_landmark_extractor vg_landmark_extractor;
+
+/* A camera frame for landmarks: the NV21 camera image (Y plane, then
+ * interleaved V and U at half resolution, rows packed), its intrinsics, the
+ * camera's pose, and the depth image taken with it (with labels: structure
+ * points are what landmarks keep). */
+typedef struct vg_landmark_frame {
+  int64_t timestamp_ns;
+  const uint8_t* nv21;
+  int32_t width;
+  int32_t height;
+  vg_intrinsics intrinsics;
+  vg_pose world_from_camera;
+  const vg_depth_frame* depth;
+} vg_landmark_frame;
+
+/* VG_ERROR_FAILED if the model can't be loaded or no runtime is built in.
+ * threads: CPU threads (0: the runtime's default). Use it on one thread. */
+VG_API vg_status vg_landmark_extractor_open(const char* model_path, int32_t threads,
+                                            vg_landmark_extractor** out);
+VG_API void vg_landmark_extractor_free(vg_landmark_extractor* extractor);
+/* Where it runs, e.g. "ONNX Runtime CPU". Owned by the extractor. */
+VG_API const char* vg_landmark_extractor_backend(const vg_landmark_extractor* extractor);
+
+typedef struct vg_landmark_capture vg_landmark_capture;
+
+typedef struct vg_landmark_capture_state {
+  double progress; /* 0-1 */
+  int32_t done;
+  int32_t keyframes;
+  int32_t points;         /* structure points over the keyframes */
+  double span_deg;        /* across the angles it was seen from */
+  int32_t view_points;    /* structure points in the last frame */
+  double view_structure;  /* share of its points with depth on structures */
+  double extract_ms;      /* the feature model on the last frame */
+  char hint[128];         /* what to do when it isn't going well; "" when it is */
+} vg_landmark_capture_state;
+
+VG_API vg_status vg_landmark_capture_new(vg_landmark_capture** out);
+VG_API void vg_landmark_capture_free(vg_landmark_capture* capture);
+/* A frame of the capture (about 0.1 s of work: call it off the UI thread,
+ * a few times a second). */
+VG_API vg_status vg_landmark_capture_add(vg_landmark_capture* capture,
+                                         vg_landmark_extractor* extractor,
+                                         const vg_landmark_frame* frame,
+                                         vg_landmark_capture_state* out);
+
+#define VG_LANDMARK_PRIMARY "primary"
+#define VG_LANDMARK_STATION "station"
+
+typedef struct vg_landmark_made {
+  char id[64];
+  int32_t kept;   /* saved with the site (it had keyframes) */
+  int32_t keyframes;
+  int32_t points;
+  double quality; /* 0-1 */
+  /* The self-check: later keyframes placed against earlier ones. */
+  int32_t check_ok;
+  int32_t check_placed;
+  int32_t check_tries;
+  char why[160];  /* why the check failed, or why nothing was kept */
+} vg_landmark_made;
+
+/* Makes a landmark from a recording (a landmark step, or a structure
+ * station) with the feature model at model_path and keeps it with the site.
+ * kind: VG_LANDMARK_*; name may be NULL. Seconds: off the UI thread. */
+VG_API vg_status vg_site_add_landmark(const char* site_dir, const char* recording_path,
+                                      const char* model_path, const char* kind,
+                                      const char* name, vg_landmark_made* out);
+
+typedef struct vg_landmark_info {
+  const char* id;
+  const char* kind;
+  const char* name;
+  const char* tracking_frame;
+  const char* created;    /* ISO 8601 UTC */
+  const char* image_path; /* its first keyframe's camera image, or "" */
+  double quality;
+  int32_t keyframes;
+  int32_t points;
+  int32_t placed; /* the site places its AR session */
+} vg_landmark_info;
+
+typedef struct vg_landmark_list vg_landmark_list;
+
+/* The site's landmarks; items live until vg_landmark_list_free(). */
+VG_API vg_status vg_site_landmarks(const char* site_dir, vg_landmark_list** list,
+                                   const vg_landmark_info** items, size_t* count);
+VG_API void vg_landmark_list_free(vg_landmark_list* list);
+VG_API vg_status vg_site_remove_landmark(const char* site_dir, const char* id);
+
+typedef struct vg_landmark_finder vg_landmark_finder;
+
+typedef struct vg_landmark_finder_state {
+  int32_t clear;               /* fixes agreed: the placement is clear */
+  vg_site_placement placement; /* the run's world in the site: when clear, or the last fix */
+  int32_t has_fix;
+  int32_t tries;
+  int32_t agreeing;            /* fixes in a row agreeing with the last */
+  int32_t landmarks;           /* placed landmarks it looks for */
+  /* The last try: */
+  int32_t fixed;               /* it placed a landmark */
+  int32_t matches;
+  int32_t inliers;
+  double extract_ms;
+  double locate_ms;
+  char landmark[64];           /* the landmark of the last fix */
+  char why[160];               /* why the last try didn't fix */
+} vg_landmark_finder_state;
+
+/* Loads the site's placed landmarks; VG_ERROR_FAILED if it has none. */
+VG_API vg_status vg_landmark_finder_open(const char* site_dir, vg_landmark_finder** out);
+VG_API void vg_landmark_finder_free(vg_landmark_finder* finder);
+/* One frame of the run (a fraction of a second: off the UI thread, a few
+ * times a second). */
+VG_API vg_status vg_landmark_finder_add(vg_landmark_finder* finder,
+                                        vg_landmark_extractor* extractor,
+                                        const vg_landmark_frame* frame,
+                                        vg_landmark_finder_state* out);
+/* The user says the clear placement is wrong: the agreement starts over. */
+VG_API vg_status vg_landmark_finder_reject(vg_landmark_finder* finder);
+/* The user accepted the clear placement of the AR session tracking_frame:
+ * kept with the site (as vg_site_place_tracking_frame), and the frame that
+ * placed it added to its landmark as a new look (visit: the run's
+ * YYYYMMDD-HHMMSS, or NULL). VG_ERROR_FAILED if it isn't clear. */
+VG_API vg_status vg_landmark_finder_accept(vg_landmark_finder* finder, const char* site_dir,
+                                           const char* tracking_frame, const char* visit);
 
 #ifdef __cplusplus
 }

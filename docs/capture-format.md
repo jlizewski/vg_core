@@ -126,8 +126,11 @@ crash loses one step, not the run. Two `vg.SessionInfo` fields (since 0.2) tie
 them together:
 
 - **`session_type`**: what the recording is for: `boundary_walk`,
-  `ground_fill`, `skyline_station`, `structure_station`, `canopy_station` or
-  `relocalization`. Empty for a free walk (every recording before 0.2).
+  `ground_fill`, `skyline_station`, `structure_station`, `canopy_station`,
+  `relocalization` or `landmark` (a landmark's capture: a few seconds looking
+  at something fixed, made into the site's landmark rather than a walk;
+  [design/landmarks.md](design/landmarks.md)). Empty for a free walk (every
+  recording before 0.2).
 - **`tracking_frame`**: an identifier for the tracker's world frame. The
   producer makes a new one (any unique string; a UUID) each time its tracking
   session starts or restarts (on ARCore: a new or resumed `Session`), and

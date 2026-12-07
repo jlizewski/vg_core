@@ -14,6 +14,7 @@
 
 #include "test_scene.hpp"
 #include "vg_core/io/session_reader.hpp"
+#include "vg_core/landmarks.hpp"
 #include "vg_core/version.hpp"
 
 extern "C" int vg_c_header_check(void);
@@ -1197,4 +1198,74 @@ TEST(CApi, ReadsPlantKnowledge) {
   vg_knowledge_free(k);
 
   EXPECT_EQ(vg_knowledge_open(utf8(dir.path() / "missing.json").c_str(), &k), VG_ERROR_FAILED);
+}
+
+TEST(CApi, LandmarksOfASite) {
+  TempDir dir("vg_c_api_landmarks");
+  const auto site = dir.path() / "site";
+  std::filesystem::create_directories(site);
+  // No landmarks yet: an empty list, and no finder.
+  vg_landmark_list* list = nullptr;
+  const vg_landmark_info* items = nullptr;
+  std::size_t count = 7;
+  ASSERT_EQ(vg_site_landmarks(utf8(site).c_str(), &list, &items, &count), VG_OK) << vg_last_error();
+  EXPECT_EQ(count, 0u);
+  vg_landmark_list_free(list);
+  vg_landmark_finder* finder = nullptr;
+  EXPECT_EQ(vg_landmark_finder_open(utf8(site).c_str(), &finder), VG_ERROR_FAILED);
+
+  // A landmark of an AR session the site doesn't place yet, then does.
+  vg::Landmark l;
+  l.id = "lm-1";
+  l.name = "Shed door";
+  l.tracking_frame = "frame-1";
+  l.quality = 0.8;
+  vg::LandmarkKeyframe k;
+  k.id = "kf000";
+  k.image_width = 640;
+  k.image_height = 480;
+  k.points = {{10.0f, 20.0f}};
+  k.world = {{1.0f, 2.0f, 3.0f}};
+  k.labels = {VG_CLASS_STRUCTURE};
+  k.descriptors.assign(vg::kDescriptorSize, 0.125f);
+  k.jpeg = {0xFF, 0xD8, 0xFF, 0xD9};
+  l.keyframes = {k};
+  std::filesystem::create_directories(site / "landmarks");
+  vg::save_landmark(site / "landmarks", l);
+  ASSERT_EQ(vg_site_landmarks(utf8(site).c_str(), &list, &items, &count), VG_OK);
+  ASSERT_EQ(count, 1u);
+  EXPECT_STREQ(items[0].id, "lm-1");
+  EXPECT_STREQ(items[0].name, "Shed door");
+  EXPECT_EQ(items[0].placed, 0);
+  EXPECT_EQ(items[0].points, 1);
+  EXPECT_NE(std::string(items[0].image_path).find("kf000.jpg"), std::string::npos);
+  vg_landmark_list_free(list);
+  EXPECT_EQ(vg_landmark_finder_open(utf8(site).c_str(), &finder), VG_ERROR_FAILED);
+
+  const vg_site_placement p{0.5, 1.0, 2.0, 0.0};
+  ASSERT_EQ(vg_site_place_tracking_frame(utf8(site).c_str(), "frame-1", &p), VG_OK);
+  ASSERT_EQ(vg_site_landmarks(utf8(site).c_str(), &list, &items, &count), VG_OK);
+  EXPECT_EQ(items[0].placed, 1);
+  vg_landmark_list_free(list);
+  ASSERT_EQ(vg_landmark_finder_open(utf8(site).c_str(), &finder), VG_OK) << vg_last_error();
+  // Nothing clear to accept yet.
+  EXPECT_EQ(vg_landmark_finder_accept(finder, utf8(site).c_str(), "frame-2", nullptr),
+            VG_ERROR_FAILED);
+  EXPECT_EQ(vg_landmark_finder_reject(finder), VG_OK);
+  vg_landmark_finder_free(finder);
+
+  EXPECT_EQ(vg_site_remove_landmark(utf8(site).c_str(), "lm-1"), VG_OK);
+  ASSERT_EQ(vg_site_landmarks(utf8(site).c_str(), &list, &items, &count), VG_OK);
+  EXPECT_EQ(count, 0u);
+  vg_landmark_list_free(list);
+
+  // A model that isn't there.
+  vg_landmark_extractor* extractor = nullptr;
+  EXPECT_EQ(vg_landmark_extractor_open(utf8(dir.path() / "missing.onnx").c_str(), 0, &extractor),
+            VG_ERROR_FAILED);
+  vg_landmark_capture* capture = nullptr;
+  ASSERT_EQ(vg_landmark_capture_new(&capture), VG_OK);
+  EXPECT_EQ(vg_landmark_capture_add(capture, nullptr, nullptr, nullptr),
+            VG_ERROR_INVALID_ARGUMENT);
+  vg_landmark_capture_free(capture);
 }

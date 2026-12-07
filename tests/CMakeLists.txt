@@ -29,6 +29,7 @@ add_executable(vg_core_tests
   height_map_io_test.cpp
   map_builder_test.cpp
   label_consistency_test.cpp
+  landmarks_test.cpp
   live_guidance_test.cpp
   map_package_test.cpp
   pose_jumps_test.cpp
@@ -95,6 +96,9 @@ if(TARGET vg_core_c)
     add_custom_command(TARGET vg_core_c_tests POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
         $<TARGET_FILE:vg_core_c> $<TARGET_FILE_DIR:vg_core_c_tests>)
+  endif()
+  if(TARGET vg_core_onnx)
+    vg_core_copy_onnxruntime(vg_core_c_tests)
   endif()
   gtest_discover_tests(vg_core_c_tests DISCOVERY_MODE PRE_TEST)
 endif()

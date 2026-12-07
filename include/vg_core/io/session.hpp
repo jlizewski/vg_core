@@ -24,6 +24,7 @@ inline constexpr const char* kSkylineStation = "skyline_station";
 inline constexpr const char* kStructureStation = "structure_station";
 inline constexpr const char* kCanopyStation = "canopy_station";
 inline constexpr const char* kRelocalization = "relocalization";
+inline constexpr const char* kLandmark = "landmark";
 }  // namespace session_type
 
 // /vg/session: one per session, written first.
