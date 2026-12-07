@@ -175,6 +175,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/overlay.cpp
       src/c_api/structures.cpp
       src/c_api/canopy_station.cpp
+      src/c_api/garden.cpp
       src/c_api/skyline_station.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp

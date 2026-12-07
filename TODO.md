@@ -304,8 +304,11 @@ age), stored as an edit log with the site; then plantings with vg_data.
       of the 12-05 yard the beds' sun agrees with the sun map. **Jacob**,
       any time: draw the real beds (`vg garden place add`, or wait for 1b
       on the phone).
-- [ ] 1b, places on the phone (C API `vg_garden_*`, the site map, a place's
-      sheet).
+- [x] ~~1b, places on the phone~~ (2026-12-07): C API 8 `vg_garden_*`; the
+      site map draws places; Add a place (tap the corners); a place's sheet
+      with its sun by month, class, coverage, a raised bed's rim to confirm.
+      **Jacob**: draw the yard's beds on the phone and see whether their sun
+      looks right.
 - [ ] 1c, a place's corners marked in the yard (AR).
 
 ## Follow-ups

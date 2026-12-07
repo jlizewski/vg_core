@@ -54,6 +54,10 @@ over the layers there are:
 `garden/summaries.json`, which the dashboard reads: it draws the places on
 the site's map, named, with their sun a day and class.
 
+On the phone (C API `vg_garden_*`): the site map draws the places; a place
+is added by tapping its corners, and a tap on one shows its summary, with a
+raised bed's measured rim offered to confirm.
+
 On a copy of the 12-05 yard: a bed in the open east, 9.1 h a day over the
 year (5.9-10.1 across it), full sun, 5 h on December 15; one under the
 trees, shade; one between, 4.6 h (3.3-5.6), part sun, from 1 h in December

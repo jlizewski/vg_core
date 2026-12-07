@@ -317,7 +317,19 @@ between: 9.1 h a day over the year (5.9-10.1 across it, full sun), 0.0
 (shade) and 4.6 (3.3-5.6, part sun: 1 h on December 15, 10 h on June 15),
 all 99-100% mapped, as the sun map shows them; a pot off the sun layer
 says so. Raised: -0.01 to -0.17 m on flat beds, so the app offers a height
-only past 0.1 m. Not yet: `vg_garden_*` (1b).
+only past 0.1 m.
+
+## 1b: places on the phone (2026-12-07)
+
+C API 8, `vg_garden_*` (list, add, change, end, summarize). In vg_flutter:
+the site map draws the places, named; **Add a place** (the pin, top right)
+taps a bed's corners on the map, with its name and kind; a tap on a place
+opens its sheet: its sun a day over the year with the spread across it and
+its class, its best and worst months and the bars by month, how well it's
+mapped (no hours under half), its sky view, slope and age; a raised bed's
+measured rim offered to confirm; removing it (kept in the history). The
+site page lists the places. Next: 1c, a place's corners marked by standing
+at them in the yard.
 
 ## Alternatives considered
 

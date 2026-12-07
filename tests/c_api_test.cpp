@@ -1049,3 +1049,83 @@ TEST(CApi, SkylineStationFollowsTheSpots) {
   EXPECT_EQ(vg_skyline_station_add_depth(station, nullptr, &pose), VG_ERROR_INVALID_ARGUMENT);
   vg_skyline_station_free(station);
 }
+
+TEST(CApi, GardenPlacesAndTheirSummaries) {
+  TempDir dir("vg_c_api_garden");
+  // A sun layer over 0-4 m: 7 h a day all year (the year 365 times that).
+  std::filesystem::create_directories(dir.path() / "layers" / "sun");
+  const auto write_grid = [&](const std::string& name, double v) {
+    std::ofstream out(dir.path() / "layers" / "sun" / name);
+    out << "ncols 16\nnrows 16\nxllcorner 0\nyllcorner 0\ncellsize 0.25\nNODATA_value -9999\n";
+    for (int y = 0; y < 16; ++y) {
+      for (int x = 0; x < 16; ++x) out << v << (x < 15 ? " " : "\n");
+    }
+  };
+  for (int m = 1; m <= 12; ++m) {
+    write_grid(std::string("hours_") + (m < 10 ? "0" : "") + std::to_string(m) + ".asc", 7.0);
+  }
+  write_grid("hours_year.asc", 365.0 * 7.0);
+
+  vg_garden* garden = nullptr;
+  ASSERT_EQ(vg_garden_open(utf8(dir.path()).c_str(), &garden), VG_OK) << vg_last_error();
+  const vg_garden_place* places = nullptr;
+  std::size_t count = 9;
+  ASSERT_EQ(vg_garden_places(garden, 0, &places, &count), VG_OK);
+  EXPECT_EQ(count, 0u);
+
+  const double bed[] = {1, 1, 3, 1, 3, 2, 1, 2};
+  vg_garden_place p{};
+  p.name = "Bed 1";
+  p.kind = "raised_bed";
+  p.outline = bed;
+  p.outline_points = 4;
+  char id[8] = {};
+  ASSERT_EQ(vg_garden_add_place(garden, &p, id, sizeof(id)), VG_OK) << vg_last_error();
+  EXPECT_STREQ(id, "p1");
+  // A bad kind or outline: refused, nothing saved.
+  p.kind = "pond";
+  EXPECT_EQ(vg_garden_add_place(garden, &p, nullptr, 0), VG_ERROR_INVALID_ARGUMENT);
+  p.kind = nullptr;  // The default kind.
+  p.outline_points = 2;
+  EXPECT_EQ(vg_garden_add_place(garden, &p, nullptr, 0), VG_ERROR_INVALID_ARGUMENT);
+
+  vg_garden_change c{};
+  c.group = "back";
+  c.height_change = VG_GARDEN_HEIGHT_SET;
+  c.height = 0.3;
+  ASSERT_EQ(vg_garden_set_place(garden, "p1", &c), VG_OK) << vg_last_error();
+  EXPECT_EQ(vg_garden_set_place(garden, "p7", &c), VG_ERROR_INVALID_ARGUMENT);
+
+  ASSERT_EQ(vg_garden_places(garden, 0, &places, &count), VG_OK);
+  ASSERT_EQ(count, 1u);
+  EXPECT_STREQ(places[0].id, "p1");
+  EXPECT_STREQ(places[0].name, "Bed 1");
+  EXPECT_STREQ(places[0].kind, "raised_bed");
+  EXPECT_STREQ(places[0].group, "back");
+  EXPECT_EQ(places[0].has_height, 1);
+  EXPECT_DOUBLE_EQ(places[0].height, 0.3);
+  ASSERT_EQ(places[0].outline_points, 4u);
+  EXPECT_STREQ(places[0].ended, "");
+
+  vg_garden_summary s{};
+  ASSERT_EQ(vg_garden_summarize(garden, "p1", &s), VG_OK) << vg_last_error();
+  EXPECT_DOUBLE_EQ(s.area_m2, 2.0);
+  EXPECT_EQ(s.status, VG_GARDEN_MAPPED);
+  EXPECT_EQ(s.sun_class, VG_SUN_FULL);
+  EXPECT_DOUBLE_EQ(s.sun_months[11].p50, 7.0);
+  EXPECT_DOUBLE_EQ(s.sun_year.coverage, 1.0);
+  EXPECT_EQ(s.sky_view.coverage, 0.0);  // No sky view grid.
+  EXPECT_EQ(vg_garden_summarize(garden, "p7", &s), VG_ERROR_INVALID_ARGUMENT);
+
+  ASSERT_EQ(vg_garden_end_place(garden, "p1"), VG_OK);
+  ASSERT_EQ(vg_garden_places(garden, 0, &places, &count), VG_OK);
+  EXPECT_EQ(count, 0u);
+  vg_garden_free(garden);
+
+  // Saved: a new handle reads it back, the ended one with include_ended.
+  ASSERT_EQ(vg_garden_open(utf8(dir.path()).c_str(), &garden), VG_OK);
+  ASSERT_EQ(vg_garden_places(garden, 1, &places, &count), VG_OK);
+  ASSERT_EQ(count, 1u);
+  EXPECT_STRNE(places[0].ended, "");
+  vg_garden_free(garden);
+}
