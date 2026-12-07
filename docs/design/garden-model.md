@@ -328,8 +328,21 @@ opens its sheet: its sun a day over the year with the spread across it and
 its class, its best and worst months and the bars by month, how well it's
 mapped (no hours under half), its sky view, slope and age; a raised bed's
 measured rim offered to confirm; removing it (kept in the history). The
-site page lists the places. Next: 1c, a place's corners marked by standing
-at them in the yard.
+site page lists the places.
+
+## 1c: corners in the yard (2026-12-07)
+
+In a run placed in the site, the recorder's **Mark a place** (the pin under
+the sun check): stand at each corner of the bed, hold the phone flat over it
+(screen up, so the camera is right above the corner) and tap **Corner**; a
+corner within 15 cm of the last is refused; **Done** from three corners asks
+the place's name and kind and saves it, as one drawn on the map. A corner is
+where the phone is in the AR session's world, turned into the site frame by
+the session's placement (C API 9, `vg_site_tracking_frame_placement`: a
+walk of it added, else relocalization's). Not yet: the outline drawn over
+the camera while marking (the overlay draws the site's layers, not the
+garden); its accuracy against a bed's outline drawn on the map, on the
+yard.
 
 ## Alternatives considered
 

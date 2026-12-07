@@ -1129,3 +1129,18 @@ TEST(CApi, GardenPlacesAndTheirSummaries) {
   EXPECT_STRNE(places[0].ended, "");
   vg_garden_free(garden);
 }
+
+TEST(CApi, ReadsWhereATrackingFrameSitsInTheSite) {
+  TempDir dir("vg_c_api_placement");
+  const std::string site = utf8(dir.path());
+  vg_site_placement out{};
+  EXPECT_EQ(vg_site_tracking_frame_placement(site.c_str(), "run-1", &out), VG_ERROR_FAILED);
+  const vg_site_placement placed{0.5, 2.0, 1.0, -0.25};
+  ASSERT_EQ(vg_site_place_tracking_frame(site.c_str(), "run-1", &placed), VG_OK) << vg_last_error();
+  ASSERT_EQ(vg_site_tracking_frame_placement(site.c_str(), "run-1", &out), VG_OK) << vg_last_error();
+  EXPECT_NEAR(out.yaw, 0.5, 1e-9);
+  EXPECT_NEAR(out.x, 2.0, 1e-9);
+  EXPECT_NEAR(out.y, 1.0, 1e-9);
+  EXPECT_NEAR(out.z, -0.25, 1e-9);
+  EXPECT_EQ(vg_site_tracking_frame_placement(site.c_str(), "run-2", &out), VG_ERROR_FAILED);
+}

@@ -55,8 +55,11 @@ over the layers there are:
 the site's map, named, with their sun a day and class.
 
 On the phone (C API `vg_garden_*`): the site map draws the places; a place
-is added by tapping its corners, and a tap on one shows its summary, with a
-raised bed's measured rim offered to confirm.
+is added by tapping its corners on the map, or in the yard by standing at
+each corner with the phone held flat over it (the recorder's Mark a place,
+in a run placed in the site: `vg_site_tracking_frame_placement` turns the
+phone's position into the site frame); a tap on one shows its summary, with
+a raised bed's measured rim offered to confirm.
 
 On a copy of the 12-05 yard: a bed in the open east, 9.1 h a day over the
 year (5.9-10.1 across it), full sun, 5 h on December 15; one under the

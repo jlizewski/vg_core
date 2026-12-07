@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 8
+#define VG_C_API_VERSION 9
 
 typedef int32_t vg_status;
 enum {
@@ -1003,6 +1003,13 @@ VG_API vg_status vg_relocalizer_reject(vg_relocalizer* relocalizer);
  * with the site (relocalized.csv). */
 VG_API vg_status vg_site_place_tracking_frame(const char* site_dir, const char* tracking_frame,
                                               const vg_site_placement* placement);
+/* Where the AR session tracking_frame sits in the site: a walk of it added,
+ * else relocalization's placement. A point of its world p is in the site at
+ * Rz(yaw) p + (x, y, z). VG_ERROR_FAILED if the site can't place it. Since
+ * API version 9. */
+VG_API vg_status vg_site_tracking_frame_placement(const char* site_dir,
+                                                  const char* tracking_frame,
+                                                  vg_site_placement* out);
 /* The site's overlay placed by a candidate, to confirm it over the camera
  * (as vg_site_overlay_open, which places it by a tracking frame). */
 VG_API vg_status vg_site_overlay_open_placed(const char* site_dir,
