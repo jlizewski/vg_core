@@ -22,6 +22,7 @@ add_executable(vg_core_tests
   diagnostics_test.cpp
   features_test.cpp
   geo_reference_test.cpp
+  garden_test.cpp
   ground_layer_test.cpp
   guidance_test.cpp
   ground_segmentation_test.cpp

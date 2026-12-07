@@ -43,6 +43,7 @@ flowchart TD
 | 8 | semantic | `map.vgm` | `semantic.asc` | [semantics.md](semantics.md) |
 | – | layers | `map.vgm` | `layers.asc` (diagnostic) | [derived-maps.md](derived-maps.md#layers-diagnostic) |
 | 9 | Site | packages | `site.csv`, `current/` | [sites.md](sites.md) |
+| – | Garden | the site's layers, `garden/edits.csv` | `garden/summaries.json` | [garden.md](garden.md) |
 
 Stage 1 needs the recording; every later stage reads only the package's own
 files. That split is the most important design choice in the pipeline: the
