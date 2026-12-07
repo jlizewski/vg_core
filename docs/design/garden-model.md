@@ -1,25 +1,28 @@
 # Garden model
 
-Status: Proposed · Updated: 2026-11-14
+Status: Draft · Updated: 2026-12-06 (refreshed from the 2026-11-14 proposal;
+seven decisions for Jacob, [below](#decisions-for-jacob))
 
 ## Summary
 
-vg_core knows the yard as grids: surface, ground, terrain, sun hours. A
-gardener thinks in beds, containers and plants. The garden model adds those
-things (**places**, **plantings** and **observations**) in the site frame,
-answers questions about them from the maps ("this bed gets 5.2 h of sun a day
-in June, from 90% of its area mapped"), and stores them so the phone and VG
-Home can share them. It's the base for priority 2 (planning and tracking) and
-everything after it.
+vg_core knows the yard as layers: the ground and its states, the boundary,
+the walls, the canopy, the skyline, and the sun by month. A gardener thinks
+in beds, containers and plants. The garden model adds those things
+(**places**, **plantings** and **observations**) in the site frame, answers
+questions about them from the layers ("this bed gets 5.2 h of direct sun a
+day in June, 4.1 to 6.0 across it, from 92% of its area mapped"), and
+stores them with the site so the phone, the PC tools and later VG Home
+share them. It's the start of milestone M2 (planning and tracking) and the
+base for everything after it.
 
 ## Goals
 
 - Represent the gardener's places, plantings and observations, tied to the
-  site's maps by position.
-- Summarize any map over a place, with uncertainty and coverage reported, not
-  hidden.
-- Work fully on the phone, offline. Sync with VG Home, which owns the data
-  when present.
+  site's layers by position.
+- Summarize any layer over a place, with spread, coverage and age reported,
+  not hidden.
+- Work fully on the phone, offline. Sync with VG Home later, which owns the
+  data when present.
 - Keep a history: what was planted where in past seasons (crop rotation,
   yields, "what went wrong last year").
 - Be the input to recommendations later: suitability, companions, water,
@@ -29,25 +32,40 @@ everything after it.
 
 - **Plant knowledge.** What a tomato needs lives in vg_data
   ([plant-data.md](plant-data.md)); the garden model only refers to it.
-- **User interface.** How beds are drawn is the app's concern. The model
-  takes polygons.
 - **Weather fetching, notifications, device control.** App concerns (see
   [architecture](../architecture.md#the-rule)).
 - **Detecting beds automatically.** Drawn by the user first. Proposing them
-  from `features.asc` and the ground stage's segments is a later step that
-  produces suggestions for the user to accept.
+  from the ground layer's objects is a later step that produces suggestions
+  for the user to accept.
 
-## Background
+## What exists now (2026-12-06)
 
-What this builds on:
+Since the proposal, the maps side has caught up with what it asked for:
 
-- **The site frame** ([pipeline/sites.md](../pipeline/sites.md)): one stable
-  frame for all walks, defined by the first. Positions in it stay put as walks
-  are added.
-- **The site's current maps** (`current/`): each cell from the latest walk
-  that saw it, with `visit.asc` saying which. Every value has a date.
-- **The geo-reference**: relates the site frame to latitude and longitude, so
-  the model can be exported as GeoJSON, and the sun and weather can be placed.
+- **The site and its layers** ([pipeline/sites.md](../pipeline/sites.md)):
+  walks registered in one site frame, defined by the first and never moved;
+  `current/` (each cell from the latest walk that saw it, `visit.asc` saying
+  which); the ground layer with each cell's state (measured, filled,
+  covered, unknown), the boundary, feature elements (posts, lines, blocks),
+  the structures (walls and fences with heights), the canopy, the skyline.
+- **Sun by month over the site** (stage 4, [sun.md](sun.md)): the proposal's
+  two pipeline prerequisites, both done. `layers/sun/`: hours of direct sun
+  on each month's 15th, the year, the sky view, shaded by the surface, the
+  walls, the canopy and the skyline; the site placed on the Earth from its
+  walks' GPS. The sun check (4.6) measures it against what the user saw.
+- **Edits** stored with the site: append-only CSV files (`edits.csv` per
+  layer) with ids shared across layers, written by the phone and the PC
+  alike, applied when the layers are made.
+- **The phone** ([phone-app.md](phone-app.md)): sites, guided runs, the
+  site's map (pinch, pan, tap to draw an edit's corners), the sun on it (a
+  month slider, the sky view, a spot's sun by month on tap), the site over
+  the camera in AR, the camera's position in the site (the sun check uses
+  it), and export of a site as a zip.
+- **Not yet:** vg_data has no plant records (plant-data.md is a design);
+  SQLite isn't a dependency anywhere.
+
+So phase 1 can start on today's layers, and phase 3 (plantings and light
+suitability) waits on vg_data's first plant records.
 
 ## Design
 
@@ -65,93 +83,92 @@ erDiagram
   PLANTING }o--|| TAXON : "is a (vg_data)"
 ```
 
-**Garden**: one per site.
+**Garden**: one per site (decision 6).
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | id | UUID | |
-| name | text | "Back yard" |
-| site | path | The site directory it belongs to |
-| time_zone | IANA name | "America/Chicago". Planting dates and "tonight" depend on it. |
-| region | derived | Hardiness zone, frost dates: looked up in vg_data from the geo-reference, cached here with the dataset version |
+| name | text | "Back yard"; the site's name by default |
+| time_zone | IANA name | "America/New_York". Planting dates and "tonight" depend on it. |
+| region | derived | Hardiness zone, frost dates: looked up in vg_data from the site's geo-reference, cached with the dataset version (phase 3) |
 
 **Place**: an area the gardener grows in or cares about.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| id | UUID | |
+| id | short id | As the site's edits' (e.g. `p7`); stable, never reused |
 | name | text | "Bed 3", "South fence border" |
 | kind | enum | `in_ground_bed`, `raised_bed`, `container`, `grow_bag`, `lawn`, `border`, `tree_area`, `other` |
-| outline | polygon | Site frame, meters, counter-clockwise. A container may be a circle (center + radius). |
-| height | m, optional | Rim above the terrain for raised beds and containers. Measurable from the maps. |
+| outline | polygon | Site frame, metres, counter-clockwise. A container may be a circle (center + radius). |
+| height | m, optional | Rim above the ground for raised beds and containers: measured from the layers and confirmed by the user (decision 3). |
 | volume | L, optional | Containers and grow bags. |
-| soil | struct, optional | Texture (sand, loam, clay, potting mix), drainage (`free`, `moderate`, `poor`), organic matter. Unknown is a valid value, not a default. |
-| irrigation | struct, optional | `none`, `drip`, `sprinkler`, `hand`; for VG Home, the zone or device that waters it. |
-| active | date range | When it existed. A bed removed in 2027 is kept, ended, for history. |
+| soil | struct, optional | Texture, drainage, organic matter. Unknown is a valid value, not a default. (Phase 3.) |
+| irrigation | struct, optional | `none`, `drip`, `sprinkler`, `hand`; later, VG Home's zone. (Phase 3.) |
+| active | dates | When it existed. A bed removed in 2027 is kept, ended, for history. |
+| note | text | |
 
-The place kind matters for water: a grow bag drains and dries far faster than
-in-ground soil, and a raised bed sits between them. That's why water
-estimates belong to places, not cells.
+The place kind matters for water: a grow bag drains and dries far faster
+than in-ground soil, and a raised bed sits between them. That's why water
+estimates will belong to places, not cells.
 
-**Planting**: one kind of plant in a place, from plan to removal.
+**Planting** (phase 3): one kind of plant in a place, from plan to removal.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| id | UUID | |
+| id | short id | |
 | place | Place id | |
-| taxon | vg_data id + dataset version | Species or cultivar: `solanum-lycopersicum/cherokee-purple` |
-| where | point, line or polygon, optional | Within the place: a single plant, a row, a patch. Defaults to the whole place. |
+| taxon | vg_data id + dataset version | `solanum-lycopersicum/cherokee-purple` |
+| where | point, line or polygon, optional | A single plant, a row, a patch (decision 5). Defaults to the whole place. |
 | count | int, optional | |
 | method | enum | `seed`, `transplant`, `perennial`, `volunteer` |
 | status | enum | `planned` → `planted` → `growing` → `harvested` / `removed` / `failed` |
-| dates | local dates | planned, sown, transplanted, first harvest, ended. Calendar dates in the garden's time zone, not instants. |
+| dates | local dates | planned, sown, transplanted, first harvest, ended, in the garden's time zone |
 
 `planned` plantings are how planning works: the gardener (and later the
-recommender) lays out next season, and suitability is checked before anything
-goes in the ground.
+recommender) lays out next season, and suitability is checked before
+anything goes in the ground.
 
-**Observation**: something recorded at a time.
+**Observation** (phase 4): something recorded at a time: a note, a photo, a
+measurement, a health check, a harvest, a pest sighting, care (watered,
+fed, pruned). Subject (a place, a planting or a point), UTC time, kind,
+source (user, phone model, sensor) with its version, a value per kind, and
+media by content hash. Only ever added: corrections are new observations
+that supersede old ones. **The sun checks (4.6) are observations already**
+in all but name; phase 4 moves them in.
 
-| Field | Type | Notes |
-| --- | --- | --- |
-| id | UUID | |
-| subject | Place, Planting, or a point | |
-| time | UTC instant | |
-| kind | enum | `note`, `photo`, `measurement`, `health`, `harvest`, `pest_sighting`, `care` (watered, fed, pruned) |
-| source | struct | `user`, `phone_model`, `sensor`, `robot`; with model or device id and version |
-| value | per kind | A measurement has quantity, value, unit, and uncertainty; a health check has a class and confidence; a harvest has mass or count. |
-| media | refs, optional | Photos stored beside the garden, by content hash. |
-
-Observations are only ever added (corrections are new observations that
-supersede old ones), which keeps history honest and makes sync simple.
-
-**Device**: a sensor or actuator VG Home knows about, with a position in the
-site frame and optionally a place. Its readings are observations.
-
-**Goal**: reserved for the recommendation system: what the gardener wants
-(a crop, a harvest window, pollinators, low maintenance). Only the
-entity is reserved now; its fields come with the recommender's own design.
+**Device** and **Goal**: reserved for VG Home and the recommender; their
+fields come with their own designs.
 
 ### Positions
 
-Everything is positioned in the **site frame**, in meters, not in latitude
-and longitude:
+Everything is positioned in the **site frame**, in metres, not in latitude
+and longitude: the site frame is centimetre-accurate between walks where GPS
+is off by metres (a bed drawn in GPS coordinates would land on the lawn),
+and the layers are in it, so summaries need no conversion. Latitude and
+longitude come from the site's geo-reference for GeoJSON export, the sun and
+the weather. The first walk defines the site frame and later walks never
+move it, so stored positions stay valid; a site ever re-anchored applies
+one recorded transform to every stored position.
 
-- The site frame is accurate to centimeters between walks; GPS is off by
-  meters. A bed drawn in GPS coordinates would land on the lawn.
-- The maps are in the site frame, so summarizing a place over a map needs no
-  conversion.
-- Latitude and longitude are always available through the geo-reference, for
-  GeoJSON export and for the sun and weather.
+### Drawing a place (decision 1)
 
-The first walk defines the site frame and later walks never change it, so
-stored positions stay valid. If a site ever has to be re-anchored (a bad
-first walk), the re-anchoring transform is applied to every stored position
-as one recorded edit.
+Two ways, sharing one outline:
+
+- **On the site's map** (2D): tap the corners, as the site's edits are drawn
+  today; drag a corner to adjust; a circle for a pot (tap its center, drag
+  its radius). The map shows the ground's states or the sun under it, so a
+  bed can be placed where the sun is.
+- **In the yard** (AR): in a run placed in the site, stand at each corner
+  and tap **Corner**: the phone's position, dropped to the ground under it,
+  as the sun check takes it. Precise to the tracking's few centimetres, and
+  it's how a bed that exists gets its real outline.
+
+Either way the outline is shown over the camera with the site's overlay, to
+confirm.
 
 ### Place summaries
 
-The core query: a map, reduced over a place.
+The core query: a layer, reduced over a place.
 
 ```cpp
 namespace vg::garden {
@@ -165,183 +182,187 @@ struct Summary {
   std::string oldest_visit;   // ... and the stalest.
 };
 
-// Reduces a site grid (sun_hours, features, ...) over a polygon in the same
-// frame. Cells count by the share of their area inside the polygon.
+// Reduces a site grid over a polygon in the same frame. Cells count by the
+// share of their area inside it (a 30 cm pot covers about four 6-inch cells).
 Summary summarize(const HeightMap& grid, const Polygon& outline,
                   const HeightMap* visit = nullptr);
 
 }  // namespace vg::garden
 ```
 
-Rasterizing the outline weights each cell by the share of its area inside,
-so small containers (a 30 cm pot covers about four 6-inch cells) aren't
-distorted by cells clipped at the edge.
+A **place's summary** (phase 1) is a set of them, over the layers that
+exist:
 
-Planning questions become summaries joined with vg_data:
-
-| Question | Maps | Knowledge |
+| What | Layer | Notes |
 | --- | --- | --- |
-| Does this bed get enough sun for tomatoes? | sun hours (per month, see below) | Taxon's light needs |
-| Which end of the lawn suits this plant? | sun hours, compared across the place | Taxon's light needs |
-| Will this grow bag be waterlogged after Thursday? | rain exposure (planned) + forecast | Place kind, volume, soil |
-| Do these two grow well together? | – | Companion relations |
-| How much did the beans grow since last week? | `changes.asc` over the planting | – |
+| Sun on each month's 15th, and a day over the year | `layers/sun/hours_MM.asc`, `hours_year.asc` | Spread across the place; its class (full sun 6 h+, part sun 3-6, shade under 3) by the median |
+| Sky view | `layers/sun/sky_view.asc` | |
+| How well the ground's mapped | the ground layer's states | Shares measured, filled, covered, unknown: the coverage behind every other number |
+| Height above the ground | `current/surface.asc` over the ground layer | Inside the outline against just outside it: a raised bed's rim (decision 3) |
+| Slope | the ground layer | Mean and direction |
+| Age | `current/visit.asc` | The newest and oldest walk behind it |
+
+Planning questions become summaries joined with vg_data (phase 3):
+
+| Question | Layers | Knowledge |
+| --- | --- | --- |
+| Does this bed get enough sun for tomatoes? | sun by month over the growing season | The taxon's light needs |
+| Which end of the lawn suits this plant? | sun, compared across the place | The taxon's light needs |
+| Will this grow bag be waterlogged after Thursday? | rain exposure (later) + forecast | Place kind, volume, soil |
+| How much did the beans grow since last week? | `changes.asc` over the planting | |
 
 ### Accuracy
 
 From [decisions.md](../decisions.md#d3-precise-results-simplified-only-for-display):
-compute precisely, carry uncertainty, simplify only at display.
+compute precisely, carry uncertainty, simplify only at display. Every
+derived value carries:
 
-Every derived value the garden model returns carries:
-
-- **spread**: the range across the place (p10–p90), not just the mean. A bed
-  shaded at one end is two different beds for a tomato.
-- **coverage**: how much of the place the maps actually saw. Below a
-  threshold the app says "map this bed to get its sun hours" instead of
-  showing a number.
-- **age**: which walk the data came from. A canopy mapped in March says
-  nothing about June leaves.
-- **assumptions**: for sun, clear sky and open space beyond the map;
-  reported with the value until the model removes them
-  ([pipeline/sun-and-sky.md](../pipeline/sun-and-sky.md#assumptions-and-what-they-mean-for-accuracy)).
-- **provenance**: the vg_core version, stage settings and vg_data version that
-  produced it.
+- **spread**: p10-p90 across the place, not just the mean. A bed shaded at
+  one end is two different beds for a tomato.
+- **coverage**: how much of the place the layers actually saw. Below a
+  threshold (decision 7) the app says "map this bed to get its sun hours"
+  instead of a number.
+- **age**: which walks the data came from. A canopy mapped in December says
+  nothing about June leaves (until 4.5).
+- **assumptions**: the sun layer's (clear sky; the canopy as seen; past
+  what's mapped, the skyline layer where it has one, else open), and how
+  the site's sun checks agreed with it, when there are any.
+- **provenance**: the vg_core version and settings (and later the vg_data
+  version) that produced it.
 
 The app decides how much of this to show. vg_core never drops it.
 
-### What this needs from the maps
-
-Two pipeline changes come before useful planning:
-
-1. **Sun by month.** One annual total can't answer "enough sun in June". The
-   sun stage should write per-month sun hours (12 bands, or a multi-band
-   file) and the gardener's growing season is then a sum. Cost is the same
-   ray casting, binned differently.
-2. **Sun over the site.** Today sun maps are per walk. Places live in the
-   site, so the sun stage needs to run over the site's combined maps and
-   canopy, with a site-wide geo-reference from every walk's GPS.
-
-Both are on the [roadmap](../roadmap.md).
-
 ### Storage
 
-The garden lives inside its site directory:
+Decision 2. The garden lives inside its site directory, so a site's export
+carries it:
 
 ```
 garden-site/
   site.csv
   current/
+  layers/
   garden/
-    garden.sqlite   entities and the edit log
-    media/          photos by content hash (sha256.jpg)
+    edits.csv     the edit log: every change, in order
+    media/        photos by content hash (phase 4)
 ```
 
-**SQLite**, because:
+**The edit log is the store.** Every change is an edit (`add_place`,
+`set_outline`, `set_place`, `end_place`, `add_planting`, ...) appended as
+one line; the garden is the log replayed in order, in memory. This is the
+proposal's sync design made the storage too, and it's how the site's own
+edits already work:
 
-- it runs everywhere vg_core does (one C file; the Android NDK and iOS ship
-  it), and Python reads it with no dependency, so VG Home and the tools can
-  open the same file;
-- entities have relations and get queried by place, date and kind;
-- writes are atomic, so a phone killed mid-edit doesn't corrupt the garden.
+- appends are atomic enough on a phone: a line torn by a kill is dropped on
+  reading, and every earlier edit stands;
+- no dependency (the proposal's SQLite isn't in vg_core or the app), Python
+  and a text editor read it, and diffs between exports are readable;
+- history and undo come free: nothing is overwritten;
+- a garden's places number in the dozens and its plantings in the hundreds a
+  year, so replaying it is instant. Observations with photos may number in
+  the thousands over years: if replay or queries get slow then, SQLite
+  comes in as a cache built from the log, not as the store.
 
-Geometry is stored as text (a list of x, y pairs in meters) to stay readable
-and avoid a spatial extension; places number in the dozens, so spatial
-indexing isn't needed.
-
-All units are SI. Dates in the garden's time zone are stored as
-`YYYY-MM-DD`; instants as UTC.
+Geometry is text (`x y;x y;...`, metres, as the site's edits). Units SI;
+dates in the garden's time zone as `YYYY-MM-DD`, instants as UTC.
 
 ### Sync
 
-Every change is an **edit** (`add_place`, `move_place_outline`,
-`set_planting_status`, `add_observation`, ...) appended to an edit log, and
-the entity tables are the result of applying the log in order.
-
-- **Without VG Home** the phone is the only writer; the log is simply its
-  history.
-- **With VG Home** the home's log is the master. A phone sends its edits;
-  VG Home applies them in the order received, assigns each a sequence number,
-  and sends back everything the phone hasn't seen. The phone replays its own
-  unconfirmed edits on top (as a rebase).
-- **Conflicts** are rare in a garden (two people moving the same bed outline
-  within minutes) and resolve field by field: the later edit by VG Home's
-  order wins, and the overwritten value stays in the log. Observations never
-  conflict since they're only added.
-
-This is the "server orders the log" model. It is simpler than CRDTs and fits
-"VG Home owns the data when present"
+Unchanged from the proposal: **the server orders the log.** Without VG Home
+the phone is the only writer and the log is its history. With VG Home, the
+home's log is the master: a phone sends its edits, VG Home applies them in
+the order received and numbers them, and sends back what the phone hasn't
+seen; the phone replays its own unconfirmed edits on top. Conflicts (two
+people moving the same bed within minutes) resolve field by field, the
+later edit by VG Home's order winning, the overwritten value kept in the
+log; observations never conflict. Simpler than CRDTs, and it fits "VG Home
+owns the data when present"
 ([decisions.md](../decisions.md#d2-the-phone-app-stands-alone-vg-home-owns-the-data-when-present)).
-It also gives history and undo for free.
 
-Map data syncs differently: walks are added and never edited, so the owner
-registers whatever recordings or packages arrive.
+Until then, a garden moves between the phone and the PC with the site
+(export, `vg dashboard`), as the site's edits do.
 
-### API sketch
+### API
 
 ```cpp
 namespace vg::garden {
 
 class Garden {
  public:
-  // Opens (or creates) site_dir/garden/garden.sqlite.
+  // Opens site_dir/garden/ (empty if there's none yet).
   static Garden open(const std::filesystem::path& site_dir);
 
-  std::vector<Place> places(const Date& on) const;   // Active on a date.
-  std::vector<Planting> plantings(PlaceId) const;
-  std::vector<Observation> observations(const Query&) const;
+  std::vector<Place> places(const Date& on) const;  // Active on a date.
 
-  // Every change is an Edit; apply() validates, logs and applies it.
+  // Every change is an Edit; apply() validates, appends and applies it.
   EditResult apply(const Edit& edit);
 
-  // Sync.
-  std::vector<Edit> edits_since(Sequence) const;
-  void merge(const std::vector<Edit>& confirmed);
-
-  // Summaries over the site's current maps.
-  Summary summarize(PlaceId, const std::string& map) const;
+  // A place's summary over the site's layers as they are now.
+  PlaceSummary summarize(const std::string& place) const;
 };
 
 }  // namespace vg::garden
 ```
 
-It goes in a new `vg_core_garden` target, so the mapping library stays free of
-SQLite.
+In vg_core itself (no SQLite, so no separate target needed), with `vg
+garden place add|set|end|list` and `vg garden summary` on the command line
+and `vg_garden_*` in the C API for the phone (decision 4).
 
 ## Alternatives considered
 
 | Option | Why not (for now) |
 | --- | --- |
-| JSON files per entity | No atomic multi-entity edits; queries by date and kind need loading everything. Fine for export, not as the store. |
-| Protobuf (already used for recordings) | Good for messages, not for a queryable store. Useful as the wire format for edits during sync. |
-| Positions in WGS84 | GPS error (meters) is larger than a bed. Site frame is cm-accurate; WGS84 is derived. |
-| CRDT-based sync | Handles multiple masters, but VG Home is the master by decision. Ordered log is simpler and gives history. |
-| Places as raster masks | Exact for any shape, but brittle across cell-size changes and awkward to edit. Polygons rasterize on demand. |
+| SQLite as the store (the proposal) | A dependency in vg_core and the app for dozens of places; the edit log is needed for sync anyway. Kept as a cache built from the log if observations make replay slow. |
+| JSON files per entity | No atomic multi-entity edits; no history. Fine for export. |
+| Protobuf | Good for messages, not a store. Possibly the wire format for edits during sync. |
+| Positions in WGS84 | GPS error (metres) is larger than a bed. |
+| CRDT-based sync | Handles multiple masters, but VG Home is the master by decision. |
+| Places as raster masks | Brittle across cell-size changes and awkward to edit. Polygons rasterize on demand. |
+| One garden per place group (front, back) | See decision 6. |
 
 ## Rollout
 
 Each phase is useful alone.
 
-1. **Places and summaries.** Polygons in the site frame, `summarize()` over
-   the existing maps, coverage reported. Command line: `vg garden place add`,
-   `vg garden summary`. Shows the join works with today's maps.
-2. **Sun by month, sun over the site.** The pipeline changes above.
-3. **Plantings with vg_data.** Taxa from vg_data, `planned` plantings, a light
-   suitability check per planting.
-4. **Observations and media.** Notes, photos, harvests, care.
-5. **Sync with VG Home.**
-6. **Goals and recommendations.** Their own design.
+| # | Task | Done when |
+| --- | --- | --- |
+| 1a | **Places and summaries in core**: the edit log, places, `summarize()` and the place summary over today's layers; `vg garden`; the dashboard shows places and their summaries | On the yard, a few beds drawn on the PC, with sun by month, spread, coverage and age that agree with the sun map |
+| 1b | **Places on the phone**: C API `vg_garden_*`; the site map draws places and their names; add a place by tapping corners (decision 1, 2D first); a place's sheet with its summary (sun by month as bars, the class, coverage, age); edit, end | On the phone, the yard's beds drawn and their sun read off |
+| 1c | **Corners in the yard** (AR): mark a place's corners by standing at them in a placed run | A bed walked and drawn, against its outline drawn on the map |
+| 2 | ~~Sun by month, sun over the site~~ | Done (stage 4) |
+| 3 | **Plantings with vg_data**: vg_data's first plant records (light needs: plant-data.md), taxa, `planned` plantings, a light suitability check per planting over the growing season | "Tomatoes in bed 3: 6.4 h a day June-August, enough" on the phone |
+| 4 | **Observations and media**: notes, photos, harvests, care; the sun checks moved in | |
+| 5 | **Sync with VG Home** | |
+| 6 | **Goals and recommendations**: their own design | |
 
-## Open questions
+## Decisions for Jacob
 
-1. **Drawing on the phone.** Draw over the site's surface or semantic map in
-   2D, or in AR in the yard? Probably both: AR to walk a bed's corners, 2D to
-   adjust. App design, but it decides how precise outlines will be.
-2. **Bed height from maps.** Measure a raised bed's rim height from
-   `features.asc` inside the outline automatically, and show it for the user
-   to confirm?
-3. **Sub-place layout.** Is a point/line/polygon per planting enough, or do
-   square-foot-style grids need their own type?
-4. **Where media lives with VG Home.** Photos can be large; does the phone
-   keep a copy of all of them, or only recent ones?
-5. **Multiple gardens per site.** Front yard and back yard as one site with
-   two gardens, or two sites? The current proposal is one garden per site.
+1. **Drawing a place: on the map first, then corners in the yard**
+   (recommended). 1b taps the corners on the site map (as the edits do);
+   1c adds standing at each corner in AR. *Or*: AR only, or the map only.
+2. **The edit log as the store, no SQLite** (recommended; changes the
+   proposal): `garden/edits.csv`, replayed in memory, as the site's edits.
+   *Or*: SQLite as the proposal had it.
+3. **A raised bed's height measured and offered** (recommended): the summary
+   measures the surface inside the outline against just outside; the app
+   offers it ("this bed's rim looks 0.35 m high: right?") and the user's
+   answer is what's kept. *Or*: typed only.
+4. **Core does the summaries; the app only draws** (recommended): the place
+   summary in vg_core through the C API, so the phone, the PC and later VG
+   Home agree to the number. *Or*: the app reduces the sun grids it already
+   reads (quicker for 1b, but two implementations).
+5. **Plantings as a point, line or polygon in a place** (recommended for
+   phase 3): a square-foot grid is a drawing aid that makes polygons, not a
+   type of its own. *Or*: grids as their own type.
+6. **One garden per site** (recommended): front and back yards are one site
+   if one run can walk both, else two sites; a site's places can carry a
+   group name ("front", "back") for the app to filter by. *Or*: several
+   gardens per site.
+7. **Coverage below 50% shows no number** (recommended): under half the
+   place's area mapped, its summary says to map it instead of giving hours;
+   50-80% gives the number marked as partly mapped. *Or*: always a number,
+   with its coverage.
+
+Open for later (no decision needed now): where media lives with VG Home
+(the phone's copies of large photos), rain exposure's design, and how the
+recommender's goals are shaped.
