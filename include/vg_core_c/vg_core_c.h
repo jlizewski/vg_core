@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 7
+#define VG_C_API_VERSION 8
 
 typedef int32_t vg_status;
 enum {
@@ -661,6 +661,91 @@ VG_API vg_status vg_site_add_edit(const char* site_dir, int32_t kind, const doub
  * VG_ERROR_CONFIG if the site has no such edit. Since API version 2. */
 VG_API vg_status vg_site_delete_edit(const char* site_dir, const char* id, vg_log_fn log,
                                      void* user_data);
+
+/* ---- Garden ------------------------------------------------------------- */
+
+/* The garden's places (include/vg_core/garden.hpp, docs/pipeline/garden.md):
+ * beds, containers, borders as polygons in the site frame, stored in the
+ * site's garden/edits.csv, and each place's summary over the site's layers
+ * (sun by month with its spread, its class and how well it's mapped, the
+ * sky view, the ground, a raised bed's rim, the slope, the data's age).
+ * Since API version 8. */
+typedef struct vg_garden vg_garden;
+
+/* Place kinds, as text: "in_ground_bed", "raised_bed", "container",
+ * "grow_bag", "lawn", "border", "tree_area", "other". */
+typedef struct vg_garden_place {
+  const char* id;         /* "p1", ...; ignored when adding */
+  const char* name;
+  const char* kind;
+  const char* group;      /* "" for none */
+  const double* outline;  /* x0, y0, x1, y1, ...: the site frame, m */
+  size_t outline_points;
+  int32_t has_height;     /* a raised bed's or container's rim (m) */
+  double height;
+  const char* note;
+  const char* created;    /* UTC, "YYYY-MM-DDTHH:MM:SSZ"; ignored when adding */
+  const char* ended;      /* "" while it exists; ignored when adding */
+} vg_garden_place;
+
+/* What vg_garden_set_place changes: NULL strings and outline_points 0 keep
+ * a field; "" clears a group or note. */
+enum { VG_GARDEN_HEIGHT_KEEP = 0, VG_GARDEN_HEIGHT_SET = 1, VG_GARDEN_HEIGHT_CLEAR = 2 };
+typedef struct vg_garden_change {
+  const char* name;
+  const char* kind;
+  const char* group;
+  const char* note;
+  const double* outline;
+  size_t outline_points;
+  int32_t height_change;  /* VG_GARDEN_HEIGHT_* */
+  double height;
+} vg_garden_change;
+
+/* A grid over a place: the spread across it; coverage 0 without data. */
+typedef struct vg_garden_stats {
+  double mean, min, max, p10, p50, p90;
+  double coverage; /* share of the place's area with data, 0..1 */
+} vg_garden_stats;
+
+/* How far to trust a place's hours: under half of it mapped, show none. */
+enum { VG_GARDEN_UNMAPPED = 0, VG_GARDEN_PARTLY_MAPPED = 1, VG_GARDEN_MAPPED = 2 };
+/* By the year's median a day: under 3 h, 3 to 6, 6 or more. */
+enum { VG_SUN_UNKNOWN = 0, VG_SUN_SHADE = 1, VG_SUN_PART = 2, VG_SUN_FULL = 3 };
+
+typedef struct vg_garden_summary {
+  double area_m2;
+  int32_t status;              /* VG_GARDEN_* */
+  int32_t sun_class;           /* VG_SUN_* */
+  vg_garden_stats sun_months[12]; /* hours on each month's 15th, January first */
+  vg_garden_stats sun_year;    /* hours over the year */
+  vg_garden_stats sky_view;    /* 0..1 */
+  double ground[5];            /* shares: unmapped, measured, filled, covered, unknown */
+  int32_t has_raised;          /* the surface inside over just outside */
+  double raised_m;
+  double slope_deg;
+  double downhill_compass_deg; /* from true north; NaN where not placed on the Earth */
+  char newest[24], oldest[24]; /* when the data under it was recorded; "" unknown */
+  char sun_assumes[256];       /* what the sun layer assumes (cut to fit) */
+} vg_garden_summary;
+
+/* The garden of the site in site_dir (empty if it has none yet). */
+VG_API vg_status vg_garden_open(const char* site_dir, vg_garden** out);
+VG_API void vg_garden_free(vg_garden* garden);
+/* Its places in the order added (ended ones only with include_ended);
+ * owned by the handle until the next call on it. */
+VG_API vg_status vg_garden_places(vg_garden* garden, int32_t include_ended,
+                                  const vg_garden_place** places, size_t* count);
+/* Adds a place (3 points or more, with area; a known kind), saved at once.
+ * Its id is copied to id (may be NULL) if it fits in id_size bytes with its
+ * NUL. VG_ERROR_INVALID_ARGUMENT for a bad place, nothing saved. */
+VG_API vg_status vg_garden_add_place(vg_garden* garden, const vg_garden_place* place, char* id,
+                                     size_t id_size);
+VG_API vg_status vg_garden_set_place(vg_garden* garden, const char* id,
+                                     const vg_garden_change* change);
+VG_API vg_status vg_garden_end_place(vg_garden* garden, const char* id);
+/* A place's summary over the site's layers as they are now. */
+VG_API vg_status vg_garden_summarize(vg_garden* garden, const char* id, vg_garden_summary* out);
 
 /* ---- Site overlay ------------------------------------------------------- */
 
