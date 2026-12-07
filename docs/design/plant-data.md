@@ -1,7 +1,7 @@
 # Plant knowledge data (vg_data)
 
-Status: Draft · Updated: 2026-12-07 (refreshed from the 2026-11-14 proposal;
-eight decisions for Jacob, [below](#decisions-for-jacob))
+Status: Accepted · Updated: 2026-12-07 (the eight decisions as recommended;
+step 1's records in vg_data #1: 37 taxa from four extension publications)
 
 ## Summary
 
