@@ -171,9 +171,9 @@ vg_status vg_site_add_landmark(const char* site_dir, const char* recording_path,
     vg::io::ViewSampling sampling;
     vg::CaptureOptions capture;
     if (k == vg::landmark_kind::kStation) {
-      // A station pans along a wall for a minute or two: fewer views, more
-      // keyframes.
-      sampling.every = 0.4;
+      // A station pans along a wall for a minute or two: a view a second
+      // (keyframes come every 8 degrees turned anyway), more keyframes.
+      sampling.every = 1.0;
       capture.max_keyframes = 16;
     }
     auto made = vg::io::landmark_from_recording(recording, *extractor, id, k, sampling, capture);

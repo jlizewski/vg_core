@@ -1,6 +1,6 @@
 # Landmarks: finding the site in seconds (relocalization, part 2)
 
-Status: Proposed · Updated: 2026-12-07
+Status: Accepted (decisions 2026-12-07); L2-L4 built, not yet tried in the yard · Updated: 2026-12-07
 
 ## Summary
 
@@ -120,9 +120,12 @@ nothing.
    usable points, how they spread over the frame and the angles seen, and
    says what's wrong when it stalls ("mostly plants: aim at the house or a
    fence"; "too far"; "too dark").
-4. Done: the landmark is kept, and **the site's frame is set at it** (origin
-   at the landmark, the first walk's gravity). The boundary walk starts in
-   the same AR session, so it's placed by it.
+4. Done: the landmark is kept in the world of the AR session that captured
+   it. The boundary walk follows in the same session, so when it's added
+   (and becomes the site's first walk, as today) the landmark is placed with
+   it. (Built so, rather than setting the site's frame at the landmark: a
+   landmark is placed through its session like any walk, so refining a
+   session's placement moves its landmarks too.)
 
 **Self-check**: before accepting, the capture's later keyframes are placed
 against its earlier ones as a return visit would be. A landmark that can't
@@ -187,14 +190,16 @@ one; it's placed by the run's placement.
 
 ### On the phone
 
-- The feature model through the same `InferenceBackend` as segmentation
-  (LiteRT on the phone, ONNX Runtime on the PC); XFeat's model is about 1-2
-  MB.
+- The feature model through an `InferenceBackend`: ONNX Runtime on the PC
+  and on the phone (Maven's onnxruntime-android, which the app already
+  carried for Identify; LiteRT needs a .tflite, and XFeat's conversion tools
+  don't run on this PC's Python). XFeat exported at 640 x 352 is 2.6 MB.
 - Matching and the pose solver in vg_core, C++ on Eigen.
-- C API (a sketch): `vg_landmark_capture_*` (feed frames, the meter, keep),
-  `vg_landmark_finder_open(site)`, `vg_landmark_finder_try(finder, frame,
-  &state)` (the candidate, inliers, clear), `vg_landmark_add_look(site,
-  landmark, frames)`.
+- C API 11 as built: `vg_landmark_extractor_*`, `vg_landmark_capture_*`
+  (frames in, the meter out), `vg_site_add_landmark` (a landmark from a
+  recording), `vg_site_landmarks`, `vg_site_remove_landmark`, and
+  `vg_landmark_finder_*` (`_add` per frame, `_reject`, `_accept`: places
+  the run's session and adds the look).
 
 ## Accuracy
 
@@ -221,6 +226,50 @@ Before any phone work, `vg landmark eval` (with a Python experiment first, as
 Done when it says which features and rule to build, and whether a landmark
 captured on one day places runs on the others.
 
+### What the recordings said (L2, 2026-12-07)
+
+The yard's recordings of 12-04, 12-05 and 12-07, none made for this: a
+landmark from the first 20 s of each (`vg landmark make --to 20`), and every
+recording replayed against all of them every 0.5 s (`vg landmark locate
+--site`), each fix judged against where the site places both recordings.
+A view *faces* a landmark when, by that truth, 30 or more of its points fall
+in the view's image, seen from within 60 degrees of a keyframe's direction.
+
+- **The pieces work.** In the same session every fix is right (0.00-0.05 m);
+  across days, where the truth is sound, 12-05's landmarks place 12-04's walk
+  0.23-0.28 m and 2-3 degrees from the truth (median), which is about how
+  well the truth itself is known (12-05's runs were placed by relocalization,
+  one 7 degrees off). XFeat takes 3-4 ms a view on the PC, a whole try under
+  10 ms.
+- **Wrong fixes come from walls that look alike.** With loose thresholds (10
+  fitting matches, 2 cells) some views were placed 90 or 176 degrees off,
+  nearly all against the landmark cut from the 10:33 structure station, whose
+  roofline and siding repeat round the house's corners, and bunched in one or
+  two cells of the image. Requiring 30 fitting matches over 4 cells keeps the
+  right ones that matter; the finder's three agreeing fixes, then the overlay,
+  are the rest of the guard.
+- **The finder at the defaults** (30 fitting matches over 4 cells, three
+  fixes agreeing within 0.3 m and 2 degrees) went clear in 6 of the 7
+  replays and never wrongly: the same session's landmark within 0.04 m;
+  12-04's boundary walk from 12-05's landmarks after 93 s, 0.27 m and 2.3
+  degrees from the truth; and one "near" (0.43 m, 4.5 degrees) on a 12-05 run
+  whose own truth is that uncertain. Single wrong fixes remained (10 of the 75
+  judged, 9 of them against the station's look-alike walls); none lasted
+  three views.
+- **Recall can't be judged from these.** Walks and stations don't look at
+  any one thing for long, so few views face a landmark (330 of 6,795 tries),
+  and those mostly at a glance. That is what a deliberate capture, and
+  pointing at it on return, changes: the first yard test measures it.
+- **The depth's field of view**: ARCore's depth is 16:9 on the Pixel 10a
+  while the CPU image is 4:3. The recorder writes the depth's intrinsics as
+  the image's scaled (the same field of view); matching consecutive views
+  agreed better that way than with the depth as a crop of the image's middle,
+  so the maps aren't stretched. (`vg landmark consistency` measures it.)
+
+Not done, for now: ALIKED + LightGlue and ORB for comparison (XFeat worked
+first time; they'd be measured on the yard test's recordings if XFeat
+struggles), and 4- against 6-DoF (gravity from the AR session is good).
+
 ## Alternatives considered
 
 - **Keep improving map matching**: the remaining failure is geometric
@@ -237,17 +286,18 @@ captured on one day places runs on the others.
 
 | # | Task | Done when |
 | --- | --- | --- |
-| L1 | This doc, and Jacob's decisions | Accepted |
-| L2 | **The measure**: landmarks and queries from the recordings; features, masking, solver and rule compared | A choice of features and rule, and how often a landmark from one day places the others |
-| L3 | **Core**: the landmark store, capture from frames (segmentation + depth), the finder (match, 4-DoF RANSAC, the clear rule), the C API | A C API test captures a landmark from a recording and places another day's run against it |
-| L4 | **Phone**: capture before every new site's first walk, with the meter; "Point at your landmark" on return; the overlay to confirm; looks added; the fallback | In the yard, a return run placed within seconds |
-| L5 | **Station landmarks**: keyframes kept by structure stations, scored, made landmarks when added; extracted from past recordings | A run placed from a wall other than the primary |
+| L1 | This doc, and Jacob's decisions | **Done** (2026-12-07, all as recommended) |
+| L2 | **The measure**: landmarks and queries from the recordings; features, masking, solver and rule compared | **Done** for XFeat and the rule (above); recall waits for a deliberate capture |
+| L3 | **Core**: the landmark store, capture from frames (segmentation + depth), the finder (match, 4-DoF RANSAC, the clear rule), the C API | **Built** (`landmarks.hpp`, `io/landmark_recording.hpp`, C API 11, `vg landmark`): unit tests on a synthetic wall, a C API test, and the real model through the DLL |
+| L4 | **Phone**: capture before every new site's first walk, with the meter; "Point at your landmark" on return; the overlay to confirm; looks added; the fallback | **Built** (vg_flutter); ⏳ the yard |
+| L5 | **Station landmarks**: keyframes kept by structure stations, scored, made landmarks when added; extracted from past recordings | **Built in part**: a structure station, once added, makes a landmark of its recording (a view a second); uniqueness against the site's other keyframes, and GPS narrowing many landmarks, wait for more than a few |
 | L6 | Markers (AprilTag), and a global descriptor if GPS isn't enough to pick among many landmarks | As needed |
 
-## Decisions for Jacob
+## Decisions
 
-1. **A landmark before every new site's first walk: required.** (Decided
-   2026-12-07.)
+Taken by Jacob on 2026-12-07, as recommended:
+
+1. **A landmark before every new site's first walk: required.**
 2. **Features**: build with XFeat unless L2 shows ALIKED + LightGlue is
    clearly better. Recommended.
 3. **Keep the images** with each landmark (about 1-2 MB a landmark), so

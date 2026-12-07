@@ -11,6 +11,28 @@ Updated: 2026-12-07
 
 Things only you can do, most pressing first.
 
+- [ ] **The landmark test** (new, 2026-12-07; any weather with light, the
+      app on screen throughout; the build from vg_flutter `app/landmarks`):
+  1. **A new site** (call it `yard3`): the run starts with **Landmark**.
+     Stand 1-5 m from something fixed with clear detail (a house corner with
+     its trim, a door, the shed), start, and step slowly sideways keeping it
+     in view until the meter fills (10-20 s); stop. The status line says
+     whether it was kept, and how good. Then the boundary walk as usual.
+  2. **Leave the recorder** (so the AR session ends), come back, **Start a
+     run**: the panel says "Point the phone at" your landmark, with its
+     picture. Point at it from about where you captured it, then from a few
+     metres to one side. Note how many seconds until "Found where you are,
+     from your landmark?", and whether the white line sits on the fence:
+     **It lines up** or **Not right**.
+  3. **`yard` or `yard2`**: start a run as before (walk until it's placed);
+     the run then offers **Landmark**: capture one. Then leave, come back
+     and point at it (step 2).
+  4. If you can, return to one landmark at another time of day (sun on it,
+     then shade) and on another day.
+  5. Then export the sites with their recordings and pull the `logs`
+     folder (`VgLandmark` lines: each try's timing and why it failed).
+  Note anything that felt slow or confusing: how long a try takes on the
+  phone is the open question (2-3 a second on the PC's numbers).
 - [ ] **The field session** (from 2026-12-07; one run in the yard, the app
       on screen throughout, the latest build from vg_flutter `main`). Each
       part tests something built but never run in the yard:
@@ -156,23 +178,31 @@ is the phone checks above.
 
 ## Next: landmarks (relocalization, part 2)
 
-Plan: [docs/design/landmarks.md](docs/design/landmarks.md) (Proposed,
-2026-12-07). Something fixed, captured as pictures with 3D points before a
-site's first walk, places a return run in seconds; structure stations add
-more landmarks as they trace walls.
+Plan: [docs/design/landmarks.md](docs/design/landmarks.md) (Accepted,
+2026-12-07; L2-L4 built). Something fixed, captured as pictures with 3D
+points before a site's first walk, places a return run in seconds;
+structure stations add more landmarks as they trace walls.
 
-- [x] ~~Jacob: a landmark before every new site's first walk~~ (2026-12-07):
-      required.
-- [ ] **Jacob: the doc's other decisions** (2-7: XFeat, keep images, own
-      solver, overlay confirms, markers optional, station landmarks
-      automatic).
-- [ ] **L2, the measure**: landmarks cut from the recordings (each day's
-      start by the house, 12-07's structure stations), placed against other
-      days; XFeat vs ALIKED + LightGlue vs ORB, structure-only vs all.
+- [x] ~~Jacob: the decisions~~ (2026-12-07): a landmark before every new
+      site's first walk, required; the rest as recommended (XFeat, keep
+      images, own solver, overlay confirms, markers optional, station
+      landmarks automatic).
+- [x] ~~L2, the measure~~ (2026-12-07): on the 12-04 to 12-07 recordings,
+      XFeat places views across days to within the truth's own error; the
+      wrong fixes come from look-alike walls, and the finder's rule (30
+      fitting matches over 4 cells, three agreeing) never went clear on one.
+      Recall needs a deliberate capture: the yard test.
+- [x] ~~L3, core and C API 11~~ (2026-12-07): `landmarks.hpp`,
+      `vg landmark make|locate|consistency`, `vg_landmark_*`.
+- [x] ~~L4, the phone~~ (2026-12-07): built; not yet tried in the yard.
+- [ ] **Jacob: the landmark test** (from vg_flutter `app/landmarks`, once
+      merged). See "For Jacob" above.
 - [ ] **Process the 12-07 exports** (`vg_sites/exports/exports`: `yard`,
-      `yard2`): today's structure and skyline stations, and why `yard`
+      `yard2`): the structure and skyline stations, and why `yard`
       relocalized less easily (its station placed only with GPS's help).
-- [ ] L3 core, L4 phone, L5 station landmarks (see the doc).
+- [ ] L5's rest (uniqueness against the site's other keyframes, GPS to pick
+      among many landmarks) and L6 (markers), once there are landmarks to
+      try them on.
 
 ## Next: stage 5, relocalization (planning)
 
