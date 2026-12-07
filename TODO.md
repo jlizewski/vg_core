@@ -5,7 +5,7 @@ plan. Kept current as work lands; the long view is in
 [docs/roadmap.md](docs/roadmap.md), the plan behind it in
 [docs/design/guided-mapping.md](docs/design/guided-mapping.md#rollout).
 
-Updated: 2026-12-05
+Updated: 2026-12-07
 
 ## For Jacob
 
@@ -153,6 +153,26 @@ Things only you can do, most pressing first.
 
 Stage 2 is built, but for 2.5f (the graphics) and the stretch; what's left
 is the phone checks above.
+
+## Next: landmarks (relocalization, part 2)
+
+Plan: [docs/design/landmarks.md](docs/design/landmarks.md) (Proposed,
+2026-12-07). Something fixed, captured as pictures with 3D points before a
+site's first walk, places a return run in seconds; structure stations add
+more landmarks as they trace walls.
+
+- [x] ~~Jacob: a landmark before every new site's first walk~~ (2026-12-07):
+      required.
+- [ ] **Jacob: the doc's other decisions** (2-7: XFeat, keep images, own
+      solver, overlay confirms, markers optional, station landmarks
+      automatic).
+- [ ] **L2, the measure**: landmarks cut from the recordings (each day's
+      start by the house, 12-07's structure stations), placed against other
+      days; XFeat vs ALIKED + LightGlue vs ORB, structure-only vs all.
+- [ ] **Process the 12-07 exports** (`vg_sites/exports/exports`: `yard`,
+      `yard2`): today's structure and skyline stations, and why `yard`
+      relocalized less easily (its station placed only with GPS's help).
+- [ ] L3 core, L4 phone, L5 station landmarks (see the doc).
 
 ## Next: stage 5, relocalization (planning)
 

@@ -505,6 +505,14 @@ check (34 of 38 would). Keeping wrong placements out stays the clear rule's
 job, and the user's on the overlay. Part of what's left (0.29 m) is the
 truth set's own error: the walks drift about 0.6 m around a loop.
 
+### Next: landmarks (2026-12-07)
+
+After the first yard runs ("clunky and slow"; placed after 47-97 m, and
+`yard` harder than `yard2`), Jacob proposed a landmark captured before
+every site's first walk, recalled by picture. Map matching stays as the
+fallback. Design: [landmarks.md](landmarks.md); this takes up decision 4
+(visual recognition when geometry isn't enough).
+
 ## Rollout
 
 | # | Task | Done when |
