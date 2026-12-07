@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 9
+#define VG_C_API_VERSION 10
 
 typedef int32_t vg_status;
 enum {
@@ -746,6 +746,75 @@ VG_API vg_status vg_garden_set_place(vg_garden* garden, const char* id,
 VG_API vg_status vg_garden_end_place(vg_garden* garden, const char* id);
 /* A place's summary over the site's layers as they are now. */
 VG_API vg_status vg_garden_summarize(vg_garden* garden, const char* id, vg_garden_summary* out);
+
+/* ---- Plant knowledge ---------------------------------------------------- */
+
+/* A vg_data release (include/vg_core/config/knowledge.hpp,
+ * docs/design/plant-data.md): what plants need, every fact cited. Since API
+ * version 10. */
+typedef struct vg_knowledge vg_knowledge;
+
+/* A value, or [low, high] where sources or plants vary (low == high for one
+ * value); both NaN when no source gives it. */
+typedef struct vg_range {
+  double low, high;
+} vg_range;
+
+enum { VG_SEASON_UNKNOWN = 0, VG_SEASON_COOL = 1, VG_SEASON_WARM = 2 };
+enum {
+  VG_FROST_UNKNOWN = 0,
+  VG_FROST_HARDY = 1,      /* grows with 40 F days, may survive a light frost */
+  VG_FROST_SEMI_HARDY = 2, /* needs 40-50 F days, less frost tolerant */
+  VG_FROST_TENDER = 3,     /* needs days above 55 F, no frost */
+  VG_FROST_VERY_TENDER = 4 /* needs days above 60 F, no frost */
+};
+/* What a light figure rests on: the crop named by a source, its group, or a
+ * source's rule for most vegetables. */
+enum { VG_LIGHT_UNKNOWN = 0, VG_LIGHT_CROP = 1, VG_LIGHT_GROUP = 2, VG_LIGHT_GENERAL_RULE = 3 };
+enum { VG_DAYS_UNSPECIFIED = 0, VG_DAYS_FROM_TRANSPLANT = 1, VG_DAYS_FROM_SEED = 2 };
+
+typedef struct vg_taxon {
+  const char* id;
+  const char* scientific_name;
+  const char* cultivar_group; /* "" for a species */
+  const char* family;
+  const char* common_name;  /* the usual one (en-US) */
+  const char* common_names; /* all of them, "; "-separated */
+  int32_t taxonomy_checked;
+  int32_t season;           /* VG_SEASON_* */
+  int32_t frost;            /* VG_FROST_* */
+  vg_range light_min_hours; /* direct sun a day it needs */
+  vg_range light_ideal_hours;
+  int32_t light_basis;      /* VG_LIGHT_* */
+  const char* light_note;
+  vg_range days_to_harvest;
+  int32_t days_from;        /* VG_DAYS_* */
+  vg_range spacing_in_row, spacing_between_rows, block_spacing; /* m */
+  const char* sources;      /* the source ids its facts cite, "; "-separated */
+} vg_taxon;
+
+typedef struct vg_knowledge_source {
+  const char* id;
+  const char* kind;
+  const char* title;
+  const char* publisher;
+  const char* url;
+  const char* accessed;
+} vg_knowledge_source;
+
+/* Reads a release. VG_ERROR_FAILED, saying why, if it can't be read or has a
+ * schema version this library doesn't know. */
+VG_API vg_status vg_knowledge_open(const char* release_json, vg_knowledge** out);
+VG_API void vg_knowledge_free(vg_knowledge* knowledge);
+/* Its dataset version ("2026.12.0"); owned by the handle. */
+VG_API const char* vg_knowledge_version(const vg_knowledge* knowledge);
+/* Every taxon, by id; owned by the handle. */
+VG_API vg_status vg_knowledge_taxa(const vg_knowledge* knowledge, const vg_taxon** taxa,
+                                   size_t* count);
+/* A source by id; its strings owned by the handle. VG_ERROR_INVALID_ARGUMENT
+ * if there's none. */
+VG_API vg_status vg_knowledge_get_source(const vg_knowledge* knowledge, const char* id,
+                                         vg_knowledge_source* out);
 
 /* ---- Site overlay ------------------------------------------------------- */
 

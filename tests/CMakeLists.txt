@@ -68,7 +68,7 @@ if(VG_CORE_BUILD_IO)
 endif()
 
 if(TARGET vg_core_config)
-  add_executable(vg_core_config_tests config_test.cpp)
+  add_executable(vg_core_config_tests config_test.cpp knowledge_test.cpp)
   target_link_libraries(vg_core_config_tests PRIVATE vg_core::vg_core_config GTest::gtest_main)
   target_compile_definitions(vg_core_config_tests PRIVATE
     VG_CORE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
