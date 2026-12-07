@@ -4,6 +4,7 @@
 //   vg_site maps <site_dir>
 //   vg_site ground <site_dir>
 //   vg_site structures <site_dir>
+//   vg_site skyline <site_dir>
 //   vg_site sun <site_dir>
 //   vg_site sun-check <site_dir>
 //   vg_site edit <site_dir> ground|not_ground|boundary|not_structure "x y;x y;..." [note]
@@ -56,6 +57,7 @@ int usage(const vg::config::ParamSet& params) {
                "       vg_site ground <site_dir>\n"
                "       vg_site localizability <site_dir>\n"
                "       vg_site structures <site_dir>\n"
+               "       vg_site skyline <site_dir>\n"
                "       vg_site sun <site_dir>\n"
                "       vg_site sun-check <site_dir>\n"
                "       vg_site edit <site_dir> ground|not_ground|boundary|not_structure "
@@ -148,7 +150,7 @@ int main(int argc, char** argv) {
   if ((command == "add") == packages.empty() ||
       (command != "add" && command != "maps" && command != "ground" && command != "list" &&
        command != "localizability" && command != "structures" &&
-       command != "sun" && command != "sun-check")) {
+       command != "skyline" && command != "sun" && command != "sun-check")) {
     return usage(params);
   }
   try {
@@ -161,6 +163,10 @@ int main(int argc, char** argv) {
       vg::config::make_site_ground(site_dir, settings, std::cout);
     } else if (command == "structures") {
       vg::Site(site_dir).make_structure_layer(std::cout);
+      return 0;
+    } else if (command == "skyline") {
+      // The skyline past what's mapped (layers/skyline/, stage 4.3).
+      vg::Site(site_dir).make_skyline_layer(std::cout);
       return 0;
     } else if (command == "sun-check") {
       // The phone's sun checks against the sun layer's occluders (4.6).

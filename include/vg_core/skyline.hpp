@@ -121,4 +121,60 @@ class SkylineStation {
   int current_ = -1;
 };
 
+// The skyline layer (stage 4.3): what stands against the sky beyond what the
+// site has mapped, as a ring around it. Per direction (from the ring's
+// center), a segment at a distance and up to a height: far where the spots
+// that saw it agree (the same elevation from each: a hill, a far treeline),
+// placed nearer where they don't, at the distance that best explains them
+// all (a neighbour's house, whose elevation changes across the yard), and
+// taken as far where only one spot saw it.
+struct SkylineLayerConfig {
+  // Directions: bins of this many degrees around the center.
+  double bin_deg = 5.0;
+  // The rays' origins are grouped into spots this far apart (m).
+  double spot_spacing = 1.5;
+  // A spot sees a direction with this many edges there (its lowest: the
+  // 10th percentile).
+  int min_edges = 3;
+  // Distances tried past the site's farthest ground (m), and the far one.
+  std::vector<double> beyond = {2.0, 5.0, 10.0, 20.0, 40.0, 80.0};
+  double far_distance = 2000.0;
+  // A nearer distance is kept only if it explains the spots this much
+  // better than far (the mean misfit, degrees).
+  double min_gain_deg = 1.0;
+};
+
+struct SkylineSegment {
+  enum class Source { Unknown, Far, Placed, Single };
+  Source source = Source::Unknown;
+  double distance = 0.0;      // From the center (m).
+  double height = 0.0;        // Its top: the site frame's z (m).
+  int spots = 0;              // Spots that saw it.
+  double misfit_deg = 0.0;    // Mean, between the spots' edges and the segment.
+};
+
+struct Skyline {
+  Eigen::Vector2d center = Eigen::Vector2d::Zero();
+  double bin_deg = 5.0;
+  // Per direction, counter-clockwise from the frame's x: bin b covers
+  // [b, b + 1) * bin_deg.
+  std::vector<SkylineSegment> segments;
+
+  // Whether a ray from point toward dir (unit) passes under a segment.
+  bool blocked(const Eigen::Vector3d& point, const Eigen::Vector3d& dir) const;
+  // Directions with a segment.
+  std::size_t known() const;
+};
+
+// The skyline from rays (in one frame, the edges the site's own model
+// doesn't explain), around center, its segments at least min_radius away
+// (past the site's ground).
+Skyline make_skyline(const std::vector<SkylineRay>& rays, const Eigen::Vector2d& center,
+                     double min_radius, const SkylineLayerConfig& config = {});
+
+// layers/skyline/skyline.csv. Throw std::runtime_error if it can't be
+// written or read.
+void save_skyline(const Skyline& skyline, const std::filesystem::path& path);
+Skyline load_skyline(const std::filesystem::path& path);
+
 }  // namespace vg

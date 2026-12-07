@@ -289,7 +289,13 @@ void make_site_ground(const std::filesystem::path& site_dir,
   site.make_ground_layer(log, config.ground_layer, config.boundary, config.guidance);
   site.make_feature_layer(log, config.features);
   site.make_structure_layer(log);
-  // The sun (a second or so): needs a walk with GPS to place the site.
+  // The skyline past what's mapped (from the walks' and stations' sky
+  // edges), then the sun (a second or so): needs a walk with GPS.
+  try {
+    site.make_skyline_layer(log);
+  } catch (const std::runtime_error& e) {
+    log << "skyline: skipped: " << e.what() << std::endl;
+  }
   try {
     site.make_sun_layer(log);
   } catch (const std::runtime_error& e) {

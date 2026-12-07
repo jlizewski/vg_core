@@ -206,6 +206,26 @@ every labeled walk's package, by `vg skyline`, and by the station),
 stations' `skyline.csv`: per direction the lowest edge at each station,
 far where the stations agree, placed by their parallax where they don't.
 
+## 4.3: the skyline layer (2026-12-06)
+
+`Site::make_skyline_layer()`, `vg site skyline` (and `vg site ground`): the
+visits' skyline rays past what the site has mapped, as a ring of segments
+by direction: far where the spots agree, placed nearer where a distance
+explains them better (by a degree), taken as far where one spot saw it,
+open where none did (pipeline/sun-and-sky.md, "The skyline layer"). The
+sun layer shades past its voxels by it (`SunMapConfig::beyond`), its
+`layer.json` gains the skyline's hours, and the sun check a column.
+
+In a test, a neighbour's house 20 m off is placed at 20-30 m and the far
+horizon left far; a 20 degree horizon all round takes December's sun far
+more than June's. On a copy of the 12-05 site, its two labeled walks
+rebuilt for their `skyline.csv` (3224 rays, 2500 past what's mapped): 50
+of 72 directions (31 far, 8 placed 19-97 m off, 11 seen once), taking 106
+of the 2142 hours a year the site had: 0.1-0.2 hours a day in winter,
+0.5-0.6 in summer, when the sun rises and sets far to the north, low over
+the neighbours. Those walks weren't stations; the yard's skyline stations
+will fill the 22 directions left and check the rest.
+
 ## Rollout
 
 | # | Task | Done when |

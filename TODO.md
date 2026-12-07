@@ -281,7 +281,11 @@ has none: its walks looked down); there's no skyline.
       step (vg_flutter). **Jacob**: on the sunny day, a skyline station at
       two or three open spots of the yard (3 m or more apart, the phone a
       little over level, a full circle at each), then add the run.
-- [ ] 4.3, the skyline layer: the stations' horizons beyond what's mapped.
+- [ ] 4.3, the skyline layer (2026-12-06): `vg site skyline`, in the sun
+      layer and the sun check. On a copy of the 12-05 site: 50 of 72
+      directions, 106 hours a year. Waits on the skyline stations to be
+      checked; then **Jacob**: rebuild the yard's labeled walks
+      (`vg replay`) so they add their skyline rays too.
 
 ## Follow-ups
 
