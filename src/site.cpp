@@ -1046,8 +1046,8 @@ HeightMap layer_grid(const HeightMap& heights, const std::vector<T>& values, F v
 
 }  // namespace
 
-void Site::make_boundary(GroundLayer& ground, const BoundaryConfig& config,
-                         std::ostream& log) const {
+void Site::make_boundary(GroundLayer& ground, const BoundaryConfig& config, std::ostream& log,
+                         double max_fill_area) const {
   const auto dir = dir_ / boundary_layer_file::kDir;
   struct Walk {
     std::string id;
@@ -1163,7 +1163,7 @@ void Site::make_boundary(GroundLayer& ground, const BoundaryConfig& config,
           << v.push << '\n';
     }
   }
-  apply_boundary(ground, boundary);
+  apply_boundary(ground, boundary, max_fill_area);
   for (const BoundaryVertex& v : boundary.vertices) {
     ground.boundary.push_back(v.position);
   }
@@ -1186,7 +1186,7 @@ GroundLayer Site::make_ground_layer(std::ostream& log, const GroundLayerConfig& 
   }
   const std::vector<GroundEdit> edits = load_ground_edits(dir / ground_layer_file::kEdits);
   GroundLayer layer = estimate_ground(walks, edits, config);
-  make_boundary(layer, boundary_config, log);
+  make_boundary(layer, boundary_config, log, config.max_fill_area);
 
   constexpr float kNone = std::numeric_limits<float>::quiet_NaN();
   save_height_map(layer.heights, dir / ground_layer_file::kHeights);

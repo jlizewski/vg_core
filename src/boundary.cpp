@@ -1,6 +1,7 @@
 #include "vg_core/boundary.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -9,6 +10,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "vg_core/ground_segmentation.hpp"
 #include "vg_core/map_package.hpp"
 
 namespace vg {
@@ -425,19 +427,22 @@ std::size_t edit_boundary(Boundary& boundary, const std::vector<GroundEdit>& edi
   return applied;
 }
 
-void apply_boundary(GroundLayer& ground, const Boundary& boundary) {
+void apply_boundary(GroundLayer& ground, const Boundary& boundary, double max_fill_area) {
   const std::vector<Eigen::Vector2d> outline = positions(boundary);
   if (outline.size() < 3) {
     return;
   }
-  const HeightMap& map = ground.heights;
+  HeightMap& map = ground.heights;
+  const std::size_t cells = ground.state.size();
+  std::vector<char> inside(cells, 0);
   for (int y = 0; y < map.height; ++y) {
     for (int x = 0; x < map.width; ++x) {
       const Eigen::Vector2d c = map.origin + Eigen::Vector2d(x + 0.5, y + 0.5) * map.cell_size;
+      const std::size_t i = ground.index(x, y);
       if (inside_polygon(outline, c)) {
+        inside[i] = 1;
         continue;
       }
-      const std::size_t i = ground.index(x, y);
       ground.state[i] = GroundState::Outside;
       ground.provenance[i] = Provenance::None;
       ground.heights.heights[i] = kNaN;
@@ -445,6 +450,46 @@ void apply_boundary(GroundLayer& ground, const Boundary& boundary) {
       ground.spread[i] = kNaN;
     }
   }
+  // Unseen cells inside the boundary are holes, even where they reach the
+  // map's edge through a gap in the seen ground (estimate_ground() can only
+  // call those outside, not knowing the boundary): Filled if small, else
+  // Unknown, for guidance to send the user to.
+  std::vector<char> visited(cells, 0);
+  std::vector<char> fill(cells, 0);
+  std::vector<std::size_t> region;
+  const double cell_area = map.cell_size * map.cell_size;
+  for (std::size_t start = 0; start < cells; ++start) {
+    if (!inside[start] || visited[start] || ground.state[start] != GroundState::Outside) {
+      continue;
+    }
+    region.assign(1, start);
+    visited[start] = 1;
+    for (std::size_t m = 0; m < region.size(); ++m) {
+      const int x = static_cast<int>(region[m] % static_cast<std::size_t>(map.width));
+      const int y = static_cast<int>(region[m] / static_cast<std::size_t>(map.width));
+      const std::array<std::array<int, 2>, 4> steps = {{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+      for (const auto& d : steps) {
+        const int nx = x + d[0];
+        const int ny = y + d[1];
+        if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) {
+          continue;
+        }
+        const std::size_t n = ground.index(nx, ny);
+        if (inside[n] && !visited[n] && ground.state[n] == GroundState::Outside) {
+          visited[n] = 1;
+          region.push_back(n);
+        }
+      }
+    }
+    const bool small = static_cast<double>(region.size()) * cell_area <= max_fill_area;
+    for (const std::size_t r : region) {
+      ground.state[r] = small ? GroundState::Filled : GroundState::Unknown;
+      ground.provenance[r] = small ? Provenance::Inferred : Provenance::None;
+      fill[r] = small ? 1 : 0;
+    }
+  }
+  std::vector<std::uint8_t> filled(cells, 0);
+  fill_height_holes(map, fill, filled);
 }
 
 std::vector<Eigen::Vector2d> load_path(const std::filesystem::path& package) {
