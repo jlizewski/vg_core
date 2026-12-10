@@ -325,6 +325,36 @@ TEST(CApi, RefusesToReadWhatIsntARecording) {
   vg_session_free(nullptr);
 }
 
+// Every session type the header names opens a recording, and is read back.
+TEST(CApi, RecordsEverySessionType) {
+  TempDir dir("vg_c_api_session_types");
+  for (const char* type :
+       {VG_SESSION_BOUNDARY_WALK, VG_SESSION_GROUND_FILL, VG_SESSION_SKYLINE_STATION,
+        VG_SESSION_STRUCTURE_STATION, VG_SESSION_CANOPY_STATION, VG_SESSION_RELOCALIZATION,
+        VG_SESSION_LANDMARK}) {
+    const auto file = dir.path() / (std::string(type) + ".vgcap.mcap");
+    vg_session_info info{};
+    info.producer = "vg_core tests";
+    info.platform = "synthetic";
+    info.session_type = type;
+    info.tracking_frame = "frame-1";
+    vg_recorder* recorder = nullptr;
+    ASSERT_EQ(vg_recorder_open(utf8(file).c_str(), &info, &recorder), VG_OK)
+        << type << ": " << vg_last_error();
+    ASSERT_EQ(vg_recorder_close(recorder), VG_OK);
+    vg_recorder_free(recorder);
+    vg::io::SessionReader reader(file);
+    bool found = false;
+    while (const auto message = reader.next()) {
+      if (const auto* s = std::get_if<vg::io::SessionInfo>(&*message)) {
+        EXPECT_EQ(s->session_type, type);
+        found = true;
+      }
+    }
+    EXPECT_TRUE(found) << type;
+  }
+}
+
 TEST(CApi, RecordsAFreeWalkAndRefusesUnknownSessionTypes) {
   TempDir dir("vg_c_api_session_type");
   const auto file = dir.path() / "walk.vgcap.mcap";

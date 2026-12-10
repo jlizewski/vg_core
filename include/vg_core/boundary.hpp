@@ -123,7 +123,10 @@ BoundaryAgreement compare_boundaries(const Boundary& a, const Boundary& b, doubl
 std::size_t edit_boundary(Boundary& boundary, const std::vector<GroundEdit>& edits);
 
 // Cells of the ground layer outside the boundary become Outside (no height).
-void apply_boundary(GroundLayer& ground, const Boundary& boundary);
+// Cells inside it no walk saw (Outside, as estimate_ground() calls unseen
+// cells reaching the map's edge) become a hole: Filled (a height from
+// around it) up to max_fill_area square meters, else Unknown.
+void apply_boundary(GroundLayer& ground, const Boundary& boundary, double max_fill_area = 1.0);
 
 // A map package's camera path (trajectory.csv), x and y in its map frame.
 std::vector<Eigen::Vector2d> load_path(const std::filesystem::path& package);

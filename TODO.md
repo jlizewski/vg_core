@@ -195,6 +195,11 @@ structure stations add more landmarks as they trace walls.
 - [x] ~~L3, core and C API 11~~ (2026-12-07): `landmarks.hpp`,
       `vg landmark make|locate|consistency`, `vg_landmark_*`.
 - [x] ~~L4, the phone~~ (2026-12-07): built; not yet tried in the yard.
+- [x] ~~First try (yard4, 2026-12-10)~~: the landmark step couldn't record
+      (the recorder refused the `landmark` session type); and an unseen 65 m²
+      in the middle of the yard was called outside, not a hole (it reached
+      the map's edge through a gap in the seen ground). Both fixed (vg_core
+      #62, vg_flutter #26); the landmark test is still to do.
 - [ ] **Jacob: the landmark test** (from vg_flutter `app/landmarks`, once
       merged). See "For Jacob" above.
 - [ ] **Process the 12-07 exports** (`vg_sites/exports/exports`: `yard`,

@@ -134,6 +134,36 @@ TEST(Boundary, CellsOutsideAreOutside) {
   EXPECT_EQ(g.state[g.index(50, 5)], GroundState::Outside);  // (10, 1): south of it.
 }
 
+// yard4 (2026-12-10): an unseen patch in the middle of the yard, reaching
+// the map's edge through a gap in the seen ground, was called Outside, so
+// guidance never sent anyone to look at it. Inside the boundary it's a hole.
+TEST(Boundary, UnseenCellsInsideAreHoles) {
+  vg::GroundLayer g = yard();
+  const vg::Boundary b = vg::estimate_boundary(square_walk(), g);
+  const auto unseen = [&](double x0, double y0, double x1, double y1) {
+    for (int y = 0; y < 100; ++y) {
+      for (int x = 0; x < 100; ++x) {
+        const double cx = (x + 0.5) * 0.2, cy = (y + 0.5) * 0.2;
+        if (cx >= x0 && cx < x1 && cy >= y0 && cy < y1) {
+          const std::size_t i = g.index(x, y);
+          g.state[i] = GroundState::Outside;
+          g.heights.heights[i] = std::numeric_limits<float>::quiet_NaN();
+        }
+      }
+    }
+  };
+  unseen(8, 8, 12, 12);    // 16 m^2 in the middle,
+  unseen(9.5, 0, 10.5, 8);  // joined to the map's south edge by a 1 m wide gap.
+  unseen(13, 13, 13.6, 13.6);  // A small one, 0.36 m^2.
+  vg::apply_boundary(g, b, 1.0);
+  EXPECT_EQ(g.state[g.index(50, 50)], GroundState::Unknown);  // (10, 10).
+  EXPECT_EQ(g.state[g.index(50, 30)], GroundState::Unknown);  // (10, 6): the gap, inside.
+  EXPECT_EQ(g.state[g.index(50, 10)], GroundState::Outside);  // (10, 2): the gap, outside.
+  EXPECT_EQ(g.state[g.index(66, 66)], GroundState::Filled);   // (13.3, 13.3).
+  EXPECT_FALSE(std::isnan(g.heights.heights[g.index(66, 66)]));
+  EXPECT_EQ(g.provenance[g.index(66, 66)], vg::Provenance::Inferred);
+}
+
 TEST(Boundary, AnEditRedrawsAStretch) {
   // The south side was assumed (open ground); the user draws it 0.5 m in.
   vg::Boundary b = vg::estimate_boundary(square_walk(), yard());

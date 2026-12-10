@@ -286,7 +286,8 @@ class Site {
   void save() const;
   // The site's boundary from its boundary walks, applied to ground (cells
   // outside it Outside) and written to layers/boundary/.
-  void make_boundary(GroundLayer& ground, const BoundaryConfig& config, std::ostream& log) const;
+  void make_boundary(GroundLayer& ground, const BoundaryConfig& config, std::ostream& log,
+                     double max_fill_area = 1.0) const;
   // Registers the package against every visit, or, given a known alignment,
   // checks how well it fits there (evaluate_alignment()).
   RegistrationResult fit(const std::filesystem::path& package, MapPackage& map,
