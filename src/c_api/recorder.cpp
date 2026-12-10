@@ -47,10 +47,11 @@ vg_status vg_recorder_open(const char* path, const vg_session_info* info, vg_rec
     session.notes = text(info->notes);
     session.session_type = text(info->session_type);
     namespace types = vg::io::session_type;
-    const std::array<const char*, 7> known = {
-        types::kFree,           types::kBoundaryWalk,  types::kGroundFill,
+    // Every VG_SESSION_* value (tests: RecordsEverySessionType).
+    const std::array<const char*, 8> known = {
+        types::kFree,           types::kBoundaryWalk,     types::kGroundFill,
         types::kSkylineStation, types::kStructureStation, types::kCanopyStation,
-        types::kRelocalization};
+        types::kRelocalization, types::kLandmark};
     bool is_known = false;
     for (const char* k : known) {
       is_known = is_known || session.session_type == k;
