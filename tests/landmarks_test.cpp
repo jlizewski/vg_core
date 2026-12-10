@@ -378,3 +378,29 @@ TEST(Landmarks, ExtractorMapsKeypointsBackToTheImage) {
 
 }  // namespace
 }  // namespace vg
+
+namespace vg {
+namespace {
+
+// yard6 (2026-12-10): one keyframe off doesn't fail a good capture.
+TEST(Landmarks, SelfCheckToleratesOneStrayKeyframe) {
+  const Wall wall;
+  auto l = captured(wall);
+  ASSERT_GE(l.keyframes.size(), 5u);
+  for (auto& p : l.keyframes[2].world) {
+    p.x() += 1.0f;  // Its points 1 m east of where they are.
+  }
+  const auto check = check_landmark(l);
+  EXPECT_TRUE(check.ok) << check.why;
+  EXPECT_LT(check.median_m, 0.05);
+  // Each off by its own amount: they don't agree.
+  for (std::size_t k = 0; k < l.keyframes.size(); ++k) {
+    for (auto& p : l.keyframes[k].world) {
+      p.x() += 0.6f * static_cast<float>(k);
+    }
+  }
+  EXPECT_FALSE(check_landmark(l).ok);
+}
+
+}  // namespace
+}  // namespace vg

@@ -60,6 +60,7 @@ gtest_discover_tests(vg_core_tests)
 if(VG_CORE_BUILD_IO)
   add_executable(vg_core_io_tests
     foxglove_export_test.cpp
+    image_encode_test.cpp
     mcap_repair_test.cpp
     protobuf_test.cpp
     session_io_test.cpp)

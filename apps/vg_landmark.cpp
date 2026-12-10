@@ -126,7 +126,8 @@ int make(int argc, char** argv) {
             << "  keyframes " << l.keyframes.size() << ", points " << l.points() << ", span "
             << made.progress.span_deg << " deg, done " << (made.progress.done ? "yes" : "no")
             << "\n  self-check: " << made.check.placed << " of " << made.check.tries
-            << " placed, worst " << std::setprecision(2) << made.check.worst_m << " m "
+            << " placed, median " << std::setprecision(2) << made.check.median_m << " m "
+            << made.check.median_deg << " deg, worst " << made.check.worst_m << " m "
             << made.check.worst_deg << " deg: " << (made.check.ok ? "ok" : made.check.why)
             << "\n  quality " << l.quality << ", tracking frame " << l.tracking_frame << "\n";
   if (l.keyframes.empty()) {

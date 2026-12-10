@@ -767,6 +767,7 @@ Landmark LandmarkCapture::landmark() const {
 
 LandmarkCheck check_landmark(const Landmark& landmark, const LocateOptions& options) {
   LandmarkCheck check;
+  std::vector<double> errors_m, errors_deg;
   for (std::size_t k = 0; k < landmark.keyframes.size(); ++k) {
     const auto& q = landmark.keyframes[k];
     Landmark rest = landmark;
@@ -796,16 +797,27 @@ LandmarkCheck check_landmark(const Landmark& landmark, const LocateOptions& opti
     if (fix.ok) {
       ++check.placed;
       const Eigen::Vector3d at = q.world_from_camera.translation();
-      check.worst_m = std::max(check.worst_m, placement_distance(fix.view_from_landmark, MapTransform{}, at));
-      check.worst_deg = std::max(check.worst_deg, placement_turn_deg(fix.view_from_landmark, MapTransform{}));
+      errors_m.push_back(placement_distance(fix.view_from_landmark, MapTransform{}, at));
+      errors_deg.push_back(placement_turn_deg(fix.view_from_landmark, MapTransform{}));
+      check.worst_m = std::max(check.worst_m, errors_m.back());
+      check.worst_deg = std::max(check.worst_deg, errors_deg.back());
     }
   }
+  const auto median = [](std::vector<double> v) {
+    if (v.empty()) {
+      return 0.0;
+    }
+    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2), v.end());
+    return v[v.size() / 2];
+  };
+  check.median_m = median(errors_m);
+  check.median_deg = median(errors_deg);
   if (check.tries == 0) {
     check.why = "too few keyframes a second apart to check";
-  } else if (2 * check.placed < check.tries) {
+  } else if (3 * check.placed < 2 * check.tries) {
     check.why = "its views don't recognize each other (" + std::to_string(check.placed) + " of " +
                 std::to_string(check.tries) + ")";
-  } else if (check.worst_m > 0.25 || check.worst_deg > 3.0) {
+  } else if (check.median_m > 0.15 || check.median_deg > 2.0) {
     check.why = "its views place each other inconsistently";
   } else {
     check.ok = true;
