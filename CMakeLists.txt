@@ -57,6 +57,7 @@ add_library(vg_core
   src/geo_reference.cpp
   src/ground_layer.cpp
   src/guidance.cpp
+  src/landmarks.cpp
   src/ground_segmentation.cpp
   src/height_map.cpp
   src/height_map_io.cpp
@@ -112,6 +113,7 @@ if(VG_CORE_BUILD_IO)
   add_library(vg_core_io
     src/io/foxglove_export.cpp
     src/io/image_decode.cpp
+    src/io/landmark_recording.cpp
     src/io/map_build.cpp
     src/io/mcap_impl.cpp
     src/io/mcap_repair.cpp
@@ -134,6 +136,12 @@ if(VG_CORE_BUILD_IO)
     add_library(vg_core_onnx src/onnx/onnx_backend.cpp)
     add_library(vg_core::vg_core_onnx ALIAS vg_core_onnx)
     target_link_libraries(vg_core_onnx PUBLIC vg_core PRIVATE onnxruntime::onnxruntime)
+    if(WIN32)
+      # Loaded on first use from beside the module (src/onnx/onnx_backend.cpp),
+      # not System32's older copy.
+      target_link_options(vg_core_onnx INTERFACE "/DELAYLOAD:onnxruntime.dll")
+      target_link_libraries(vg_core_onnx INTERFACE delayimp)
+    endif()
     set_target_properties(vg_core_onnx PROPERTIES CXX_EXTENSIONS OFF)
     vg_core_set_warnings(vg_core_onnx)
   endif()
@@ -178,6 +186,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/canopy_station.cpp
       src/c_api/garden.cpp
       src/c_api/knowledge.cpp
+      src/c_api/landmarks.cpp
       src/c_api/skyline_station.cpp
       src/c_api/pipeline.cpp
       src/c_api/recorder.cpp
@@ -204,6 +213,14 @@ if(VG_CORE_BUILD_IO)
       target_link_libraries(vg_core_c PRIVATE vg_core_litert)
       target_compile_definitions(vg_core_c PRIVATE VG_CORE_C_LITERT)
     endif()
+    # vg_landmark_* runs the feature model with ONNX Runtime where it's built
+    # in (the desktop, and Android with VG_CORE_BUILD_ONNX).
+    if(TARGET vg_core_onnx)
+      target_link_libraries(vg_core_c PRIVATE vg_core_onnx)
+      target_compile_definitions(vg_core_c PRIVATE VG_CORE_C_ONNX)
+      # Beside vg_core_c.dll, for its callers (Dart's tests load it there).
+      vg_core_copy_onnxruntime(vg_core_c)
+    endif()
     set_target_properties(vg_core_c PROPERTIES
       CXX_EXTENSIONS OFF
       CXX_VISIBILITY_PRESET hidden
@@ -218,13 +235,17 @@ if(VG_CORE_BUILD_IO)
     file(GLOB _vg_core_apps CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/apps/vg_*.cpp)
     foreach(source ${_vg_core_apps})
       get_filename_component(app ${source} NAME_WE)
-      if(app STREQUAL "vg_segment" AND NOT TARGET vg_core_onnx)
+      if((app STREQUAL "vg_segment" OR app STREQUAL "vg_landmark") AND NOT TARGET vg_core_onnx)
         continue()  # Needs ONNX Runtime.
       endif()
       add_executable(${app} ${source})
       target_link_libraries(${app} PRIVATE vg_core_config)
       if(app STREQUAL "vg_site_overlay")
         target_link_libraries(${app} PRIVATE vg_stb)  # Writes JPEGs.
+      endif()
+      if(app STREQUAL "vg_landmark")
+        target_link_libraries(${app} PRIVATE vg_core_onnx)
+        vg_core_copy_onnxruntime(${app})
       endif()
       if(app STREQUAL "vg_segment")
         target_link_libraries(${app} PRIVATE vg_core_onnx)

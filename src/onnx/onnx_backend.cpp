@@ -1,15 +1,71 @@
 #include "vg_core/onnx_backend.hpp"
 
+// ONNX Runtime's API is set up by hand (ensure_runtime()), not when the
+// library loads: on Windows the runtime is loaded on first use from beside
+// this module, not whatever onnxruntime.dll the system finds first (Windows
+// 11 ships an older one in System32, which a process loading vg_core_c.dll
+// from elsewhere would get).
+#define ORT_API_MANUAL_INIT
 #include <onnxruntime_cxx_api.h>
 
 #include <algorithm>
 #include <cstring>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace vg {
 namespace {
+
+#ifdef _WIN32
+// Loads onnxruntime.dll from this module's directory, if it's there, before
+// the delay-loaded imports resolve it by name.
+void load_runtime_beside_this_module() {
+  HMODULE self = nullptr;
+  if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                              GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          reinterpret_cast<LPCWSTR>(&load_runtime_beside_this_module), &self)) {
+    return;
+  }
+  std::wstring path(MAX_PATH, L'\0');
+  const DWORD n = GetModuleFileNameW(self, path.data(), static_cast<DWORD>(path.size()));
+  if (n == 0 || n >= path.size()) {
+    return;
+  }
+  path.resize(n);
+  path = path.substr(0, path.find_last_of(L"\\/") + 1) + L"onnxruntime.dll";
+  LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+}
+#endif
+
+// Sets up ONNX Runtime's API once. Throws if the runtime loaded is too old.
+void ensure_runtime() {
+  static std::once_flag once;
+  static std::string error;
+  std::call_once(once, [] {
+#ifdef _WIN32
+    load_runtime_beside_this_module();
+#endif
+    const OrtApi* api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
+    if (api == nullptr) {
+      error = std::string("ONNX Runtime ") + OrtGetApiBase()->GetVersionString() +
+              " is older than this build needs (API " + std::to_string(ORT_API_VERSION) + ")";
+      return;
+    }
+    Ort::InitApi(api);
+  });
+  if (!error.empty()) {
+    throw std::runtime_error(error);
+  }
+}
 
 std::string shape_text(const std::vector<std::int64_t>& shape) {
   std::string s = "[";
@@ -21,7 +77,8 @@ std::string shape_text(const std::vector<std::int64_t>& shape) {
 
 // Height, width, channels and layout of a 4D image-like tensor, given which
 // dimensions could be the channels (3 for an RGB input).
-InferenceBackend::Tensor image_tensor(const std::vector<std::int64_t>& shape, bool rgb) {
+InferenceBackend::Tensor image_tensor(const std::vector<std::int64_t>& shape, bool rgb,
+                                      bool input_channels_first = false) {
   InferenceBackend::Tensor t;
   if (shape.size() != 4 || shape[0] != 1) {
     throw std::runtime_error("onnx model: tensor " + shape_text(shape) + " is not one image");
@@ -32,6 +89,11 @@ InferenceBackend::Tensor image_tensor(const std::vector<std::int64_t>& shape, bo
     // Scores: channels first if the last two dimensions are the (square or
     // not) image and the second isn't one of them.
     t.channels_first = shape[2] == shape[3] && shape[1] != shape[2];
+    // Not square: a model taking channels first (as PyTorch exports) gives
+    // them first too, unless the last dimension is clearly the channels.
+    if (shape[2] != shape[3] && input_channels_first) {
+      t.channels_first = shape[3] > shape[1] || shape[1] > 4 * shape[3] || shape[1] > shape[2];
+    }
   }
   t.channels = static_cast<int>(t.channels_first ? shape[1] : shape[3]);
   t.height = static_cast<int>(t.channels_first ? shape[2] : shape[1]);
@@ -87,7 +149,7 @@ class OnnxBackend : public InferenceBackend {
       throw std::runtime_error("onnx model " + model.string() + ": output is not float scores");
     }
     output_shape_ = output_info.GetShape();
-    out_ = image_tensor(output_shape_, false);
+    out_ = image_tensor(output_shape_, false, in_.channels_first);
   }
 
   Tensor input() const override { return in_; }
@@ -145,6 +207,7 @@ std::unique_ptr<InferenceBackend> make_onnx_backend(const std::filesystem::path&
   if (!std::filesystem::is_regular_file(model)) {
     throw std::runtime_error("onnx model " + model.string() + " not found");
   }
+  ensure_runtime();
   return std::make_unique<OnnxBackend>(model, threads);
 }
 
