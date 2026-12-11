@@ -484,7 +484,12 @@ steps share the tracking session, so they're placed as that first step,
 refined, and so are the overlay and live guidance once it's in. A
 refinement that moves the walk more than 1.5 m on average or turns it more
 than 5 degrees disagrees with relocalization, and the walk is searched for
-as any other.
+as any other. (Since 2026-12-11, the search can't overrule the user: a
+placement the user confirmed over the camera is kept unless the search's
+agrees with it within those same 1.5 m and 5 degrees. In yard7 a confirmed
+landmark placement, which every landmark fix since agrees with, was
+replaced by a search's 14 degrees and 2.4 m off, at a rival ratio of 1.58,
+and the structure station recorded after it in that session followed.)
 
 Measured with `vg reloc eval --refine` (each try that counts towards a
 clear placement, refined with the whole walk against the site of the other
