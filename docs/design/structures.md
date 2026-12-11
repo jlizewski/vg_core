@@ -1,6 +1,6 @@
 # Stage 3: structures
 
-Status: **Accepted** (2026-12-05: the six decisions as recommended); 3.1-3.4 built. **Part 2, the rework after yard7: Proposed** (2026-12-11, below). Follows
+Status: **Accepted** (2026-12-05: the six decisions as recommended); 3.1-3.4 built. **Part 2, the rework after yard7: Accepted** (2026-12-11, the five decisions as recommended; S1 started, below). Follows
 [guided-mapping.md](guided-mapping.md) (step 4, "Structures", and rollout
 stage 3), with what the yard's data says about it.
 
@@ -250,7 +250,7 @@ plant, stage 4's canopy).
    the sun map together (3.6 with stage 4) (recommended): the sun map needs
    both, and the skyline reuses the station step 3.4 builds.
 
-## Part 2: the rework after yard7 (Proposed, 2026-12-11)
+## Part 2: the rework after yard7 (Accepted, 2026-12-11)
 
 ### What yard7 showed
 
@@ -328,6 +328,32 @@ What stays: the facades as the layer's shape, heights per stretch, edits
 (`structure_height`, `not_structure`), live tracing over the camera (now
 during the walk), the 3D model, the sun map's use of it.
 
+### S1, first look (2026-12-11)
+
+A prototype on the sites we have (yard, yard2, yard6, yard7), from the
+walks' 3D maps (`voxels.ply`, each placed in the site), not the 2D height
+maps (which keep a cell's top, and stop where the ground map does: the
+walls stand just past it, so the grid is widened 3 m, the ground there the
+nearest known):
+
+- **A wall cell**: 1.2 m or more of the column between 0.5 and 4 m over the
+  ground occupied, not labeled plant or tree.
+- **Walls appear only where a step looked at them.** yard6's east side
+  (where its structure station and landmark capture looked) has long clean
+  walls; the sides only walked past, looking down as the tilt gauge asks,
+  have none: 49-255 wall cells on yard, yard2 and yard7 against 488 on
+  yard6. The walks we have can't map walls; the wall walk is what's needed.
+- **Free-fitted lines cut across the bands** (a wall seen from two walks,
+  slightly apart, is a band 0.5-1 m wide): diagonals.
+- **Square corners fix that**: the site's dominant wall direction (the one
+  whose projection makes the wall cells' histogram peakiest), walls only
+  along it and at right angles, each the centre of a histogram peak, split
+  at gaps over 1 m. On yard6: 9 walls, the two longest 6.3 and 5.0 m,
+  meeting square, along the bands; against 60 facades from the label cells
+  (the layer's limit), the longest 14.3 m across the patio's pavers.
+- Walls that aren't square to the house (a fence at an angle) would need a
+  second direction, or free fitting once the bands are thin: open.
+
 ### Rollout
 
 | # | Task | Done when |
@@ -341,7 +367,9 @@ during the walk), the 3D model, the sun map's use of it.
 S1 and S2 can start on the recordings we have; one wall walk recorded by
 hand (below) makes S2's measure much stronger.
 
-### Decisions for Jacob
+### Decisions
+
+Taken by Jacob on 2026-12-11, as recommended:
 
 1. **The wall walk is the main structure step; stations only fill gaps**
    (recommended). *Or*: keep stations as the main step and only fix their

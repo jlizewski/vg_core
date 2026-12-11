@@ -312,16 +312,18 @@ points on structure: the house wall, the fences). So the plan adds
 **facades** (a wall's base line and the height along it, traced against
 the sky) and builds them first; footprints wait for a site with a shed.
 
-- [ ] **Part 2, the rework after yard7** (Proposed 2026-12-11, in
+- [ ] **Part 2, the rework after yard7** (Accepted 2026-12-11, in
       structures.md): a wall walk (along the structure 2-4 m out, the path
       on the minimap and on the ground over the camera), walls from the 3D
       map's vertical surfaces instead of label cells, heights by carving
       with every walk's sky rays, stations only to fill gaps (as targets on
       the minimap and over the camera). yard7's facades came in 36 pieces,
       and its station was placed wrong by a bug (fixed: vg_core #64).
-  - [ ] **Jacob: the five decisions** (wall walk main, `wall_walk` type,
-        heights per facade first, the minimap on every guided step, the
-        data below).
+  - [x] ~~Jacob: the five decisions~~ (2026-12-11): as recommended.
+  - [x] ~~S1, first look~~ (2026-12-11, prototype): walls from the walks'
+        voxels, square to the site's dominant direction: clean on yard6
+        (9 walls, not 60 facades), but walls appear only where a step looked
+        at them; the walks we have look down. The wall walk below decides it.
   - [ ] **Jacob: a wall walk by hand** (a free walk along the house's walls,
         2-4 m out, the phone level or a little up, round what can be
         walked) and the tape heights (eaves at 2-3 places, a fence), for
