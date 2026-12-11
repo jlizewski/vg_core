@@ -333,9 +333,17 @@ the sky) and builds them first; footprints wait for a site with a shed.
         not 20); eaves from depth's top 3.9-4.7 m (tape 4.27). The roof's
         ridge can't be placed from the front alone (an upper bound, kept but
         not used): open.
-  - [ ] S3 the wall walk step (the path on the minimap and the ground), S4
-        stations as targets, S5 footprints; the roof from rays at several
-        distances or the side.
+  - [ ] S3 the wall walk step, S4 stations as targets (2026-12-11, in
+        review): `wall_walk.csv` planned with the layer (along walls still
+        needing rays, 3 m out; the boundary's structure edges on a site with
+        no walls from the 3D map); the `wall_walk` session type (C API 13);
+        on the phone the path on the minimap and as a ribbon over the
+        camera, two coverage bars, the minimap in every guided step, a
+        station as a post and arrow over the camera.
+  - [ ] Jacob: a guided wall walk in yard7 (S3's measure: the house's walls
+        and tops from one walk round them, without a station), and walking
+        to a station by its marker (S4's).
+  - [ ] S5 footprints; the roof from rays at several distances or the side.
 - [x] ~~Jacob: the six decisions~~ (2026-12-05): as recommended.
 - [x] ~~3.1, rooflines from the existing walks~~ (2026-12-05): `vg roofline`.
       Where checkable (fence tops, which depth maps too) the rooflines are

@@ -127,9 +127,11 @@ them together:
 
 - **`session_type`**: what the recording is for: `boundary_walk`,
   `ground_fill`, `skyline_station`, `structure_station`, `canopy_station`,
-  `relocalization` or `landmark` (a landmark's capture: a few seconds looking
+  `relocalization`, `landmark` (a landmark's capture: a few seconds looking
   at something fixed, made into the site's landmark rather than a walk;
-  [design/landmarks.md](design/landmarks.md)). Empty for a free walk (every
+  [design/landmarks.md](design/landmarks.md)) or `wall_walk` (a walk along
+  the site's walls, 3 m out, on the path the structure layer planned;
+  [design/structures.md](design/structures.md#s3-the-wall-walk-2026-12-11)). Empty for a free walk (every
   recording before 0.2).
 - **`tracking_frame`**: an identifier for the tracker's world frame. The
   producer makes a new one (any unique string; a UUID) each time its tracking

@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 
 #include "vg_core/semantics.hpp"
 
@@ -412,4 +413,97 @@ TEST(StructuresTest, AWallsEaveFromDepthsTopWithRaysOverIt) {
       EXPECT_NEAR(st.height, 4.2, 0.35) << st.s_from;
     }
   }
+}
+
+// The site's ground south of y = 4.8 and west of x = 3.8 (the L wall's
+// inside), outside beyond.
+vg::HeightMap inside_the_l() {
+  vg::HeightMap state = flat(0.0);
+  for (int y = 0; y < state.height; ++y) {
+    for (int x = 0; x < state.width; ++x) {
+      const Eigen::Vector2d p =
+          state.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) * state.cell_size;
+      state.heights[static_cast<std::size_t>(y * state.width + x)] = static_cast<float>(
+          p.y() < 4.8 && p.x() < 3.8 ? vg::GroundState::Measured : vg::GroundState::Outside);
+    }
+  }
+  return state;
+}
+
+// Structures part 2 (S3): the wall walk, 3 m out along what still needs seeing.
+TEST(StructuresTest, AWallWalkRunsAlongTheWallsOnTheSitesSide) {
+  const auto layer =
+      vg::estimate_structures(semantic_map(l_wall), flat(0.2), flat(0.0), {}, {}, {});
+  ASSERT_EQ(layer.facades.size(), 2u);
+  const auto legs = vg::plan_wall_walk(layer, inside_the_l(), flat(0.2));
+  ASSERT_EQ(legs.size(), 2u);  // The corner's ends are too far apart to join.
+  EXPECT_EQ(legs[0].facade, "f1");  // The longer first.
+  EXPECT_GT(legs[0].length(), 9.0);
+  EXPECT_GT(legs[1].length(), 6.0);
+  for (const auto& leg : legs) {
+    for (const auto& p : leg.points) {
+      EXPECT_LT(p.y(), 4.8);  // On the site's side, on its ground.
+      EXPECT_LT(p.x(), 3.8);
+      EXPECT_NEAR(p.z(), 0.2, 1e-6);
+      if (leg.facade == "f1") {
+        EXPECT_NEAR(p.y(), 2.0, 0.15);
+      } else {
+        EXPECT_NEAR(p.x(), 1.0, 0.15);
+      }
+    }
+  }
+
+  // Saved and read back by the site's loader.
+  const auto dir = std::filesystem::temp_directory_path() / "vg_wall_walk_test";
+  std::filesystem::create_directories(dir / vg::structure_layer_file::kDir);
+  {
+    std::ofstream out(dir / vg::structure_layer_file::kDir / vg::structure_layer_file::kWallWalk);
+    out << "leg,facade,x,y,z\n1,f1,0,2,0.2\n1,f1,1,2,0.2\n2,f2,1,1,0.2\n2,f2,1,0,0.2\n";
+  }
+  const auto back = vg::load_wall_walk(dir);
+  ASSERT_EQ(back.size(), 2u);
+  EXPECT_EQ(back[1].facade, "f2");
+  EXPECT_NEAR(back[0].length(), 1.0, 1e-9);
+  std::filesystem::remove_all(dir);
+  EXPECT_TRUE(vg::load_wall_walk(dir).empty());
+}
+
+// With no walls from the 3D maps: the boundary's structure edges along the
+// facades, 3 m inside, turning the inside corner 3 m from both walls.
+TEST(StructuresTest, AWallWalkFollowsTheBoundaryWithNoWallsFromTheMaps) {
+  const auto layer =
+      vg::estimate_structures(semantic_map(l_wall), flat(0.2), flat(0.0), {}, {}, {});
+  // Counter-clockwise round (-8, -5) .. (3.7, 4.7), every 0.5 m; the top and
+  // right edges (along the walls) are structure, the rest ground's end.
+  std::vector<vg::BoundaryVertex> boundary;
+  auto edge = [&](Eigen::Vector2d a, Eigen::Vector2d b, vg::BoundaryEdge kind) {
+    const int steps = static_cast<int>(std::round((b - a).norm() / 0.5));
+    for (int i = 0; i < steps; ++i) {
+      vg::BoundaryVertex v;
+      v.position = a + (b - a) * (static_cast<double>(i) / steps);
+      v.edge = kind;
+      boundary.push_back(v);
+    }
+  };
+  edge({-8.0, -5.0}, {3.7, -5.0}, vg::BoundaryEdge::GroundEnd);
+  edge({3.7, -5.0}, {3.7, 4.7}, vg::BoundaryEdge::Structure);
+  edge({3.7, 4.7}, {-8.0, 4.7}, vg::BoundaryEdge::Structure);
+  edge({-8.0, 4.7}, {-8.0, -5.0}, vg::BoundaryEdge::GroundEnd);
+  const auto legs = vg::plan_boundary_walk(boundary, layer, inside_the_l(), flat(0.2));
+  ASSERT_EQ(legs.size(), 1u);  // Round the corner in one.
+  EXPECT_EQ(legs[0].facade, "boundary+boundary");
+  EXPECT_GT(legs[0].length(), 10.0);
+  for (const auto& p : legs[0].points) {
+    // 3 m inside the nearer of the two walls' edges.
+    const double from_walls = std::min(4.7 - p.y(), 3.7 - p.x());
+    EXPECT_GT(from_walls, 2.3) << p.transpose();
+    EXPECT_LT(from_walls, 3.3) << p.transpose();
+  }
+  // Clockwise, the same path.
+  std::reverse(boundary.begin(), boundary.end());
+  const auto cw = vg::plan_boundary_walk(boundary, layer, inside_the_l(), flat(0.2));
+  ASSERT_EQ(cw.size(), 1u);
+  EXPECT_NEAR(cw[0].length(), legs[0].length(), 0.5);
+  // No facades near it: nothing.
+  EXPECT_TRUE(vg::plan_boundary_walk(boundary, {}, inside_the_l(), flat(0.2)).empty());
 }

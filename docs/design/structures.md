@@ -404,6 +404,41 @@ deck's floor 1.7-1.8 m and its railing about 3.05 m, a chain-link fence
   label cells on a site where no walk looked at a wall
   (`StructureConfig::walls`). C API 12: `VG_STRETCH_CARVED`.
 
+### S3: the wall walk (2026-12-11)
+
+`plan_wall_walk()`, run with the layer (`layers/structures/wall_walk.csv`:
+`leg, facade, x, y, z` per point, in walking order). A facade gets a leg
+when any of its stretches would need a station or hasn't had rays over it
+(`min_rays`), and it's at least 2 m long. The leg runs along it 3 m out,
+1 m past each end, on the side with more of the site's measured or filled
+ground; it keeps the longest walkable run (gaps up to 1 m crossed) of at
+least 1.5 m. Legs are walked longest first, each next leg the one with an
+end nearest where the last ended (walked backwards if that's nearer); a
+leg starting within 1.5 m of the last one's end is one walk on from it
+(`f1+f2`).
+
+On a site where no walk looked at a wall (the facades from label cells),
+`plan_boundary_walk()` instead: the boundary's structure vertices within
+2 m of a facade, 3 m inside the boundary, turning inside corners 3 m from
+both walls. On the 12-07 yard that's 23 m in 4 legs where the label
+facades would have given 75 m of zigzag; on the free walks' site, 2 legs
+along the house and the deck (10 m).
+
+On the phone, the `wall_walk` session type (C API 13): the path on the
+minimap and as a ribbon on the ground over the camera, live tracing as at
+a station, and two bars: how much of the path has been walked and how much
+of the walls' tops traced. The guided run offers the wall walk where it
+offered a station; stations come after, for what it left.
+
+### S4: stations as targets (2026-12-11)
+
+The minimap is up during every guided step once the run is placed on the
+site (decision 4), not only during a ground fill. A station step shows its
+station on the minimap (a highlighted spot, a line from the user to it, an
+arrow the way to face) and over the camera as a post standing on the
+ground where to stand with an arrow on the ground the way to face; the
+panel keeps the distance.
+
 ### Rollout
 
 | # | Task | Done when |

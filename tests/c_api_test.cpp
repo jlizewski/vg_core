@@ -331,7 +331,7 @@ TEST(CApi, RecordsEverySessionType) {
   for (const char* type :
        {VG_SESSION_BOUNDARY_WALK, VG_SESSION_GROUND_FILL, VG_SESSION_SKYLINE_STATION,
         VG_SESSION_STRUCTURE_STATION, VG_SESSION_CANOPY_STATION, VG_SESSION_RELOCALIZATION,
-        VG_SESSION_LANDMARK}) {
+        VG_SESSION_LANDMARK, VG_SESSION_WALL_WALK}) {
     const auto file = dir.path() / (std::string(type) + ".vgcap.mcap");
     vg_session_info info{};
     info.producer = "vg_core tests";

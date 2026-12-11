@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "vg_core/boundary.hpp"
 #include "vg_core/ground_layer.hpp"
 #include "vg_core/height_map.hpp"
 #include "vg_core/registration.hpp"
@@ -36,6 +37,7 @@ inline constexpr const char* kStretches = "stretches.csv";
 inline constexpr const char* kInfo = "layer.json";
 inline constexpr const char* kEdits = "edits.csv";
 inline constexpr const char* kStations = "stations.csv";
+inline constexpr const char* kWallWalk = "wall_walk.csv";
 }  // namespace structure_layer_file
 
 // A ray from a camera through a pixel where structure meets the sky above it.
@@ -332,6 +334,47 @@ struct StationConfig {
 // Runs no spot fits are left out.
 std::vector<Station> plan_stations(const StructureLayer& layer, const HeightMap& ground_state,
                                    const StationConfig& config = {});
+
+// The wall walk (structures part 2, S3): where to walk to see the walls that
+// still need it, each a leg along a facade about `distance` out on the side
+// with the site's walkable ground (measured or filled), from a metre before
+// it to a metre past, the longest walkable run of it. A facade needs one
+// when a stretch of it would need a station, or no rays have passed over it
+// yet (its top never seen against the sky with its base in depth's reach).
+// Legs in walking order: the longest first, then the nearest each time, one
+// joined on to the last where it starts near its end.
+struct WallWalkConfig {
+  double distance = 3.0;
+  double past = 1.0;      // Past each end (m).
+  // The boundary fallback: structure edges within this of a facade (m).
+  double facade_near = 2.0;
+  double step = 0.5;      // Points along a leg (m).
+  double max_gap = 1.0;   // Unwalkable gaps a leg may cross (m).
+  double min_leg = 1.5;
+  double min_facade = 2.0;  // Shorter facades (fragments) get no leg.
+  double join = 1.5;        // A leg starting this near the last one's end continues it.
+  StationConfig stations;
+};
+
+struct WallWalkLeg {
+  std::string facade;
+  std::vector<Eigen::Vector3d> points;  // Site frame, on the ground.
+  double length() const;
+};
+
+std::vector<WallWalkLeg> plan_wall_walk(const StructureLayer& layer, const HeightMap& ground_state,
+                                        const HeightMap& ground, const WallWalkConfig& config = {});
+
+// With no walls from the 3D maps (no walk looked at one): the boundary's
+// structure edges where a facade runs along them, `distance` inside the
+// boundary. Legs are named "boundary".
+std::vector<WallWalkLeg> plan_boundary_walk(const std::vector<BoundaryVertex>& boundary,
+                                            const StructureLayer& layer,
+                                            const HeightMap& ground_state, const HeightMap& ground,
+                                            const WallWalkConfig& config = {});
+
+// wall_walk.csv: leg, facade, x, y, z per point. Empty when there's none.
+std::vector<WallWalkLeg> load_wall_walk(const std::filesystem::path& site_dir);
 
 // A site's structures layer as last made (layers/structures/: facades.csv,
 // stretches.csv; stations.csv). Empty if it hasn't been made. Throws

@@ -1,4 +1,5 @@
 #include "vg_core/site.hpp"
+#include "vg_core/site_layers.hpp"
 
 #include <algorithm>
 #include <array>
@@ -468,6 +469,7 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
         << (walls.empty() ? "; none: facades from the semantic map's structure cells" : "")
         << std::endl;
   }
+  const bool walls_from_voxels = !walls.empty();
   const StructureLayer layer =
       walls.empty() ? estimate_structures(semantic, ground, features, walks, config, edits)
                     : estimate_structures(std::move(walls), ground, features, walks, config, edits,
@@ -546,6 +548,28 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
   }
   log << "structures: " << stations.size() << " stations to trace from -> "
       << structure_layer_file::kDir << "/" << structure_layer_file::kStations << std::endl;
+  // The wall walk (part 2, S3): along the walls that still need seeing.
+  // With no walls from the 3D maps, the boundary's structure edges along the
+  // semantic map's facades.
+  const std::vector<WallWalkLeg> legs =
+      walls_from_voxels ? plan_wall_walk(layer, state, ground)
+                        : plan_boundary_walk(load_site_layers(dir_).boundary, layer, state, ground);
+  {
+    std::ofstream out(dir / structure_layer_file::kWallWalk);
+    out.imbue(std::locale::classic());
+    out.precision(6);
+    out << "leg,facade,x,y,z\n";
+    double walk = 0.0;
+    for (std::size_t i = 0; i < legs.size(); ++i) {
+      walk += legs[i].length();
+      for (const Eigen::Vector3d& p : legs[i].points) {
+        out << i + 1 << ',' << legs[i].facade << ',' << p.x() << ',' << p.y() << ',' << p.z()
+            << '\n';
+      }
+    }
+    log << "structures: a wall walk of " << legs.size() << " legs, " << walk << " m -> "
+        << structure_layer_file::kDir << "/" << structure_layer_file::kWallWalk << std::endl;
+  }
   log << "structures: " << layer.facades.size() << " facades from " << walks.size()
       << " walks' rooflines (" << rays << " rays); stretches of " << config.bin << " m: "
       << carved << " carved, " << traced << " traced, " << depth << " from depth, " << edited
