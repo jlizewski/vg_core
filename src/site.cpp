@@ -441,43 +441,77 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
   }
   const auto dir = dir_ / structure_layer_file::kDir;
   const std::vector<GroundEdit> edits = load_ground_edits(dir / structure_layer_file::kEdits);
+  // The walls from the walks' 3D maps (part 2); none found (no walk looked
+  // at a wall), the semantic map's structure cells as before.
+  std::vector<Facade> walls;
+  WallColumns columns;
+  if (config.walls == StructureConfig::Walls::Voxels && ground.width > 0) {
+    std::vector<std::vector<Eigen::Vector3d>> points;
+    for (const SiteVisit& v : visits_) {
+      std::ostringstream quiet;
+      try {
+        MapPackage package(package_dir(v), quiet);
+        std::vector<Eigen::Vector3d> walk = package.occupied_centers();
+        for (Eigen::Vector3d& q : walk) q = v.site_from_map.apply(q);
+        points.push_back(std::move(walk));
+      } catch (const std::exception& e) {
+        log << "structures: " << v.package.string() << ": no 3D map (" << e.what() << ")"
+            << std::endl;
+      }
+    }
+    columns = wall_columns(points, ground, config.wall);
+    walls = find_walls(columns, semantic, config.wall);
+    std::size_t raised = 0;
+    for (const Facade& f : walls) raised += f.kind == Facade::Kind::Raised ? 1 : 0;
+    log << "structures: " << walls.size() << " walls from the walks' 3D maps (" << raised
+        << " raised: a deck or porch)"
+        << (walls.empty() ? "; none: facades from the semantic map's structure cells" : "")
+        << std::endl;
+  }
   const StructureLayer layer =
-      estimate_structures(semantic, ground, features, walks, config, edits);
+      walls.empty() ? estimate_structures(semantic, ground, features, walks, config, edits)
+                    : estimate_structures(std::move(walls), ground, features, walks, config, edits,
+                                          &columns);
 
   std::filesystem::create_directories(dir);
-  std::size_t traced = 0, depth = 0, unknown = 0, edited = 0;
+  std::size_t traced = 0, depth = 0, unknown = 0, edited = 0, carved = 0;
   {
     std::ofstream out(dir / structure_layer_file::kFacades);
     out.imbue(std::locale::classic());
     out.precision(10);
-    out << "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_or_edited_m,depth_m,unknown_m\n";
+    out << "id,a_x,a_y,b_x,b_y,length_m,cells,height_m,traced_or_edited_m,depth_m,unknown_m,"
+           "kind,fill_low,fill_mid,fill_top,roof_m\n";
     for (std::size_t i = 0; i < layer.facades.size(); ++i) {
       const Facade& f = layer.facades[i];
-      double top = 0.0, t = 0.0, d = 0.0, u = 0.0;
+      double top = 0.0, t = 0.0, d = 0.0, u = 0.0, roof = 0.0;
       for (const FacadeStretch& st : layer.stretches[i]) {
         const double len = st.s_to - st.s_from;
         top = std::max(top, st.height);
+        roof = std::max(roof, st.roof);
         (st.source == FacadeStretch::Source::Unknown ? u
          : st.source == FacadeStretch::Source::Depth ? d
                                                      : t) += len;
       }
       out << f.id << ',' << f.a.x() << ',' << f.a.y() << ',' << f.b.x() << ',' << f.b.y() << ','
           << f.length() << ',' << f.cells << ',' << top << ',' << t << ',' << d << ',' << u
-          << '\n';
+          << ',' << facade_kind_name(f.kind) << ',' << f.fill_low << ',' << f.fill_mid << ','
+          << f.fill_top << ',' << roof << '\n';
     }
   }
   {
     std::ofstream out(dir / structure_layer_file::kStretches);
     out.imbue(std::locale::classic());
     out.precision(6);
-    out << "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m,edit\n";
+    out << "facade,s_from_m,s_to_m,source,height_m,q25_m,q75_m,hits,walks,depth_height_m,edit,"
+           "roof_m,roof_back_m,rays\n";
     for (std::size_t i = 0; i < layer.facades.size(); ++i) {
       for (const FacadeStretch& st : layer.stretches[i]) {
         out << layer.facades[i].id << ',' << st.s_from << ',' << st.s_to << ','
             << stretch_source_name(st.source) << ',' << st.height << ',' << st.q25 << ','
             << st.q75 << ',' << st.hits << ',' << st.walks << ',' << st.depth_height << ','
-            << st.edit << '\n';
-        (st.source == FacadeStretch::Source::Traced   ? traced
+            << st.edit << ',' << st.roof << ',' << st.roof_back << ',' << st.rays << '\n';
+        (st.source == FacadeStretch::Source::Carved   ? carved
+         : st.source == FacadeStretch::Source::Traced ? traced
          : st.source == FacadeStretch::Source::Depth  ? depth
          : st.source == FacadeStretch::Source::Edited ? edited
                                                       : unknown) += 1;
@@ -514,8 +548,8 @@ StructureLayer Site::make_structure_layer(std::ostream& log,
       << structure_layer_file::kDir << "/" << structure_layer_file::kStations << std::endl;
   log << "structures: " << layer.facades.size() << " facades from " << walks.size()
       << " walks' rooflines (" << rays << " rays); stretches of " << config.bin << " m: "
-      << traced << " traced, " << depth << " from depth, " << edited << " edited, " << unknown
-      << " unknown -> "
+      << carved << " carved, " << traced << " traced, " << depth << " from depth, " << edited
+      << " edited, " << unknown << " unknown -> "
       << structure_layer_file::kDir << "/ (" << seconds_since(start) << " s)" << std::endl;
   // The model shows the structures (model(): from the files just written).
   write_model(log);
