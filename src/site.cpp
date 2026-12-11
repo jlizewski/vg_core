@@ -356,7 +356,26 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
             << " but doesn't fit well in its frame (" << result.problem << "); searching"
             << std::endl;
         RegistrationResult searched = fit(package, map, input, config, log);
-        if (searched.accepted) {
+        // A relocalized session was placed by the user, confirming it over
+        // the camera (from a landmark, or relocalization's candidate): a
+        // search may only refine that, not overrule it. yard7 (2026-12-11):
+        // a confirmed landmark placement, right by every landmark fix since,
+        // was replaced by a search's wrong one 14 degrees and 2.4 m off.
+        const double apart_m =
+            (searched.reference_from_map.translation - session->translation).norm();
+        const double apart_rad =
+            std::abs(std::remainder(searched.reference_from_map.yaw - session->yaw, 2.0 * kPi));
+        const bool overrules = relocalized && (apart_m > config.max_refine_move ||
+                                               apart_rad > config.max_refine_turn_deg * kPi / 180.0);
+        if (searched.accepted && overrules) {
+          log << "site: " << package.string() << ": the search's placement is " << apart_m
+              << " m and " << apart_rad * 180.0 / kPi
+              << " deg from where the user confirmed the session: kept the confirmed one"
+              << std::endl;
+          result.reference_from_map = *session;
+          result.accepted = true;
+          result.problem.clear();
+        } else if (searched.accepted) {
           // A placement that fits convincingly elsewhere: the tracker jumped.
           result = searched;
         } else {
