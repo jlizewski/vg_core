@@ -1,6 +1,6 @@
 # Stage 3: structures
 
-Status: **Accepted** (2026-12-05: the six decisions as recommended); 3.1 done. Follows
+Status: **Accepted** (2026-12-05: the six decisions as recommended); 3.1-3.4 built. **Part 2, the rework after yard7: Proposed** (2026-12-11, below). Follows
 [guided-mapping.md](guided-mapping.md) (step 4, "Structures", and rollout
 stage 3), with what the yard's data says about it.
 
@@ -250,6 +250,116 @@ plant, stage 4's canopy).
    the sun map together (3.6 with stage 4) (recommended): the sun map needs
    both, and the skyline reuses the station step 3.4 builds.
 
+## Part 2: the rework after yard7 (Proposed, 2026-12-11)
+
+### What yard7 showed
+
+yard7 (2026-12-11) was the first site mapped with a structure station in
+the yard: a landmark, the boundary, a ground fill and a skyline station in
+one AR session; then, in a second, a relocalization walk and a structure
+station. Jacob: "very confusing: trying to follow text prompts to a
+physical location", and the run looked messy.
+
+- **The wall lines come in pieces.** Facades are straight runs of the
+  semantic map's structure cells: 36 of them, 5 under 2 m long, some
+  doubled (a fence two cells thick), cut into 321 half-metre stretches: 75
+  traced, 151 from depth, 95 unknown. That's the mess more than anything:
+  every later step (heights, stations) works per fragment.
+- **20 stations**, each a spot to walk to, told in text. Finding a spot
+  from "4 m back, facing south-west" is hard; the minimap was not up.
+- **The station was placed wrong**, by a bug, now fixed (vg_core #64): the
+  landmark placement Jacob confirmed was overruled when the step was added
+  by a search 14 degrees and 2.4 m off, and the station followed it. Placed
+  right, the impossible 10.1 m wall goes (the tallest is then 8.4 m), but
+  the facades are as fragmented (38).
+- **Standing and looking up is the weakest moment for tracking** (the
+  camera sees sky and a plain wall). On yard7 the landmark's fixes held
+  steady over the station's 2.5 minutes, so it coped; walking with the
+  camera on the wall and the ground is still the safer way to record.
+
+So: get the walls right first, from what depth sees well, then the tops;
+and show the user where to go on the map and over the camera, never in
+words alone.
+
+### The proposal
+
+Jacob's idea (2026-12-11): scan what depth can reach (within 5-6 m),
+for a strong base, then carve the top from the skyline. Made into one step:
+
+1. **A wall walk.** The user walks along a structure 2-4 m out, the phone
+   level or a little above (the tilt gauge's band for this step: 0-20
+   degrees up), so each frame has the wall from the ground to about 3.5 m
+   in depth's reach and its top against the sky above. Guidance:
+   - the path to walk (a line along the wall, 3 m out) on the **minimap**,
+     with where the user is, and as a **ribbon on the ground over the
+     camera** (the boundary's overlay drawing, 2.6);
+   - the panel shows how much of the wall's length has been seen in depth
+     and how much of its top against the sky, as two bars;
+   - walking keeps tracking healthy (moving, with texture in view), unlike
+     standing still pointing up.
+2. **Walls from vertical surfaces, not labels.** Per walk, from its 3D
+   map: columns of occupied voxels rising 1.5 m or more from the ground
+   (depth sees that much of a wall within 5-6 m) are wall cells; straight
+   lines fitted to them (RANSAC), merged across walks (collinear within
+   0.3 m and 10 degrees; gaps under 1 m bridged), meeting at corners. The
+   semantic label only confirms: a hedge is vertical too, but plant. Where
+   walls close (or close against the site's edge), a **footprint**. The
+   feature layer's *line* elements (fences, walls: built in stage 2) are
+   the starting point.
+3. **Heights by carving.** Every ray from the camera that reaches the sky
+   says the space along it is empty; rays that end at the structure's top
+   say where the solid begins. Per facade, a grid in its vertical plane
+   (0.25 m along, 0.25 m up): cells any sky ray crosses are empty; the top
+   at each column is the highest cell no sky ray crossed, with its
+   uncertainty from how many rays and how wide a spread of angles bound it.
+   Over a closed footprint, the same in 3D gives the roof's shape (gables,
+   set-back roofs): the visual hull, as the canopy is carved now
+   (`sky.hpp`'s `SkyEvidence`). A walk along the wall gives rays from many
+   positions, which is what carving needs (one spot gives one ray per
+   direction).
+4. **Stations fill gaps** only: where the walk couldn't see the top against
+   the sky (a tree behind it) or couldn't walk along (a fenced side). A
+   station is a **target on the minimap** and a **marker standing on the
+   ground over the camera** (a post where to stand, an arrow which way to
+   face), with the distance to it in the panel; never just text. (Jacob's
+   idea, 2026-12-11; it suits every station: skyline and canopy too.)
+
+What stays: the facades as the layer's shape, heights per stretch, edits
+(`structure_height`, `not_structure`), live tracing over the camera (now
+during the walk), the 3D model, the sun map's use of it.
+
+### Rollout
+
+| # | Task | Done when |
+| --- | --- | --- |
+| S1 | **Walls from vertical surfaces**, offline: from the walks' 3D maps, lines merged into facades, footprints where they close; on the dashboard | On yard7, yard and yard2: a handful of facades per site (the house's walls, the fences), not dozens; checked against the satellite view and Jacob's notes |
+| S2 | **Heights by carving**, offline: per facade, its vertical-plane grid carved by every walk's sky and roofline rays | The eaves within 30 cm of Jacob's tape (decision 4 of part 1), from the walks we have plus one recorded wall walk |
+| S3 | **The wall walk** on the phone: the step, the minimap with the path, the ribbon on the ground, the coverage bars, live tracing | In the yard: the house's walls and tops from one walk round them, without a station |
+| S4 | **Stations as targets**: on the minimap and as a marker over the camera (every station kind) | Jacob walks to a station without reading where it is |
+| S5 | **Footprints** for free-standing structures, carved in 3D | On a site with a shed or garage |
+
+S1 and S2 can start on the recordings we have; one wall walk recorded by
+hand (below) makes S2's measure much stronger.
+
+### Decisions for Jacob
+
+1. **The wall walk is the main structure step; stations only fill gaps**
+   (recommended). *Or*: keep stations as the main step and only fix their
+   guidance (S4).
+2. **A session type of its own**, `wall_walk` (recommended): it's guided
+   and processed differently from a station. *Or*: reuse
+   `structure_station`.
+3. **Heights per facade first** (the vertical-plane grid; what the sun
+   needs for shade cast into the yard), **the roof in 3D later** with
+   footprints (S5) (recommended).
+4. **The minimap up during every guided step**, not only ground fills, with
+   the step's targets on it (recommended).
+5. **Data for S1-S2** (Jacob): in yard7 (or any site), record a free walk
+   along the house's walls, 2-4 m out, the phone level or a little up,
+   all the way round what can be walked; and measure by tape two or three
+   eave heights and a fence, noting where (the field session's step,
+   still to do).
+
 ## Open questions
 
 - How often does the segmentation find the structure/sky boundary on the
@@ -263,3 +373,8 @@ plant, stage 4's canopy).
 - Is a facade's base always a boundary stretch? A wall inside the site
   (a retaining wall, a garage's side) comes from the features' wall lines
   instead; are those good enough?
+- (Part 2) Does depth's vertical-surface signal survive brick, siding and
+  glass alike? Windows return little depth; a wall's line may need the
+  lower course (brick, foundation) only.
+- (Part 2) How tall does a wall need to be seen before it's a wall and not
+  a bed's side or a bin? 1.5 m is a guess; S1 measures it.
