@@ -285,6 +285,219 @@ bool walkable(const HeightMap& state, const Eigen::Vector2d& p) {
 
 }  // namespace
 
+namespace {
+std::vector<WallWalkLeg> order_legs(std::vector<WallWalkLeg> legs, double join);
+}  // namespace
+
+double WallWalkLeg::length() const {
+  double sum = 0.0;
+  for (std::size_t i = 1; i < points.size(); ++i) sum += (points[i] - points[i - 1]).head<2>().norm();
+  return sum;
+}
+
+std::vector<WallWalkLeg> plan_wall_walk(const StructureLayer& layer, const HeightMap& ground_state,
+                                        const HeightMap& ground, const WallWalkConfig& config) {
+  std::vector<WallWalkLeg> legs;
+  for (std::size_t fi = 0; fi < layer.facades.size(); ++fi) {
+    const Facade& f = layer.facades[fi];
+    bool needed = false;
+    for (const FacadeStretch& st : layer.stretches[fi]) {
+      needed = needed || !station_reason(st, config.stations).empty() ||
+               st.rays < config.stations.min_rays;
+    }
+    if (!needed || f.length() < config.min_facade) continue;
+    const Eigen::Vector2d u = (f.b - f.a).normalized();
+    const Eigen::Vector2d n(-u.y(), u.x());
+    // Points along the facade, `distance` out on each side; the side with
+    // more walkable ground.
+    std::vector<double> along;
+    for (double s = -config.past; s <= f.length() + config.past + 1e-9; s += config.step) {
+      along.push_back(s);
+    }
+    std::vector<Eigen::Vector2d> best;
+    std::size_t best_walkable = 0;
+    for (const double side : {1.0, -1.0}) {
+      std::vector<Eigen::Vector2d> points;
+      std::size_t count = 0;
+      for (const double s : along) {
+        points.push_back(f.a + u * s + n * (side * config.distance));
+        count += walkable(ground_state, points.back()) ? 1 : 0;
+      }
+      if (count > best_walkable) {
+        best_walkable = count;
+        best = std::move(points);
+      }
+    }
+    if (best_walkable == 0) continue;
+    // The longest run of walkable points, across gaps up to max_gap.
+    const auto gap_points = static_cast<std::size_t>(std::floor(config.max_gap / config.step));
+    std::size_t run_start = 0, run_end = 0, best_start = 0, best_end = 0;
+    bool in_run = false;
+    std::size_t since = 0;
+    for (std::size_t i = 0; i < best.size(); ++i) {
+      if (walkable(ground_state, best[i])) {
+        if (!in_run) {
+          in_run = true;
+          run_start = i;
+        }
+        run_end = i;
+        since = 0;
+        if (run_end - run_start > best_end - best_start) {
+          best_start = run_start;
+          best_end = run_end;
+        }
+      } else if (in_run && ++since > gap_points) {
+        in_run = false;
+      }
+    }
+    WallWalkLeg leg;
+    leg.facade = f.id;
+    for (std::size_t i = best_start; i <= best_end; ++i) {
+      const double z = ground_near(ground, best[i], 1.5).value_or(0.0);
+      leg.points.emplace_back(best[i].x(), best[i].y(), z);
+    }
+    if (leg.length() >= config.min_leg) legs.push_back(std::move(leg));
+  }
+  return order_legs(std::move(legs), config.join);
+}
+
+std::vector<WallWalkLeg> plan_boundary_walk(const std::vector<BoundaryVertex>& boundary,
+                                            const StructureLayer& layer,
+                                            const HeightMap& ground_state, const HeightMap& ground,
+                                            const WallWalkConfig& config) {
+  const std::size_t n = boundary.size();
+  if (n < 3) return {};
+  // Counter-clockwise (boundary.hpp), but checked: inside is on the left then.
+  double area = 0.0;
+  for (std::size_t i = 0; i < n; ++i) {
+    const Eigen::Vector2d& a = boundary[i].position;
+    const Eigen::Vector2d& b = boundary[(i + 1) % n].position;
+    area += a.x() * b.y() - b.x() * a.y();
+  }
+  const double inward = area >= 0.0 ? 1.0 : -1.0;
+  auto near_facade = [&](const Eigen::Vector2d& p) {
+    for (const Facade& f : layer.facades) {
+      const Eigen::Vector2d e = f.b - f.a;
+      const double t = std::clamp((p - f.a).dot(e) / std::max(e.squaredNorm(), 1e-12), 0.0, 1.0);
+      if ((f.a + t * e - p).norm() <= config.facade_near) return true;
+    }
+    return false;
+  };
+  // Each vertex's walking point, if it's on a structure edge along a facade
+  // and the ground there is walkable.
+  std::vector<bool> along(n, false);
+  for (std::size_t i = 0; i < n; ++i) {
+    along[i] = boundary[i].edge == BoundaryEdge::Structure && near_facade(boundary[i].position);
+  }
+  std::vector<std::optional<Eigen::Vector2d>> points(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!along[i]) continue;
+    const Eigen::Vector2d d =
+        boundary[(i + 1) % n].position - boundary[(i + n - 1) % n].position;
+    if (d.norm() < 1e-9) continue;
+    const Eigen::Vector2d left(-d.y() / d.norm(), d.x() / d.norm());
+    const Eigen::Vector2d p = boundary[i].position + left * (inward * config.distance);
+    // In an inside corner the offset comes near the other wall: left out, so
+    // the path turns the corner `distance` from both.
+    bool clear = true;
+    for (std::size_t j = 0; j < n && clear; ++j) {
+      clear = !along[j] || (boundary[j].position - p).norm() >= 0.8 * config.distance;
+    }
+    if (clear && walkable(ground_state, p)) points[i] = p;
+  }
+  // Runs round the loop, across gaps up to max_gap; a run may wrap past the
+  // first vertex, so start just after a vertex with no point.
+  std::size_t start = 0;
+  while (start < n && points[start]) ++start;
+  if (start == n) start = 0;
+  std::vector<WallWalkLeg> legs;
+  WallWalkLeg leg;
+  double gap = 0.0;
+  auto finish = [&]() {
+    if (leg.length() >= config.min_leg) {
+      leg.facade = "boundary";
+      legs.push_back(std::move(leg));
+    }
+    leg = WallWalkLeg{};
+  };
+  for (std::size_t k = 1; k <= n; ++k) {
+    const std::size_t i = (start + k) % n;
+    const std::size_t prev = (start + k - 1) % n;
+    if (!points[i]) {
+      gap += (boundary[i].position - boundary[prev].position).norm();
+      if (gap > config.max_gap) finish();
+      continue;
+    }
+    gap = 0.0;
+    // Inside corners can fold the offset points back on themselves: skip a
+    // point that doesn't move on.
+    if (!leg.points.empty() &&
+        (points[i]->head<2>() - leg.points.back().head<2>()).norm() < 0.5 * config.step) {
+      continue;
+    }
+    const double z = ground_near(ground, *points[i], 1.5).value_or(0.0);
+    leg.points.emplace_back(points[i]->x(), points[i]->y(), z);
+  }
+  finish();
+  return order_legs(std::move(legs), config.join);
+}
+
+namespace {
+
+// Walking order: the longest first, then the nearest end each time (a leg
+// walked backwards if that end is nearer); a leg starting within `join` of
+// the last one's end is walked on from it.
+std::vector<WallWalkLeg> order_legs(std::vector<WallWalkLeg> legs, double join) {
+  std::vector<WallWalkLeg> ordered;
+  std::sort(legs.begin(), legs.end(),
+            [](const WallWalkLeg& a, const WallWalkLeg& b) { return a.length() > b.length(); });
+  std::vector<bool> used(legs.size(), false);
+  for (std::size_t k = 0; k < legs.size(); ++k) {
+    std::size_t pick = 0;
+    bool reverse = false;
+    if (ordered.empty()) {
+      // The longest, walked towards the rest: ending at its end nearer them.
+      pick = 0;
+      double front = std::numeric_limits<double>::infinity(), back = front;
+      for (std::size_t i = 1; i < legs.size(); ++i) {
+        for (const auto* end : {&legs[i].points.front(), &legs[i].points.back()}) {
+          front = std::min(front, (legs[0].points.front() - *end).head<2>().norm());
+          back = std::min(back, (legs[0].points.back() - *end).head<2>().norm());
+        }
+      }
+      reverse = front < back;
+    } else {
+      const Eigen::Vector2d at = ordered.back().points.back().head<2>();
+      double nearest = std::numeric_limits<double>::infinity();
+      for (std::size_t i = 0; i < legs.size(); ++i) {
+        if (used[i]) continue;
+        const double d0 = (legs[i].points.front().head<2>() - at).norm();
+        const double d1 = (legs[i].points.back().head<2>() - at).norm();
+        if (std::min(d0, d1) < nearest) {
+          nearest = std::min(d0, d1);
+          pick = i;
+          reverse = d1 < d0;
+        }
+      }
+    }
+    used[pick] = true;
+    WallWalkLeg leg = legs[pick];
+    if (reverse) std::reverse(leg.points.begin(), leg.points.end());
+    // Starting near where the last ended: one walk on from it.
+    if (!ordered.empty() &&
+        (leg.points.front() - ordered.back().points.back()).head<2>().norm() <= join) {
+      ordered.back().facade += "+" + leg.facade;
+      ordered.back().points.insert(ordered.back().points.end(), leg.points.begin(),
+                                   leg.points.end());
+    } else {
+      ordered.push_back(std::move(leg));
+    }
+  }
+  return ordered;
+}
+
+}  // namespace
+
 std::vector<Station> plan_stations(const StructureLayer& layer, const HeightMap& ground_state,
                                    const StationConfig& config) {
   std::vector<Station> stations;
@@ -440,6 +653,29 @@ StructureLayer load_structure_layer(const std::filesystem::path& site_dir) {
     layer.stretches[it->second].push_back(st);
   }
   return layer;
+}
+
+std::vector<WallWalkLeg> load_wall_walk(const std::filesystem::path& site_dir) {
+  std::vector<WallWalkLeg> legs;
+  std::ifstream in(site_dir / structure_layer_file::kDir / structure_layer_file::kWallWalk);
+  if (!in) return legs;
+  std::string line;
+  std::getline(in, line);
+  long current = -1;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    const auto f = split_row(line);
+    if (f.size() < 5) continue;
+    const long leg = static_cast<long>(number(f[0], "wall_walk.csv"));
+    if (leg != current) {
+      current = leg;
+      legs.emplace_back();
+      legs.back().facade = f[1];
+    }
+    legs.back().points.emplace_back(number(f[2], "wall_walk.csv"), number(f[3], "wall_walk.csv"),
+                                    number(f[4], "wall_walk.csv"));
+  }
+  return legs;
 }
 
 std::vector<Station> load_stations(const std::filesystem::path& site_dir) {

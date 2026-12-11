@@ -22,7 +22,8 @@ Capture format **0.2** ([capture-format.md](../capture-format.md#guided-mapping-
 - `vg::io::SessionInfo::session_type`: what the recording is for. Values in
   `vg::io::session_type` (`include/vg_core/io/session.hpp`):
   `boundary_walk`, `ground_fill`, `skyline_station`, `structure_station`,
-  `canopy_station`, `relocalization`; empty for a free walk.
+  `canopy_station`, `relocalization`, `landmark`, `wall_walk`; empty for a
+  free walk.
 - `vg::io::SessionInfo::tracking_frame`: an identifier of the tracker's world
   frame, the same for every recording made while one AR session keeps
   running.

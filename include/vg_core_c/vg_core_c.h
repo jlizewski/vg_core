@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 12
+#define VG_C_API_VERSION 13
 
 typedef int32_t vg_status;
 enum {
@@ -140,6 +140,7 @@ typedef struct vg_recorder vg_recorder;
 #define VG_SESSION_CANOPY_STATION "canopy_station"
 #define VG_SESSION_RELOCALIZATION "relocalization"
 #define VG_SESSION_LANDMARK "landmark" /* since API version 11: a landmark's capture */
+#define VG_SESSION_WALL_WALK "wall_walk" /* since API version 13: along walls, for structures */
 
 typedef struct vg_session_info {
   const char* producer;     /* e.g. "vg_flutter 0.1.0" */
