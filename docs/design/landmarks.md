@@ -1,6 +1,6 @@
 # Landmarks: finding the site in seconds (relocalization, part 2)
 
-Status: Accepted (decisions 2026-12-07); L2-L4 built, not yet tried in the yard · Updated: 2026-12-07
+Status: Accepted (decisions 2026-12-07); L2-L4 built, first tried in the yard 2026-12-10 (yard6) · Updated: 2026-12-10
 
 ## Summary
 
@@ -270,6 +270,33 @@ Not done, for now: ALIKED + LightGlue and ORB for comparison (XFeat worked
 first time; they'd be measured on the yard test's recordings if XFeat
 struggles), and 4- against 6-DoF (gravity from the AR session is good).
 
+### The first yard test (yard6, 2026-12-10)
+
+A new site: a landmark captured (16:54, 14 s, 12 keyframes, 3,700 points
+on structures, across 72 degrees), then the boundary walk in the same
+session; then two return runs, each a new AR session, each placed from the
+landmark and accepted over the camera: a relocalization walk (16:58) and a
+structure station (17:01), which made a station landmark too.
+
+- **Found in seconds.** Replayed at the phone's pace (a try every 0.33 s)
+  against the landmark as captured: clear 3.7 s into the walk and 6.2 s
+  into the station (whose first 5 s didn't face it), each within 0.1-0.15 m
+  and 2 degrees of the placement the phone made and Jacob accepted.
+- **Right, as far as map matching can say.** Placed by map matching alone
+  (a fresh site of the boundary walk, `vg site add`), the walk's best fit
+  is 1.4 degrees and about 0.3 m from the landmark's placement, though too
+  loose for map matching to accept it; the station is ambiguous to map
+  matching (two fits 6 degrees apart, rival ratio 1.28): only the landmark
+  placed it.
+- **Single fixes scatter** (0.25-0.4 m, up to 8 degrees in the first views
+  of a return); three agreeing is what makes the placement.
+- **Two fixes, from it**: the self-check failed the capture (quality 0.60)
+  on one stray keyframe (11 of 12 placed, one 0.97 m off, while every view
+  of the capture placed right on replay): it now judges the median error,
+  with two thirds placed (quality 0.97). And a look added on return kept
+  no camera image (the phone's frames are NV21): it's now kept as a JPEG
+  (`io/image_encode.hpp`).
+
 ## Alternatives considered
 
 - **Keep improving map matching**: the remaining failure is geometric
@@ -289,7 +316,7 @@ struggles), and 4- against 6-DoF (gravity from the AR session is good).
 | L1 | This doc, and Jacob's decisions | **Done** (2026-12-07, all as recommended) |
 | L2 | **The measure**: landmarks and queries from the recordings; features, masking, solver and rule compared | **Done** for XFeat and the rule (above); recall waits for a deliberate capture |
 | L3 | **Core**: the landmark store, capture from frames (segmentation + depth), the finder (match, 4-DoF RANSAC, the clear rule), the C API | **Built** (`landmarks.hpp`, `io/landmark_recording.hpp`, C API 11, `vg landmark`): unit tests on a synthetic wall, a C API test, and the real model through the DLL |
-| L4 | **Phone**: capture before every new site's first walk, with the meter; "Point at your landmark" on return; the overlay to confirm; looks added; the fallback | **Built** (vg_flutter); ⏳ the yard |
+| L4 | **Phone**: capture before every new site's first walk, with the meter; "Point at your landmark" on return; the overlay to confirm; looks added; the fallback | **Built**; in the yard (yard6): two return runs placed, clear 4-6 s in |
 | L5 | **Station landmarks**: keyframes kept by structure stations, scored, made landmarks when added; extracted from past recordings | **Built in part**: a structure station, once added, makes a landmark of its recording (a view a second); uniqueness against the site's other keyframes, and GPS narrowing many landmarks, wait for more than a few |
 | L6 | Markers (AprilTag), and a global descriptor if GPS isn't enough to pick among many landmarks | As needed |
 

@@ -11,7 +11,7 @@ Updated: 2026-12-07
 
 Things only you can do, most pressing first.
 
-- [ ] **The landmark test** (new, 2026-12-07; any weather with light, the
+- [x] ~~**The landmark test**~~ (done 2026-12-10, yard6; see below) (new, 2026-12-07; any weather with light, the
       app on screen throughout; the build from vg_flutter `app/landmarks`):
   1. **A new site** (call it `yard3`): the run starts with **Landmark**.
      Stand 1-5 m from something fixed with clear detail (a house corner with
@@ -200,6 +200,16 @@ structure stations add more landmarks as they trace walls.
       in the middle of the yard was called outside, not a hole (it reached
       the map's edge through a gap in the seen ground). Both fixed (vg_core
       #62, vg_flutter #26); the landmark test is still to do.
+- [x] ~~The landmark test (yard6, 2026-12-10)~~: a capture, then two return
+      runs in new AR sessions, each placed from the landmark (clear 3.7 and
+      6.2 s in, on replay), one of them a station map matching couldn't
+      place. Fixed from it: the self-check's rule (one stray keyframe failed
+      a good capture), and looks kept with their camera image. See
+      landmarks.md.
+- [ ] **Jacob, next**: return to yard6's landmark at another time of day
+      (sun on it, then shade) and another day; and once on a site with
+      several landmarks (a structure station's too), pointing at the
+      station's wall instead of the primary.
 - [ ] **Jacob: the landmark test** (from vg_flutter `app/landmarks`, once
       merged). See "For Jacob" above.
 - [ ] **Process the 12-07 exports** (`vg_sites/exports/exports`: `yard`,

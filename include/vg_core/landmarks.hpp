@@ -225,10 +225,17 @@ struct CaptureOptions {
 
 // The landmark's self-check: later keyframes placed against earlier ones, as
 // a return visit would place a view (same session: the truth is identity).
+//
+// It's ok when two thirds of the keyframes are placed and the typical
+// (median) error is small: one stray keyframe (a glance away, the edge of
+// the sweep) doesn't fail a good capture (yard6, 2026-12-10: 11 of 12 placed,
+// one 0.97 m off, every view of the capture placed right on replay).
 struct LandmarkCheck {
   int tries = 0;
   int placed = 0;
-  double worst_m = 0.0;  // Of the placed, at the camera.
+  double median_m = 0.0;  // Of the placed, at the camera.
+  double median_deg = 0.0;
+  double worst_m = 0.0;
   double worst_deg = 0.0;
   bool ok = false;
   std::string why;

@@ -113,6 +113,7 @@ if(VG_CORE_BUILD_IO)
   add_library(vg_core_io
     src/io/foxglove_export.cpp
     src/io/image_decode.cpp
+    src/io/image_encode.cpp
     src/io/landmark_recording.cpp
     src/io/map_build.cpp
     src/io/mcap_impl.cpp

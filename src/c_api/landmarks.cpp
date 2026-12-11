@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "vg_core/io/image_encode.hpp"
 #include "vg_core/io/landmark_recording.hpp"
 #include "vg_core/landmarks.hpp"
 #include "vg_core/site.hpp"
@@ -44,6 +45,7 @@ struct vg_landmark_finder {
   std::optional<vg::LandmarkView> clear_view;
   vg::LandmarkFix clear_fix;
   std::string clear_landmark;
+  std::vector<std::uint8_t> clear_jpeg;  // Its camera image.
 };
 
 namespace {
@@ -298,6 +300,8 @@ vg_status vg_landmark_finder_add(vg_landmark_finder* finder, vg_landmark_extract
       finder->clear_view = std::move(view);
       finder->clear_fix = s.last;
       finder->clear_landmark = s.landmark;
+      finder->clear_jpeg = vg::io::encode_jpeg(
+          {frame->nv21, frame->width, frame->height, vg::ImageView::Format::Nv21, 0});
     }
     if (out != nullptr) {
       *out = {};
@@ -345,7 +349,8 @@ vg_status vg_landmark_finder_accept(vg_landmark_finder* finder, const char* site
         continue;
       }
       vg::Landmark updated = placed.landmark;
-      vg::add_look(updated, *finder->clear_view, finder->clear_fix, vg::c_api::text(visit));
+      vg::add_look(updated, *finder->clear_view, finder->clear_fix, vg::c_api::text(visit),
+                   finder->clear_jpeg);
       vg::save_landmark(dir / kLandmarksDir, updated);
       break;
     }
