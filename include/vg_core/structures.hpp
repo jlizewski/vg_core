@@ -17,6 +17,7 @@
 
 #include <Eigen/Geometry>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -70,7 +71,102 @@ struct Facade {
   Eigen::Vector2d a = Eigen::Vector2d::Zero();
   Eigen::Vector2d b = Eigen::Vector2d::Zero();
   std::size_t cells = 0;  // Structure cells it was fit to.
+  // What it is: from the semantic map's structure cells (label), or from the
+  // 3D map's columns (part 2): a wall (full from the ground up) or raised (a
+  // deck or porch: open under its floor, then full).
+  enum class Kind { Label, Wall, Raised } kind = Kind::Label;
+  // From the 3D map: how full its column is, 0.5-1.5 m, 1.5-2.5 m and
+  // 3.2-4 m over the ground (0-1).
+  double fill_low = 0.0, fill_mid = 0.0, fill_top = 0.0;
   double length() const { return (b - a).norm(); }
+};
+
+const char* facade_kind_name(Facade::Kind kind);
+
+// Walls from the 3D map (structures part 2, S1; docs/design/structures.md):
+// per map cell, which 0.1 m bins of the column between `low` and `high` over
+// the ground hold an occupied voxel, over every walk of the site. A cell with
+// min_filled metres of its column full, not plant or tree, is a wall cell.
+// Walls are found square to the site's dominant direction (the one whose
+// projection makes the wall cells' histogram peakiest) and at right angles
+// to it: each a peak across them, through its band's middle, split along it
+// at gaps. On yard7's free walks along the house (2026-12-11) these were the
+// house's and the deck's edges, where the label cells gave dozens of pieces.
+struct WallConfig {
+  // The column's bins (at most 64): to 6 m, so a wall's top within depth's
+  // reach (yard7's eaves, 4.27 m, from 2-3 m away) is in them.
+  double low = 0.5;
+  double high = 6.0;
+  double bin = 0.1;
+  double min_filled = 1.2;
+  // The grid reaches this far past the ground layer (walls stand where the
+  // ground seen ends), its ground there the nearest known.
+  double margin = 3.0;
+  double peak_bin = 0.15;
+  int min_peak = 6;        // Cells in a peak (smoothed).
+  double band = 0.3;       // A wall's cells: within this of its line.
+  double max_gap = 1.0;
+  double min_length = 1.2;
+  std::size_t min_cells = 8;
+  double same_wall = 0.45;  // Parallel walls nearer than this are one.
+  // Raised: its column under 1.5 m less full than this share of 1.5-2.5 m,
+  // and over 3.2 m less full than raised_top.
+  double raised_ratio = 0.7;
+  double raised_top = 0.25;
+  // A wall is cut where its kind changes, judged per piece this long (m).
+  double kind_piece = 1.0;
+};
+
+struct WallColumns {
+  Eigen::Vector2d origin = Eigen::Vector2d::Zero();  // Of cell (0, 0)'s lower left.
+  double cell_size = 0.0;
+  int width = 0;
+  int height = 0;
+  int bins = 0;
+  double low = 0.0;
+  double bin = 0.1;
+  std::vector<std::uint64_t> occupied;  // Per cell, bit i: bin i holds something.
+  std::uint64_t at(int x, int y) const {
+    return occupied[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                    static_cast<std::size_t>(x)];
+  }
+  double filled(int x, int y) const;  // Metres of the column occupied.
+  // The top of the highest occupied bin (m over the ground); 0 if none.
+  double top(int x, int y) const;
+};
+
+// The columns of the voxels given (site frame, one list per walk) over the
+// ground (the ground layer's heights, cell for cell).
+WallColumns wall_columns(const std::vector<std::vector<Eigen::Vector3d>>& walks,
+                         const HeightMap& ground, const WallConfig& config = {});
+
+// Walls from the columns; semantic: the site's semantic map (plant and tree
+// cells aren't walls), may be empty.
+std::vector<Facade> find_walls(const WallColumns& columns, const HeightMap& semantic,
+                               const WallConfig& config = {});
+
+// Carving the top (part 2, S2): a roofline ray passes above everything it
+// crosses, so a column of space is no taller than the lowest ray over it.
+// Per facade, rays from cameras in front of it that pass over it (within
+// its length) carve a grid from `before` in front to `behind` it; per
+// stretch, the eave is the carved top at the wall's line and the roof the
+// highest carved top behind it where at least min_rays crossed. On yard7's
+// house (tape: eaves 4.27 m, ridge 5.49 m): 4.25-4.59 m and 5.3-5.6 m.
+struct CarveConfig {
+  double cell = 0.2;
+  double before = 1.0;
+  double behind = 8.0;
+  double max_distance = 30.0;
+  std::size_t min_rays = 10;
+  double eave_band = 0.2;    // The wall's line: from it to this far behind.
+  double front_reach = 8.0;  // Cameras this near tell the facade's front.
+  // Depth's top of a wall, from the columns (when given): the highest
+  // occupied bins within this of its line (the overhang), their 90th
+  // percentile, over at least depth_cells cells. It's the eave where it
+  // reaches one (yard7: 4.0-4.7 m against the tape's 4.27 m), carving then
+  // giving the roof.
+  double depth_reach = 0.6;
+  std::size_t depth_cells = 3;
 };
 
 struct FacadeConfig {
@@ -104,6 +200,11 @@ bool cross_facades(const std::vector<Facade>& facades, const RooflineRay& ray, d
                    double max_distance, FacadeHit& hit);
 
 struct StructureConfig {
+  // Where facades come from: the 3D map's walls (part 2), else (none found,
+  // or chosen) the semantic map's structure cells.
+  enum class Walls { Voxels, Labels } walls = Walls::Voxels;
+  WallConfig wall;
+  CarveConfig carve;
   FacadeConfig facades;
   // Stretches along a facade the height is estimated over (m).
   double bin = 0.5;
@@ -130,7 +231,8 @@ struct FacadeStretch {
   // Where its height came from: traced (rooflines), depth (the features map:
   // the structure is within depth's reach), or unknown.
   // edited: a structure_height edit set it (it wins over the walks).
-  enum class Source { Traced, Depth, Unknown, Edited } source = Source::Unknown;
+  // carved: from carving (part 2), the eave at the wall's line.
+  enum class Source { Traced, Depth, Unknown, Edited, Carved } source = Source::Unknown;
   double height = 0.0;  // Over the ground at the base (m); 0 if unknown.
   double q25 = 0.0;     // Of the traced heights, when traced.
   double q75 = 0.0;
@@ -138,6 +240,11 @@ struct FacadeStretch {
   std::size_t walks = 0;  // Walks with a hit here.
   double depth_height = 0.0;  // Depth's, when it has one (0 if not).
   std::string edit;  // The edit that set or removed it, if one did.
+  // Carving: the roof's top behind the wall, and how far behind; the rays
+  // that passed over it (0 when not carved).
+  double roof = 0.0;
+  double roof_back = 0.0;
+  std::size_t rays = 0;
 };
 
 struct StructureLayer {
@@ -162,6 +269,15 @@ struct WalkRooflines {
 // stretch within edit_reach of a structure_height line takes its height there
 // (interpolated along the line), and one whose middle is in a not_structure
 // area is left out.
+// The same with the facades given (e.g. find_walls()'s), and the columns
+// they came from (for depth's top of each stretch; may be null).
+StructureLayer estimate_structures(std::vector<Facade> facades, const HeightMap& ground,
+                                   const HeightMap& features,
+                                   const std::vector<WalkRooflines>& walks,
+                                   const StructureConfig& config = {},
+                                   const std::vector<GroundEdit>& edits = {},
+                                   const WallColumns* columns = nullptr);
+
 StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& ground,
                                    const HeightMap& features,
                                    const std::vector<WalkRooflines>& walks,
@@ -192,8 +308,10 @@ struct StationConfig {
   // Runs shorter than this (m) aren't worth a station.
   double min_run = 1.0;
   // A depth height at or over this (m) may be the top of what depth reaches,
-  // not of the structure: doubtful.
+  // not of the structure: doubtful; unless at least min_rays rays passed
+  // over it (the sky seen above it).
   double depth_reach_height = 2.0;
+  std::size_t min_rays = 10;
   // A traced stretch is doubtful seen by fewer walks than this, or spread
   // (q75 - q25) over max_spread (m).
   std::size_t min_walks = 2;

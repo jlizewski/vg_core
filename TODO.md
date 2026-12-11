@@ -324,12 +324,18 @@ the sky) and builds them first; footprints wait for a site with a shed.
         voxels, square to the site's dominant direction: clean on yard6
         (9 walls, not 60 facades), but walls appear only where a step looked
         at them; the walks we have look down. The wall walk below decides it.
-  - [ ] **Jacob: a wall walk by hand** (a free walk along the house's walls,
-        2-4 m out, the phone level or a little up, round what can be
-        walked) and the tape heights (eaves at 2-3 places, a fence), for
-        S1-S2.
-  - [ ] S1 walls from vertical surfaces, S2 carving, S3 the wall walk step,
-        S4 stations as targets, S5 footprints.
+  - [x] ~~Jacob: a wall walk by hand and the tape heights~~ (2026-12-11):
+        three free walks along yard7's house; eaves 4.27 m, ridge 5.49 m,
+        deck 1.7-1.8 m and its railing 3.05 m, chain link 1.22 m
+        (`vg_sites/free-walks-12-11/tape.md`).
+  - [x] ~~S1 walls from the 3D map, S2 the eave~~ (2026-12-11): the house's
+        walls and the deck's edges (yard7: 4 facades, not 38; 0 stations,
+        not 20); eaves from depth's top 3.9-4.7 m (tape 4.27). The roof's
+        ridge can't be placed from the front alone (an upper bound, kept but
+        not used): open.
+  - [ ] S3 the wall walk step (the path on the minimap and the ground), S4
+        stations as targets, S5 footprints; the roof from rays at several
+        distances or the side.
 - [x] ~~Jacob: the six decisions~~ (2026-12-05): as recommended.
 - [x] ~~3.1, rooflines from the existing walks~~ (2026-12-05): `vg roofline`.
       Where checkable (fence tops, which depth maps too) the rooflines are

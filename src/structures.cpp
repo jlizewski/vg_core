@@ -265,10 +265,12 @@ std::string station_reason(const FacadeStretch& st, const StationConfig& config)
     case FacadeStretch::Source::Unknown:
       return "unknown";
     case FacadeStretch::Source::Depth:
-      return st.height >= config.depth_reach_height ? "depth" : "";
+      // Rays passed over it (the sky seen above): depth reached its top.
+      return st.height >= config.depth_reach_height && st.rays < config.min_rays ? "depth" : "";
     case FacadeStretch::Source::Traced:
       return st.walks < config.min_walks || st.q75 - st.q25 > config.max_spread ? "doubtful" : "";
     case FacadeStretch::Source::Edited:
+    case FacadeStretch::Source::Carved:
       break;
   }
   return "";
@@ -381,6 +383,7 @@ double number(const std::string& s, const std::string& where) {
 }
 
 FacadeStretch::Source source_of(const std::string& name) {
+  if (name == "carved") return FacadeStretch::Source::Carved;
   if (name == "traced") return FacadeStretch::Source::Traced;
   if (name == "depth") return FacadeStretch::Source::Depth;
   if (name == "edited") return FacadeStretch::Source::Edited;
@@ -429,6 +432,11 @@ StructureLayer load_structure_layer(const std::filesystem::path& site_dir) {
     st.walks = static_cast<std::size_t>(number(f[8], "stretches.csv"));
     st.depth_height = number(f[9], "stretches.csv");
     if (f.size() > 10) st.edit = f[10];
+    if (f.size() > 13) {
+      st.roof = number(f[11], "stretches.csv");
+      st.roof_back = number(f[12], "stretches.csv");
+      st.rays = static_cast<std::size_t>(number(f[13], "stretches.csv"));
+    }
     layer.stretches[it->second].push_back(st);
   }
   return layer;
@@ -576,6 +584,8 @@ const char* stretch_source_name(FacadeStretch::Source source) {
       return "depth";
     case FacadeStretch::Source::Edited:
       return "edited";
+    case FacadeStretch::Source::Carved:
+      return "carved";
     case FacadeStretch::Source::Unknown:
       break;
   }
@@ -623,13 +633,446 @@ std::pair<double, double> nearest_on(const GroundEdit& line, const Eigen::Vector
 
 }  // namespace
 
+
+const char* facade_kind_name(Facade::Kind kind) {
+  switch (kind) {
+    case Facade::Kind::Wall:
+      return "wall";
+    case Facade::Kind::Raised:
+      return "raised";
+    case Facade::Kind::Label:
+      break;
+  }
+  return "label";
+}
+
+double WallColumns::filled(int x, int y) const {
+  std::uint64_t bits = at(x, y);
+  int n = 0;
+  while (bits != 0) {
+    bits &= bits - 1;
+    ++n;
+  }
+  return static_cast<double>(n) * bin;
+}
+
+double WallColumns::top(int x, int y) const {
+  const std::uint64_t bits = at(x, y);
+  if (bits == 0) return 0.0;
+  int b = 63;
+  while (((bits >> b) & 1U) == 0) --b;
+  return low + (b + 1) * bin;
+}
+
+WallColumns wall_columns(const std::vector<std::vector<Eigen::Vector3d>>& walks,
+                         const HeightMap& ground, const WallConfig& config) {
+  WallColumns c;
+  if (ground.width == 0 || ground.cell_size <= 0.0) return c;
+  const int m = static_cast<int>(std::ceil(config.margin / ground.cell_size));
+  c.cell_size = ground.cell_size;
+  c.width = ground.width + 2 * m;
+  c.height = ground.height + 2 * m;
+  c.origin = ground.origin - Eigen::Vector2d::Constant(m * ground.cell_size);
+  c.low = config.low;
+  c.bin = config.bin;
+  c.bins = std::min(64, static_cast<int>(std::lround((config.high - config.low) / config.bin)));
+  const auto cells = static_cast<std::size_t>(c.width) * static_cast<std::size_t>(c.height);
+  c.occupied.assign(cells, 0);
+  // The ground per cell: the layer's, else the nearest known (breadth first).
+  std::vector<double> g(cells, std::numeric_limits<double>::quiet_NaN());
+  std::vector<std::size_t> queue;
+  for (int y = 0; y < ground.height; ++y) {
+    for (int x = 0; x < ground.width; ++x) {
+      if (!ground.has_data(x, y)) continue;
+      const std::size_t i = static_cast<std::size_t>(y + m) * static_cast<std::size_t>(c.width) +
+                            static_cast<std::size_t>(x + m);
+      g[i] = ground.at(x, y);
+      queue.push_back(i);
+    }
+  }
+  for (std::size_t q = 0; q < queue.size(); ++q) {
+    const std::size_t i = queue[q];
+    const int x = static_cast<int>(i % static_cast<std::size_t>(c.width));
+    const int y = static_cast<int>(i / static_cast<std::size_t>(c.width));
+    const int steps[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (const auto& d : steps) {
+      const int nx = x + d[0], ny = y + d[1];
+      if (nx < 0 || ny < 0 || nx >= c.width || ny >= c.height) continue;
+      const std::size_t n = static_cast<std::size_t>(ny) * static_cast<std::size_t>(c.width) +
+                            static_cast<std::size_t>(nx);
+      if (std::isnan(g[n])) {
+        g[n] = g[i];
+        queue.push_back(n);
+      }
+    }
+  }
+  for (const auto& walk : walks) {
+    for (const Eigen::Vector3d& p : walk) {
+      const int x = static_cast<int>(std::floor((p.x() - c.origin.x()) / c.cell_size));
+      const int y = static_cast<int>(std::floor((p.y() - c.origin.y()) / c.cell_size));
+      if (x < 0 || y < 0 || x >= c.width || y >= c.height) continue;
+      const std::size_t i = static_cast<std::size_t>(y) * static_cast<std::size_t>(c.width) +
+                            static_cast<std::size_t>(x);
+      if (std::isnan(g[i])) continue;
+      const double h = p.z() - g[i];
+      const int b = static_cast<int>(std::floor((h - c.low) / c.bin));
+      if (b < 0 || b >= c.bins) continue;
+      c.occupied[i] |= std::uint64_t{1} << b;
+    }
+  }
+  return c;
+}
+
+namespace {
+
+struct WallCell {
+  Eigen::Vector2d p;
+  std::uint64_t bits = 0;
+};
+
+// How peaky the cells' histogram across direction theta is.
+double peakiness(const std::vector<WallCell>& cells, double theta, double bin) {
+  const Eigen::Vector2d n(std::cos(theta), std::sin(theta));
+  std::map<long, int> h;
+  for (const WallCell& c : cells) ++h[static_cast<long>(std::floor(c.p.dot(n) / bin))];
+  double score = 0.0;
+  for (const auto& [_, k] : h) score += static_cast<double>(k) * k;
+  return score;
+}
+
+// Share of the bins from h0 to h1 (m over the ground) occupied, over the
+// cells that hold anything.
+double fill_share(const std::vector<WallCell>& cells, const WallColumns& c, double h0, double h1) {
+  const int b0 = std::max(0, static_cast<int>(std::lround((h0 - c.low) / c.bin)));
+  const int b1 = std::min(c.bins, static_cast<int>(std::lround((h1 - c.low) / c.bin)));
+  if (b1 <= b0) return 0.0;
+  double sum = 0.0;
+  std::size_t n = 0;
+  for (const WallCell& cell : cells) {
+    if (cell.bits == 0) continue;
+    int k = 0;
+    for (int b = b0; b < b1; ++b) k += ((cell.bits >> b) & 1U) != 0 ? 1 : 0;
+    sum += static_cast<double>(k) / (b1 - b0);
+    ++n;
+  }
+  return n > 0 ? sum / static_cast<double>(n) : 0.0;
+}
+
+}  // namespace
+
+std::vector<Facade> find_walls(const WallColumns& columns, const HeightMap& semantic,
+                               const WallConfig& config) {
+  const auto plant = static_cast<int>(SemanticClass::Plant);
+  const auto tree = static_cast<int>(SemanticClass::Tree);
+  std::vector<WallCell> cells;
+  for (int y = 0; y < columns.height; ++y) {
+    for (int x = 0; x < columns.width; ++x) {
+      if (columns.filled(x, y) < config.min_filled - 1e-9) continue;
+      const Eigen::Vector2d p =
+          columns.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) * columns.cell_size;
+      int sx = 0, sy = 0;
+      if (cell_of(semantic, p, sx, sy) && semantic.has_data(sx, sy)) {
+        const int k = static_cast<int>(std::lround(semantic.at(sx, sy)));
+        if (k == plant || k == tree) continue;
+      }
+      cells.push_back({p, columns.at(x, y)});
+    }
+  }
+  std::vector<Facade> walls;
+  if (cells.size() < config.min_cells) return walls;
+  constexpr double kPi = 3.14159265358979323846;
+  double theta = 0.0, best = -1.0;
+  for (int i = 0; i < 180; ++i) {
+    const double t = i * 0.5 * kPi / 180.0;
+    const double score =
+        peakiness(cells, t, config.peak_bin) + peakiness(cells, t + kPi / 2, config.peak_bin);
+    if (score > best) {
+      best = score;
+      theta = t;
+    }
+  }
+  struct Candidate {
+    Facade facade;
+    std::vector<WallCell> cells;
+  };
+  std::vector<Candidate> found;
+  for (const double t : {theta, theta + kPi / 2}) {
+    const Eigen::Vector2d n(std::cos(t), std::sin(t));
+    const Eigen::Vector2d u(-n.y(), n.x());
+    double lo = std::numeric_limits<double>::infinity(), hi = -lo;
+    for (const WallCell& c : cells) {
+      lo = std::min(lo, c.p.dot(n));
+      hi = std::max(hi, c.p.dot(n));
+    }
+    const double start = lo - config.peak_bin;
+    const auto bins = static_cast<std::size_t>(std::ceil((hi - start) / config.peak_bin)) + 2;
+    std::vector<double> h(bins, 0.0);
+    for (const WallCell& c : cells) {
+      h[static_cast<std::size_t>((c.p.dot(n) - start) / config.peak_bin)] += 1.0;
+    }
+    std::vector<double> smooth(bins, 0.0);
+    for (std::size_t i = 1; i + 1 < bins; ++i) smooth[i] = (h[i - 1] + 2.0 * h[i] + h[i + 1]) / 4.0;
+    for (std::size_t i = 1; i + 1 < bins; ++i) {
+      if (smooth[i] < config.min_peak || smooth[i] < smooth[i - 1] || smooth[i] < smooth[i + 1]) {
+        continue;
+      }
+      const double centre = start + (static_cast<double>(i) + 0.5) * config.peak_bin;
+      std::vector<const WallCell*> band;
+      std::vector<double> across;
+      for (const WallCell& c : cells) {
+        if (std::abs(c.p.dot(n) - centre) <= config.band) {
+          band.push_back(&c);
+          across.push_back(c.p.dot(n));
+        }
+      }
+      if (band.size() < config.min_cells) continue;
+      const double mid = quantile(across, 0.5);
+      std::sort(band.begin(), band.end(),
+                [&](const WallCell* x, const WallCell* y) { return x->p.dot(u) < y->p.dot(u); });
+      std::size_t run = 0;
+      for (std::size_t k = 1; k <= band.size(); ++k) {
+        if (k < band.size() && band[k]->p.dot(u) - band[k - 1]->p.dot(u) <= config.max_gap) continue;
+        const double s0 = band[run]->p.dot(u), s1 = band[k - 1]->p.dot(u);
+        if (s1 - s0 >= config.min_length && k - run >= config.min_cells) {
+          Candidate cand;
+          cand.facade.a = n * mid + u * s0;
+          cand.facade.b = n * mid + u * s1;
+          cand.facade.cells = k - run;
+          for (std::size_t j = run; j < k; ++j) cand.cells.push_back(*band[j]);
+          found.push_back(std::move(cand));
+        }
+        run = k;
+      }
+    }
+  }
+  // Parallel walls nearer than same_wall that overlap are one: the one fit
+  // to more cells.
+  std::sort(found.begin(), found.end(), [](const Candidate& x, const Candidate& y) {
+    return x.facade.cells > y.facade.cells;
+  });
+  std::vector<Candidate> kept;
+  for (Candidate& c : found) {
+    const Eigen::Vector2d cu = (c.facade.b - c.facade.a).normalized();
+    bool same = false;
+    for (const Candidate& k : kept) {
+      const Eigen::Vector2d ku = (k.facade.b - k.facade.a).normalized();
+      if (std::abs(cu.dot(ku)) < 0.99) continue;
+      const Eigen::Vector2d kn(-ku.y(), ku.x());
+      if (std::abs((c.facade.a - k.facade.a).dot(kn)) >= config.same_wall) continue;
+      double s0 = (c.facade.a - k.facade.a).dot(ku), s1 = (c.facade.b - k.facade.a).dot(ku);
+      if (s0 > s1) std::swap(s0, s1);
+      if (s1 > -0.5 && s0 < k.facade.length() + 0.5) {
+        same = true;
+        break;
+      }
+    }
+    if (!same) kept.push_back(std::move(c));
+  }
+  std::sort(kept.begin(), kept.end(), [](const Candidate& x, const Candidate& y) {
+    return x.facade.length() > y.facade.length();
+  });
+  const auto classify = [&](Facade& f, const std::vector<WallCell>& cells) {
+    f.fill_low = fill_share(cells, columns, 0.5, 1.5);
+    f.fill_mid = fill_share(cells, columns, 1.5, 2.5);
+    f.fill_top = fill_share(cells, columns, 3.2, 4.0);
+    f.kind = f.fill_low < config.raised_ratio * f.fill_mid && f.fill_top < config.raised_top
+                 ? Facade::Kind::Raised
+                 : Facade::Kind::Wall;
+  };
+  // Each cut where its kind changes (a deck along a house's wall), per piece
+  // of kind_piece along it; pieces too short to stand alone join the one
+  // before.
+  for (const Candidate& c : kept) {
+    const Eigen::Vector2d a = c.facade.a;
+    const Eigen::Vector2d u = (c.facade.b - c.facade.a).normalized();
+    const double length = c.facade.length();
+    const int pieces = std::max(1, static_cast<int>(std::ceil(length / config.kind_piece)));
+    std::vector<std::vector<WallCell>> by_piece(static_cast<std::size_t>(pieces));
+    for (const WallCell& w : c.cells) {
+      const int k = std::clamp(static_cast<int>((w.p - a).dot(u) / config.kind_piece), 0, pieces - 1);
+      by_piece[static_cast<std::size_t>(k)].push_back(w);
+    }
+    std::vector<Facade::Kind> kinds;
+    for (const auto& piece : by_piece) {
+      Facade f;
+      classify(f, piece);
+      kinds.push_back(piece.size() < 3 && !kinds.empty() ? kinds.back() : f.kind);
+    }
+    int start = 0;
+    for (int k = 1; k <= pieces; ++k) {
+      if (k < pieces && kinds[static_cast<std::size_t>(k)] == kinds[static_cast<std::size_t>(start)]) continue;
+      const double s0 = start * config.kind_piece;
+      const double s1 = std::min(length, k * config.kind_piece);
+      // Too short alone: carried on with the next run instead.
+      if (s1 - s0 < config.min_length && k < pieces) continue;
+      Facade f;
+      f.a = a + u * s0;
+      f.b = a + u * s1;
+      std::vector<WallCell> run;
+      for (int j = start; j < k; ++j) {
+        run.insert(run.end(), by_piece[static_cast<std::size_t>(j)].begin(),
+                   by_piece[static_cast<std::size_t>(j)].end());
+      }
+      f.cells = run.size();
+      classify(f, run);
+      if (f.length() >= config.min_length && f.cells >= config.min_cells) walls.push_back(f);
+      start = k;
+    }
+  }
+  std::sort(walls.begin(), walls.end(),
+            [](const Facade& x, const Facade& y) { return x.length() > y.length(); });
+  for (std::size_t i = 0; i < walls.size(); ++i) walls[i].id = "f" + std::to_string(i + 1);
+  return walls;
+}
+
+namespace {
+
+// A facade's carved grid: s along it (0..length), e from -before in front
+// to behind into it; the lowest ray over each cell, and how many rays
+// crossed it; and per s cell, the rays that passed over the wall's line.
+struct Carved {
+  bool ok = false;
+  Eigen::Vector2d u, n;  // n points from the front into the structure.
+  int ns = 0, ne = 0;
+  std::vector<double> top;
+  std::vector<int> hits;
+  std::vector<int> over;
+  double at(int s, int e) const { return top[static_cast<std::size_t>(s * ne + e)]; }
+  int hit(int s, int e) const { return hits[static_cast<std::size_t>(s * ne + e)]; }
+};
+
+Carved carve(const Facade& f, const std::vector<WalkRooflines>& walks, const CarveConfig& config) {
+  Carved c;
+  const double length = f.length();
+  if (length <= 0.0) return c;
+  c.u = (f.b - f.a) / length;
+  c.n = Eigen::Vector2d(-c.u.y(), c.u.x());
+  // The front: where the cameras near it were.
+  std::vector<double> sides;
+  for (const WalkRooflines& w : walks) {
+    for (const RooflineRay& r : w.rays) {
+      const Eigen::Vector2d q = r.origin.head<2>() - f.a;
+      const double s = q.dot(c.u), e = q.dot(c.n);
+      if (s >= 0.0 && s <= length && std::abs(e) < config.front_reach) sides.push_back(e);
+    }
+  }
+  if (sides.empty()) return c;
+  if (quantile(sides, 0.5) > 0.0) c.n = -c.n;
+  c.ns = std::max(1, static_cast<int>(std::ceil(length / config.cell)));
+  c.ne = static_cast<int>(std::ceil((config.before + config.behind) / config.cell));
+  const auto cells = static_cast<std::size_t>(c.ns) * static_cast<std::size_t>(c.ne);
+  c.top.assign(cells, std::numeric_limits<double>::infinity());
+  c.hits.assign(cells, 0);
+  c.over.assign(static_cast<std::size_t>(c.ns), 0);
+  const double step = config.cell / 2.0;
+  for (const WalkRooflines& w : walks) {
+    for (const RooflineRay& r : w.rays) {
+      const Eigen::Vector3d d = r.direction.normalized();
+      const double towards = d.head<2>().dot(c.n);  // Horizontal speed into it.
+      const double e0 = (r.origin.head<2>() - f.a).dot(c.n);
+      if (d.z() <= 0.0 || towards <= 1e-6 || e0 >= 0.0) continue;
+      const double tw = -e0 / towards;
+      const Eigen::Vector3d pw = r.origin + tw * d;
+      const double sw = (pw.head<2>() - f.a).dot(c.u);
+      if (sw < 0.0 || sw > length || tw * d.head<2>().norm() > config.max_distance) continue;
+      c.over[static_cast<std::size_t>(std::min(c.ns - 1, static_cast<int>(sw / config.cell)))] += 1;
+      for (double e = std::max(e0, -config.before); e < config.behind; e += step) {
+        const Eigen::Vector3d p = r.origin + ((e - e0) / towards) * d;
+        const double s = (p.head<2>() - f.a).dot(c.u);
+        const int si = static_cast<int>(std::floor(s / config.cell));
+        const int ei = static_cast<int>(std::floor((e + config.before) / config.cell));
+        if (si < 0 || si >= c.ns || ei < 0 || ei >= c.ne) continue;
+        const std::size_t i = static_cast<std::size_t>(si * c.ne + ei);
+        c.top[i] = std::min(c.top[i], p.z());
+        c.hits[i] += 1;
+      }
+    }
+  }
+  c.ok = true;
+  return c;
+}
+
+// The stretch from s0 to s1 carved: the eave (the carved top at the wall's
+// line, the median along the stretch), the roof (the highest carved top
+// behind it where enough rays crossed) and how far behind, the rays over
+// the wall. NaN eave when too few rays.
+struct CarvedStretch {
+  double eave = std::numeric_limits<double>::quiet_NaN();
+  double roof = std::numeric_limits<double>::quiet_NaN();
+  double roof_back = 0.0;
+  std::size_t rays = 0;
+};
+
+CarvedStretch carved_stretch(const Carved& c, double s0, double s1, const CarveConfig& config) {
+  CarvedStretch out;
+  if (!c.ok) return out;
+  const int a = std::max(0, static_cast<int>(std::floor(s0 / config.cell)));
+  const int b = std::min(c.ns, static_cast<int>(std::ceil(s1 / config.cell)));
+  const int e0 = static_cast<int>(std::floor(config.before / config.cell));
+  const int e1 = static_cast<int>(std::floor((config.before + config.eave_band) / config.cell));
+  std::vector<double> eaves;
+  for (int s = a; s < b; ++s) {
+    out.rays += static_cast<std::size_t>(c.over[static_cast<std::size_t>(s)]);
+    double lowest = std::numeric_limits<double>::infinity();
+    for (int e = e0; e <= std::min(e1, c.ne - 1); ++e) {
+      if (c.hit(s, e) >= static_cast<int>(config.min_rays)) lowest = std::min(lowest, c.at(s, e));
+    }
+    if (std::isfinite(lowest)) eaves.push_back(lowest);
+    for (int e = e1 + 1; e < c.ne; ++e) {
+      if (c.hit(s, e) < static_cast<int>(config.min_rays) || !std::isfinite(c.at(s, e))) continue;
+      if (std::isnan(out.roof) || c.at(s, e) > out.roof) {
+        out.roof = c.at(s, e);
+        out.roof_back = (e + 0.5) * config.cell - config.before;
+      }
+    }
+  }
+  if (!eaves.empty() && out.rays >= config.min_rays) out.eave = quantile(eaves, 0.5);
+  return out;
+}
+
+}  // namespace
+
 StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& ground,
                                    const HeightMap& features,
                                    const std::vector<WalkRooflines>& walks,
                                    const StructureConfig& config,
                                    const std::vector<GroundEdit>& edits) {
+  return estimate_structures(find_facades(semantic, config.facades), ground, features, walks,
+                             config, edits);
+}
+
+namespace {
+
+// Depth's top of a stretch from the columns: the 90th percentile of the
+// highest occupied bins within reach of its line; NaN with too few cells.
+double depth_top(const WallColumns& c, const Eigen::Vector2d& a, const Eigen::Vector2d& u,
+                 double s0, double s1, const CarveConfig& config) {
+  const Eigen::Vector2d n(-u.y(), u.x());
+  std::vector<double> tops;
+  for (double s = s0 + c.cell_size / 2; s < s1; s += c.cell_size) {
+    for (double e = -config.depth_reach; e <= config.depth_reach + 1e-9; e += c.cell_size) {
+      const Eigen::Vector2d p = a + u * s + n * e;
+      const int x = static_cast<int>(std::floor((p.x() - c.origin.x()) / c.cell_size));
+      const int y = static_cast<int>(std::floor((p.y() - c.origin.y()) / c.cell_size));
+      if (x < 0 || y < 0 || x >= c.width || y >= c.height) continue;
+      const double t = c.top(x, y);
+      if (t > 0.0) tops.push_back(t);
+    }
+  }
+  if (tops.size() < config.depth_cells) return std::numeric_limits<double>::quiet_NaN();
+  return quantile(tops, 0.9);
+}
+
+}  // namespace
+
+StructureLayer estimate_structures(std::vector<Facade> facades, const HeightMap& ground,
+                                   const HeightMap& features,
+                                   const std::vector<WalkRooflines>& walks,
+                                   const StructureConfig& config,
+                                   const std::vector<GroundEdit>& edits,
+                                   const WallColumns* columns) {
   StructureLayer layer;
-  layer.facades = find_facades(semantic, config.facades);
+  layer.facades = std::move(facades);
   // Per facade, per stretch: heights over the ground, and which walks.
   std::vector<std::map<long, std::vector<double>>> heights(layer.facades.size());
   std::vector<std::map<long, std::set<std::string>>> seen_by(layer.facades.size());
@@ -654,6 +1097,9 @@ StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& g
     const Facade& f = layer.facades[fi];
     const Eigen::Vector2d u = (f.b - f.a).normalized();
     const Eigen::Vector2d normal(-u.y(), u.x());
+    // Carving needs rays over the wall from its front: the walls found in
+    // the 3D map have them (a wall walk); a label facade may too.
+    const Carved carved = carve(f, walks, config.carve);
     std::vector<FacadeStretch> stretches;
     const long bins = std::max(1L, static_cast<long>(std::ceil(f.length() / config.bin)));
     for (long b = 0; b < bins; ++b) {
@@ -683,6 +1129,39 @@ StructureLayer estimate_structures(const HeightMap& semantic, const HeightMap& g
       } else if (st.depth_height >= config.min_height) {
         st.source = FacadeStretch::Source::Depth;
         st.height = st.depth_height;
+      }
+      // Carved, where enough rays passed over the wall: the eave at its line
+      // (crossing rays with the wall's plane reads the overhang and the
+      // roof's slope high), and the roof behind it.
+      const CarvedStretch cut = carved_stretch(carved, st.s_from, st.s_to, config.carve);
+      st.rays = cut.rays;
+      // Depth's top from the columns, where it reached: the eave, more
+      // exact than the carved one (which the overhang reads high).
+      const double top = columns != nullptr
+                             ? depth_top(*columns, f.a, u, st.s_from, st.s_to, config.carve)
+                             : std::numeric_limits<double>::quiet_NaN();
+      if (!std::isnan(top)) st.depth_height = top;
+      if (!std::isnan(cut.eave)) {
+        const auto g = ground_near(ground, f.a + u * 0.5 * (st.s_from + st.s_to), 1.5);
+        if (g && cut.eave - *g >= config.min_height) {
+          st.source = FacadeStretch::Source::Carved;
+          st.height = cut.eave - *g;
+          // Depth's top, where it reached, is measured: it wins (carving reads
+          // an overhang high, and a railing low, through its balusters).
+          if (!std::isnan(top) && top >= config.min_height) st.height = top;
+          if (!std::isnan(cut.roof)) {
+            st.roof = std::max(st.height, cut.roof - *g);
+            st.roof_back = cut.roof_back;
+          }
+        }
+      }
+      // Not carved: depth's top from the columns, where it reached, over a
+      // traced height (a few rays crossed with the wall's plane read a roof
+      // behind it high: 6-7 m on yard7's house, eaves 4.27 m by tape).
+      if (st.source != FacadeStretch::Source::Carved && !std::isnan(top) &&
+          top >= config.min_height) {
+        st.source = FacadeStretch::Source::Depth;
+        st.height = top;
       }
       // The edits win: a height drawn along the facade, or no structure.
       const Eigen::Vector2d middle = f.a + u * 0.5 * (st.s_from + st.s_to);

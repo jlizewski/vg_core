@@ -25,7 +25,7 @@ stands on it, the canopy and sun, and many walks combine into one site.
 | Sun over the site, with the canopy as occluder | ✅ | Site-wide geo-reference from all walks' GPS |
 | Diffuse light (sky-view fraction) | ✅ | Same rays as the sun map |
 | Run the pipeline on the phone after a walk | ✅ | After each step of a run, 10-14 s on a Pixel 10a; the same layers as the PC ([pipeline/sites.md](pipeline/sites.md#on-the-phone)) |
-| C API for bindings | 🔨 | Version 11: recording, reading recordings, live map, grids, packages, sites, site layers, live guidance, the site overlay, segmentation, jobs, relocalization, structures, the canopy and skyline stations, the garden's places (version 8), plant knowledge (10), landmarks (11) ([c-api.md](c-api.md)). Next: plantings, job progress and cancel. |
+| C API for bindings | 🔨 | Version 12: recording, reading recordings, live map, grids, packages, sites, site layers, live guidance, the site overlay, segmentation, jobs, relocalization, structures, the canopy and skyline stations, the garden's places (version 8), plant knowledge (10), landmarks (11), carved structure heights (12) ([c-api.md](c-api.md)). Next: plantings, job progress and cancel. |
 | vg_core builds for iOS and Android from vg_flutter | 🔨 | Android ✅ (the plugin's CMake, with LiteRT); iOS: a static C API, Core ML for segmentation |
 | Commercially usable segmentation model | ⬜ | Licenses, yard accuracy, phone cost |
 

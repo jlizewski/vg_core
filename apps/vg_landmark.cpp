@@ -183,7 +183,7 @@ int locate(int argc, char** argv) {
   std::ofstream csv;
   if (const auto out = option(argc, argv, "--csv")) {
     csv.open(*out);
-    csv << "seconds,landmark,ok,matches,inliers,cells,rms_px,error_m,error_deg,in_view,why\n";
+    csv << "seconds,landmark,ok,matches,inliers,cells,rms_px,error_m,error_deg,in_view,site_yaw_deg,site_x,site_y,site_z,why\n";
   }
   struct Tally {
     int views = 0, ok = 0, right = 0, near = 0, wrong = 0, judged = 0, facing = 0, ok_facing = 0;
@@ -260,10 +260,21 @@ int locate(int argc, char** argv) {
         }
       }
       if (csv) {
+        // Where the fix puts the recording's world in the site (when the
+        // landmark is placed): to place a recording the site doesn't.
+        vg::MapTransform at_site;
+        const bool placed_by_fix = fix.ok && sl.has_value();
+        if (placed_by_fix) {
+          at_site = sl->after(fix.view_from_landmark.inverse());
+        }
         csv << std::fixed << std::setprecision(2) << rv.seconds << ',' << l.id << ','
             << (fix.ok ? 1 : 0) << ',' << fix.matches << ',' << fix.inliers << ',' << fix.cells
             << ',' << fix.rms_px << ',' << err_m << ',' << err_deg << ',' << in_view << ','
-            << fix.why << '\n';
+            << std::setprecision(4)
+            << (placed_by_fix ? at_site.yaw * 180.0 / 3.14159265358979323846 : NAN) << ','
+            << (placed_by_fix ? at_site.translation.x() : NAN) << ','
+            << (placed_by_fix ? at_site.translation.y() : NAN) << ','
+            << (placed_by_fix ? at_site.translation.z() : NAN) << ',' << fix.why << '\n';
       }
     }
     if (!placed.empty()) {

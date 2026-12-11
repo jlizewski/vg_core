@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 11
+#define VG_C_API_VERSION 12
 
 typedef int32_t vg_status;
 enum {
@@ -871,7 +871,8 @@ enum {
   VG_STRETCH_TRACED = 0,
   VG_STRETCH_DEPTH = 1,
   VG_STRETCH_UNKNOWN = 2,
-  VG_STRETCH_EDITED = 3
+  VG_STRETCH_EDITED = 3,
+  VG_STRETCH_CARVED = 4 /* since API version 12: carved from rays over the wall (its eave) */
 };
 
 typedef struct vg_structure_stretch {

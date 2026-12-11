@@ -1,6 +1,6 @@
 # Stage 3: structures
 
-Status: **Accepted** (2026-12-05: the six decisions as recommended); 3.1-3.4 built. **Part 2, the rework after yard7: Accepted** (2026-12-11, the five decisions as recommended; S1 started, below). Follows
+Status: **Accepted** (2026-12-05: the six decisions as recommended); 3.1-3.4 built. **Part 2, the rework after yard7: Accepted** (2026-12-11, the five decisions as recommended; S1 and S2 built, below). Follows
 [guided-mapping.md](guided-mapping.md) (step 4, "Structures", and rollout
 stage 3), with what the yard's data says about it.
 
@@ -353,6 +353,56 @@ nearest known):
   (the layer's limit), the longest 14.3 m across the patio's pavers.
 - Walls that aren't square to the house (a fence at an angle) would need a
   second direction, or free fitting once the bands are thin: open.
+
+### S1 and S2 built, on three free walks along the house (2026-12-11)
+
+Jacob recorded three free walks along yard7's house (13.6, 21.9 and 3.3 m,
+one AR session, placed in yard7 by its landmark), and measured by tape
+(`vg_sites/free-walks-12-11/tape.md`): eaves 4.27 m, ridge 5.49 m, the
+deck's floor 1.7-1.8 m and its railing about 3.05 m, a chain-link fence
+1.22 m. What that showed, and what's built:
+
+- **Walls from the 3D map** (`wall_columns()`, `find_walls()`): the
+  walks' occupied voxels, per map cell, as which 0.1 m bins from 0.5 to 6 m
+  over the ground hold something (the grid widened 3 m past the ground
+  layer, where the walls stand); wall cells 1.2 m full and not plant;
+  walls square to the site's dominant direction, each a histogram peak's
+  band, cut at gaps and where the kind changes. On the walks: the house's
+  walls and the deck's edges, 5 facades; on yard7 as a whole 4 (38 from
+  the label cells before), yard6 4 (60).
+- **Wall or raised**: a deck is open under its floor (posts), then full to
+  its railing: its column fills less under 1.5 m than 1.5-2.5 m, and little
+  over 3.2 m. Right on a synthetic deck; on the yard's, the shares sit near
+  the threshold (one of its edges raised, the other not): to tune when it
+  matters (the sun treats both as walls for now).
+- **The eave from depth.** The free walks' depth reached the eaves from
+  2-3 m away: the highest voxels near the house's wall 4.0-4.7 m, the
+  deck's 3.2 m. Depth's top (90th percentile of the highest occupied bins
+  within 0.6 m of the line) is now a stretch's height where it reaches:
+  the house's walls 3.9-4.7 m and 4.06-4.2 m (tape 4.27 m), the deck
+  2.9-3.7 m (railing about 3.05 m). It also wins over a traced height,
+  which crossing rays with the wall's plane reads high under a roof (6-7 m
+  there).
+- **Carving** (`CarveConfig`): rays from a facade's front that pass over it
+  carve a grid from 1 m in front to 8 m behind; a stretch with at least 10
+  such rays is *carved*: its eave the carved top at the wall's line where
+  depth didn't reach (it reads an overhang high: 4.6-5.0 m on the house),
+  and a roof (`roof_m`, `roof_back_m`) kept in `stretches.csv`. Two things
+  the first try taught: rays must come from the facade's own front and
+  pass over its length (the walks went round both sides of the deck), and
+  **from the front alone a roof's ridge can't be placed**: every ray rises
+  as it passes over the roof, so the carved top keeps rising behind the
+  wall and its highest point is wherever the grid ends. Where rays from
+  several distances crossed, the carved top 2-5 m back read 5.3-5.6 m (tape
+  5.49 m), but nothing yet picks that out of the rest: the roof is an upper
+  bound for now, not used for the sun. Rays from the side, or from much
+  farther away, would pin it (open).
+- **Stations**: a stretch depth measured with rays over it (the sky seen
+  above: its top) needs none; yard7 goes from 20 to 0, the walks' site
+  has 2.
+- `vg_site structures` uses the walls from the 3D map, falling back to the
+  label cells on a site where no walk looked at a wall
+  (`StructureConfig::walls`). C API 12: `VG_STRETCH_CARVED`.
 
 ### Rollout
 

@@ -326,3 +326,90 @@ TEST(StructuresTest, LiveRooflinesTraceAFacadeInTheSessionsWorld) {
 }
 
 }  // namespace
+
+namespace {
+
+// A house wall along y = 5 from x = -8 to 0, 4.2 m tall; a deck's edge
+// along y = 5 from x = 2 to 7: posts every 1.5 m from the ground, then
+// floor and railing from 1.7 to 3.0 m. As one walk's occupied voxel centres.
+std::vector<Eigen::Vector3d> house_and_deck() {
+  std::vector<Eigen::Vector3d> v;
+  for (double x = -8.0; x <= 0.0; x += 0.05) {
+    for (double z = 0.0; z <= 4.2; z += 0.05) v.emplace_back(x, 5.05, z);
+  }
+  for (double x = 2.0; x <= 7.0; x += 0.05) {
+    const bool post = std::fmod(x - 2.0 + 1e-6, 1.5) < 0.1;
+    for (double z = 0.0; z <= 3.0; z += 0.05) {
+      if (z >= 1.7 || post) v.emplace_back(x, 5.05, z);
+    }
+  }
+  return v;
+}
+
+// Roofline rays from cameras walking along y = 2 (1.5 m up), each to the
+// house wall's top edge at (x, 5, 4.2) for x along the wall.
+vg::WalkRooflines rays_to_the_eave() {
+  vg::WalkRooflines w;
+  w.walk = "wall_walk";
+  for (double cx = -9.0; cx <= 1.0; cx += 0.5) {
+    for (double tx = cx - 2.0; tx <= cx + 2.0; tx += 0.25) {
+      if (tx < -8.0 || tx > 0.0) continue;
+      vg::RooflineRay r;
+      r.origin = Eigen::Vector3d(cx, 2.0, 1.5);
+      r.direction = (Eigen::Vector3d(tx, 5.0, 4.2) - r.origin).normalized();
+      w.rays.push_back(r);
+    }
+  }
+  return w;
+}
+
+}  // namespace
+
+// Structures part 2 (S1): walls from the 3D map, a deck told from a wall.
+TEST(StructuresTest, WallsFromTheMapsColumnsTellADeckFromAWall) {
+  const vg::HeightMap ground = flat(0.0);
+  const vg::WallColumns columns = vg::wall_columns({house_and_deck()}, ground);
+  const std::vector<vg::Facade> walls = vg::find_walls(columns, {});
+  ASSERT_EQ(walls.size(), 2u);
+  // Longest first: the house's wall, then the deck's edge, both along y = 5.
+  EXPECT_NEAR(walls[0].length(), 8.0, 0.4);
+  EXPECT_NEAR(walls[0].a.y(), 5.05, 0.15);
+  EXPECT_NEAR(walls[0].b.y(), 5.05, 0.15);
+  EXPECT_EQ(walls[0].kind, vg::Facade::Kind::Wall);
+  EXPECT_NEAR(walls[1].length(), 5.0, 0.4);
+  EXPECT_EQ(walls[1].kind, vg::Facade::Kind::Raised);
+  EXPECT_LT(walls[1].fill_low, walls[1].fill_mid);
+  EXPECT_STREQ(vg::facade_kind_name(walls[1].kind), "raised");
+  // Plant cells aren't walls.
+  const vg::HeightMap plants = flat(0.0, static_cast<float>(vg::SemanticClass::Plant));
+  EXPECT_TRUE(vg::find_walls(columns, plants).empty());
+}
+
+// Structures part 2 (S2): the eave from depth's top where it reaches, the
+// stretch carved where rays passed over the wall from its front.
+TEST(StructuresTest, AWallsEaveFromDepthsTopWithRaysOverIt) {
+  const vg::HeightMap ground = flat(0.0);
+  const vg::WallColumns columns = vg::wall_columns({house_and_deck()}, ground);
+  std::vector<vg::Facade> walls = vg::find_walls(columns, {});
+  ASSERT_FALSE(walls.empty());
+  walls.resize(1);  // The house.
+  const vg::StructureLayer layer =
+      vg::estimate_structures(walls, ground, {}, {rays_to_the_eave()}, {}, {}, &columns);
+  ASSERT_EQ(layer.facades.size(), 1u);
+  std::size_t carved = 0;
+  for (const vg::FacadeStretch& st : layer.stretches[0]) {
+    if (st.source != vg::FacadeStretch::Source::Carved) continue;
+    ++carved;
+    EXPECT_NEAR(st.height, 4.2, 0.15) << st.s_from;
+    EXPECT_GE(st.rays, 10u);
+  }
+  EXPECT_GE(carved, 8u);
+  // Without the columns, the carved eave alone (over the wall's line).
+  const vg::StructureLayer carved_only =
+      vg::estimate_structures(walls, ground, {}, {rays_to_the_eave()});
+  for (const vg::FacadeStretch& st : carved_only.stretches[0]) {
+    if (st.source == vg::FacadeStretch::Source::Carved) {
+      EXPECT_NEAR(st.height, 4.2, 0.35) << st.s_from;
+    }
+  }
+}

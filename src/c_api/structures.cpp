@@ -25,6 +25,8 @@ int32_t source_of(vg::FacadeStretch::Source s) {
       return VG_STRETCH_DEPTH;
     case vg::FacadeStretch::Source::Edited:
       return VG_STRETCH_EDITED;
+    case vg::FacadeStretch::Source::Carved:
+      return VG_STRETCH_CARVED;
     case vg::FacadeStretch::Source::Unknown:
       break;
   }
