@@ -90,7 +90,8 @@ SessionInfo for_each_landmark_view(const std::filesystem::path& recording,
         images.pop_front();
       }
     } else if (const auto* d = std::get_if<DepthImage>(&*m)) {
-      if (!start || !intrinsics || !tracking || images.empty() || poses.empty()) {
+      if (!start || !intrinsics || !tracking || images.empty() || poses.empty() ||
+          (sampling.labeled_only && d->frame.labels.empty())) {
         continue;
       }
       const Timestamp t = d->frame.timestamp;

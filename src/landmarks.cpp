@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -341,6 +342,25 @@ LandmarkView make_view(ImageFeatures features, const CameraIntrinsics& intrinsic
     if (!whole || hi - lo > options.edge_jump * z) {
       continue;
     }
+    if (options.max_surface_up < 1.0) {
+      // The surface's normal from the depth two pixels either side (in the
+      // world: z up); unknown at an edge of the depth, where the point stays.
+      const auto lift = [&](int du, int dv) -> std::optional<Eigen::Vector3d> {
+        const float zn = depth_at(u + du, v + dv);
+        if (zn <= 0.0f) {
+          return std::nullopt;
+        }
+        return Eigen::Vector3d((u + du - dk.cx) / dk.fx * zn, (v + dv - dk.cy) / dk.fy * zn, zn);
+      };
+      const auto l = lift(-2, 0), r = lift(2, 0), t = lift(0, -2), b = lift(0, 2);
+      if (l && r && t && b) {
+        const Eigen::Vector3d normal = (*r - *l).cross(*b - *t);
+        if (normal.norm() > 0.0 &&
+            std::abs((world_from_camera.linear() * normal).normalized().z()) > options.max_surface_up) {
+          continue;
+        }
+      }
+    }
     const Eigen::Vector3d camera(rx * z, ry * z, z);
     view.world[i] = (world_from_camera * camera).cast<float>();
     view.labels[i] = depth->labels.empty() ? 0 : depth->labels[depth->index(u, v)];
@@ -623,11 +643,13 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
   std::array<int, 16> grid{};
   double sum = 0.0;
   int n = 0;
+  std::vector<double> heights;
   for (const auto& m : matches) {
     const double e = reprojection(project, t, m, f.points[m.view]);
     if (e <= threshold) {
       ++n;
       sum += e * e;
+      heights.push_back(m.point.z());
       const auto& p = f.points[m.view];
       const int gx = std::clamp(static_cast<int>(4.0f * p.x() / static_cast<float>(f.width)), 0, 3);
       const int gy = std::clamp(static_cast<int>(4.0f * p.y() / static_cast<float>(f.height)), 0, 3);
@@ -640,6 +662,14 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
   fix.inliers = n;
   fix.cells = static_cast<int>(std::count_if(grid.begin(), grid.end(), [](int c) { return c > 0; }));
   fix.rms_px = n > 0 ? std::sqrt(sum / n) : 0.0;
+  if (heights.size() >= 2) {
+    // From the 10th to the 90th percentile.
+    std::sort(heights.begin(), heights.end());
+    const auto at = [&](double q) {
+      return heights[static_cast<std::size_t>(q * static_cast<double>(heights.size() - 1))];
+    };
+    fix.height_spread = at(0.9) - at(0.1);
+  }
   const double ratio = static_cast<double>(n) / static_cast<double>(matches.size());
   if (n < options.min_inliers) {
     fix.why = "few fitting matches (" + std::to_string(n) + " of " + std::to_string(fix.matches) + ")";
@@ -647,6 +677,8 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
     fix.why = "fitting matches bunched in " + std::to_string(fix.cells) + " cells";
   } else if (ratio < options.min_inlier_ratio) {
     fix.why = "too few of the matches fit (" + std::to_string(static_cast<int>(100 * ratio)) + "%)";
+  } else if (fix.height_spread < options.min_height_spread) {
+    fix.why = "fitting matches all on one flat surface";
   } else {
     fix.ok = true;
   }
@@ -890,8 +922,16 @@ void LandmarkFinder::reset() {
   recent_.clear();
 }
 
+bool LandmarkFinder::agree(const MapTransform& a, const MapTransform& b,
+                           const Eigen::Vector3d& at) const {
+  return placement_distance(a, b, at) <= options_.agree_m &&
+         placement_turn_deg(a, b) <= options_.agree_deg;
+}
+
 const LandmarkFinder::State& LandmarkFinder::add(const LandmarkView& view) {
   ++state_.tries;
+  state_.last_vetoed = false;
+  state_.moved = false;
   if (landmarks_.empty()) {
     return state_;
   }
@@ -915,22 +955,42 @@ const LandmarkFinder::State& LandmarkFinder::add(const LandmarkView& view) {
     return state_;
   }
   next_ = which;
-  state_.last = *found;
-  state_.landmark = landmarks_[which].landmark.id;
   const MapTransform site_from_world =
       landmarks_[which].site_from_landmark.after(found->view_from_landmark.inverse());
-  recent_.push_back({state_.tries, site_from_world});
+  if (heading_) {
+    // The veto: far off the heading, by more than its own uncertainty.
+    const double off = std::abs(std::remainder(site_from_world.yaw - heading_->yaw, 2.0 * kPi));
+    const double limit = std::max(options_.veto_deg * kPi / 180.0,
+                                  options_.heading_sigmas * heading_->sigma);
+    if (off > limit) {
+      ++state_.vetoed;
+      state_.last_vetoed = true;
+      state_.last = *found;
+      state_.last.ok = false;
+      std::ostringstream why;
+      why << "vetoed: " << std::lround(off * 180.0 / kPi) << " deg off the heading";
+      state_.last.why = why.str();
+      return state_;
+    }
+  }
+  state_.last = *found;
+  state_.landmark = landmarks_[which].landmark.id;
+  recent_.push_back({state_.tries, view.time, site_from_world});
+  const bool by_time = options_.window_s > 0.0;
+  const auto window_ns = static_cast<Timestamp>(options_.window_s * 1e9);
   recent_.erase(std::remove_if(recent_.begin(), recent_.end(),
-                               [&](const Recent& r) { return r.try_index <= state_.tries - options_.window; }),
+                               [&](const Recent& r) {
+                                 return by_time ? view.time - r.time > window_ns
+                                                : r.try_index <= state_.tries - options_.window;
+                               }),
                 recent_.end());
   const Eigen::Vector3d at = view.world_from_camera.translation();
   int agreeing = 0;
   for (auto it = recent_.rbegin(); it != recent_.rend(); ++it) {
-    if (placement_distance(it->site_from_world, site_from_world, at) <= options_.agree_m &&
-        placement_turn_deg(it->site_from_world, site_from_world) <= options_.agree_deg) {
+    if (agree(it->site_from_world, site_from_world, at)) {
       ++agreeing;
-    } else {
-      break;
+    } else if (!by_time) {
+      break;  // In a row.
     }
   }
   state_.agreeing = agreeing;
@@ -938,8 +998,25 @@ const LandmarkFinder::State& LandmarkFinder::add(const LandmarkView& view) {
     state_.site_from_world = site_from_world;
     state_.has_fix = true;
     state_.clear = agreeing >= options_.agree;
+  } else if (options_.replace_after > 0 && agreeing >= options_.replace_after &&
+             std::none_of(recent_.begin(), recent_.end(), [&](const Recent& r) {
+               return agree(r.site_from_world, state_.site_from_world, at);
+             })) {
+    // The window's fixes agree with each other and none with the placement.
+    state_.site_from_world = site_from_world;
+    ++state_.replaced;
+    state_.moved = true;
   }
   return state_;
+}
+
+std::optional<HeadingPrior> heading_from_gps(const GeoReference& run, const GeoReference& site) {
+  if (!std::isfinite(run.heading_sigma) || !std::isfinite(site.heading_sigma)) {
+    return std::nullopt;
+  }
+  // enu = Rz(heading) * frame, for both: site = Rz(run - site) * world.
+  return HeadingPrior{std::remainder(run.heading - site.heading, 2.0 * kPi),
+                      std::hypot(run.heading_sigma, site.heading_sigma)};
 }
 
 // ---------------------------------------------------------------------------

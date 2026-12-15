@@ -139,8 +139,10 @@ plain siding), is refused with the reason.
 2. Each frame (a few a second, on a thread of its own): features on
    structure pixels, matched to the landmark's keyframes; the 4-DoF pose by
    RANSAC from 2D-3D matches; checked by inliers (count, spread over the
-   image, reprojection error) and by **agreement over consecutive frames**
-   (as the relocalizer's clear rule).
+   image, reprojection error, and spread in height: matches all on one flat
+   surface are dropped), against the run's GPS heading once GPS knows it,
+   and by **agreement over consecutive frames** (as the relocalizer's clear
+   rule). See "Return visits on the truth set" below.
 3. Once clear: the overlay drawn at that placement; **It lines up** /
    **Not right**, as today (relocalization decision 2).
 4. Accepted: the AR session is placed (`relocalized.csv`, as now); the
@@ -296,6 +298,30 @@ structure station (17:01), which made a station landmark too.
   with two thirds placed (quality 0.97). And a look added on return kept
   no camera image (the phone's frames are NV21): it's now kept as a JPEG
   (`io/image_encode.hpp`).
+
+### Return visits on the truth set (experiment 5, 2026-12-15)
+
+Experiment 4 (`vg_ws/reports/2026-12-14-live-correction-yard10.md`, outside
+this repo; experiment 5 beside it) placed walks from other AR sessions in yard10 from
+keyframes cut automatically from yard10's own walks. It found a look-alike:
+yard7's ground fill started over a basket-weave paver patio, whose pattern
+matched yard10's 180 degrees off with 71-86 fitting matches, and the finder
+went clear on it at 0.8 s. It suggested four changes. Experiment 5 checked
+them on the relocalization truth set (13 walks, two months; landmarks cut
+every 10 s from the other days' walks; 36 trials).
+
+| Change | Option | Default | Why |
+| --- | --- | --- | --- |
+| Drop fixes whose fitting matches spread under 0.2 m in height (10th to 90th percentile) | `LocateOptions::min_height_spread` | **0.2 m** | Matches all on one flat surface fix the heading by the pattern alone. The patio's spread 4-6 cm; on the truth set 3% of fixes are that flat and dropping them changed no trial. Cost: yard9's walk, which starts over the same patio, is placed at 18 s instead of 0.8 s (still right). |
+| Veto fixes more than 30 degrees (or 3 sigma) off the run's GPS heading | `FinderOptions::veto_deg`, `heading_sigmas`; `LandmarkFinder::set_heading`, `heading_from_gps`; C API `vg_landmark_finder_add_gps` | **On** | Vetoed 5 fixes and changed no trial. Live, the heading is unknown for a walk's first seconds, so it can't catch an early look-alike; it costs nothing. |
+| No points on near-horizontal surfaces in keyframes | `LiftOptions::max_surface_up` | **Off** (1) | Lost a fifth of the right fixes: right placements 17 -> 11 of 36. |
+| Agreement within a time window, not only in a row | `FinderOptions::window_s` | **Off** (0) | 3-5 more trials placed, mostly near misses, with more time placed wrongly. |
+| Re-acquisition: fixes that keep disagreeing replace a placement | `FinderOptions::replace_after` | **Off** (0) | Less time placed wrongly, but good placements swapped for worse ones: 3-6 walks ended placed wrongly against 2. |
+
+At the defaults the truth set is placed right in 17 of 36 trials, near in
+5, wrong in 1 (0.63 m, 8 degrees); every wrong placement under every rule was
+a near miss, none a 90 or 180 degree look-alike. The open problem is recall:
+13 trials were never placed.
 
 ## Alternatives considered
 

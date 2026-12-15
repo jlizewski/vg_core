@@ -10,11 +10,20 @@
 //       [--every S] [--from S] [--to S] [--landmark ID] [--csv OUT]
 //       [--min-inliers N] [--min-cells N] [--min-ratio R] [--cosine C]
 //       [--keyframes N] [--share S] [--all-classes] [--agree N]
+//       [--window-s S] [--replace-after N] [--veto-deg D] [--no-gps]
 //     Places each view of the recording against each landmark. With --site,
 //     each fix is judged against where the site places both recordings
 //     (their tracking frames): right within 0.5 m and 3 degrees at the
 //     camera, wrong beyond 1 m or 5. Also runs the finder (fixes agreeing
-//     over --agree views) and says when it was clear, and whether right.
+//     over --agree views) and says when it was clear, and whether right;
+//     with --site, the finder vetoes fixes far off the recording's GPS
+//     heading so far (heading_from_gps), unless --no-gps. The CSV has every
+//     fix's raw transform and the camera's place, to place landmarks the
+//     site doesn't (recordings from before tracking frames).
+//
+//   Both: --labeled-only (only depth images with labels: a recording labeled
+//   with vg_segment --every N), --skip-horizontal (no points on flat
+//   surfaces: LiftOptions::max_surface_up 0.8).
 
 #include <algorithm>
 #include <cmath>
@@ -29,6 +38,7 @@
 #include <vector>
 
 #include "vg_core/io/landmark_recording.hpp"
+#include "vg_core/io/session_reader.hpp"
 #include "vg_core/landmarks.hpp"
 #include "vg_core/onnx_backend.hpp"
 #include "vg_core/site.hpp"
@@ -64,7 +74,8 @@ std::vector<std::string> positional(int argc, char** argv) {
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     if (a.rfind("--", 0) == 0) {
-      if (a != "--all-classes" && a != "--depth-crop") {
+      if (a != "--all-classes" && a != "--depth-crop" && a != "--skip-horizontal" &&
+          a != "--labeled-only" && a != "--no-gps") {
         ++i;  // Its value.
       }
       continue;
@@ -90,6 +101,10 @@ vg::io::ViewSampling sampling(int argc, char** argv, double every) {
   s.to = number(argc, argv, "--to", std::numeric_limits<double>::infinity());
   s.every = number(argc, argv, "--every", every);
   s.lift.depth_center_crop = has(argc, argv, "--depth-crop");
+  if (has(argc, argv, "--skip-horizontal")) {
+    s.lift.max_surface_up = 0.8;
+  }
+  s.labeled_only = has(argc, argv, "--labeled-only");
   return s;
 }
 
@@ -102,6 +117,7 @@ vg::LocateOptions locate_options(int argc, char** argv) {
   o.keyframes = static_cast<int>(number(argc, argv, "--keyframes", o.keyframes));
   o.inlier_share = number(argc, argv, "--share", o.inlier_share);
   o.all_classes = has(argc, argv, "--all-classes");
+  o.min_height_spread = number(argc, argv, "--min-height-spread", o.min_height_spread);
   return o;
 }
 
@@ -178,12 +194,39 @@ int locate(int argc, char** argv) {
   vg::FinderOptions finder_options;
   finder_options.locate = options;
   finder_options.agree = static_cast<int>(number(argc, argv, "--agree", finder_options.agree));
+  finder_options.window_s = number(argc, argv, "--window-s", finder_options.window_s);
+  finder_options.replace_after =
+      static_cast<int>(number(argc, argv, "--replace-after", finder_options.replace_after));
+  finder_options.veto_deg = number(argc, argv, "--veto-deg", finder_options.veto_deg);
   vg::LandmarkFinder finder(placed, finder_options);
+
+  // The recording's GPS and poses, for its heading as known at each view
+  // (estimate_geo_reference over the fixes so far), as the phone would.
+  std::vector<vg::GpsFix> gps;
+  std::vector<vg::PoseStamped> track;
+  {
+    vg::io::SessionReader reader(args[1]);
+    while (const auto m = reader.next()) {
+      if (const auto* g = std::get_if<vg::GpsFix>(&*m)) {
+        gps.push_back(*g);
+      } else if (const auto* p = std::get_if<vg::PoseStamped>(&*m)) {
+        track.push_back(*p);
+      }
+    }
+  }
+  std::optional<vg::GeoReference> site_geo;
+  if (site && !has(argc, argv, "--no-gps")) {
+    site_geo = vg::site_geo_reference(site->dir(), site->visits());
+  }
+  std::size_t gps_used = 0;
+  std::optional<vg::GeoReference> run_geo;
 
   std::ofstream csv;
   if (const auto out = option(argc, argv, "--csv")) {
     csv.open(*out);
-    csv << "seconds,landmark,ok,matches,inliers,cells,rms_px,error_m,error_deg,in_view,site_yaw_deg,site_x,site_y,site_z,why\n";
+    csv << "seconds,landmark,ok,matches,inliers,cells,rms_px,error_m,error_deg,in_view,site_yaw_deg,site_x,site_y,site_z,"
+           "fix_yaw_deg,fix_x,fix_y,fix_z,camera_x,camera_y,camera_z,run_heading_deg,run_heading_sigma_deg,"
+           "finder_clear,finder_vetoed,height_spread,why\n";
   }
   struct Tally {
     int views = 0, ok = 0, right = 0, near = 0, wrong = 0, judged = 0, facing = 0, ok_facing = 0;
@@ -206,6 +249,26 @@ int locate(int argc, char** argv) {
     ++views;
     ms += fx.last_inference_ms();
     const auto& v = rv.view;
+    {
+      std::size_t n = 0;
+      while (n < gps.size() && gps[n].timestamp <= v.time) {
+        ++n;
+      }
+      if (n != gps_used) {
+        gps_used = n;
+        std::vector<vg::GpsFix> so_far(gps.begin(), gps.begin() + static_cast<std::ptrdiff_t>(n));
+        std::vector<vg::PoseStamped> poses;
+        for (const auto& p : track) {
+          if (p.timestamp <= v.time) {
+            poses.push_back(p);
+          }
+        }
+        run_geo = vg::estimate_geo_reference(so_far, poses);
+        if (run_geo && site_geo) {
+          finder.set_heading(vg::heading_from_gps(*run_geo, *site_geo));
+        }
+      }
+    }
     const Eigen::Vector3d at = v.world_from_camera.translation();
     for (const auto& l : landmarks) {
       const auto fix = vg::locate(l, v, options);
@@ -274,11 +337,28 @@ int locate(int argc, char** argv) {
             << (placed_by_fix ? at_site.yaw * 180.0 / 3.14159265358979323846 : NAN) << ','
             << (placed_by_fix ? at_site.translation.x() : NAN) << ','
             << (placed_by_fix ? at_site.translation.y() : NAN) << ','
-            << (placed_by_fix ? at_site.translation.z() : NAN) << ',' << fix.why << '\n';
+            << (placed_by_fix ? at_site.translation.z() : NAN) << ',';
+        if (fix.ok) {
+          csv << fix.view_from_landmark.yaw * 180.0 / 3.14159265358979323846 << ','
+              << fix.view_from_landmark.translation.x() << ',' << fix.view_from_landmark.translation.y()
+              << ',' << fix.view_from_landmark.translation.z() << ',';
+        } else {
+          csv << "nan,nan,nan,nan,";
+        }
+        csv << at.x() << ',' << at.y() << ',' << at.z() << ','
+            << (run_geo ? run_geo->heading * 180.0 / 3.14159265358979323846 : NAN) << ','
+            << (run_geo ? run_geo->heading_sigma * 180.0 / 3.14159265358979323846 : NAN) << ','
+            << (finder.state().clear ? 1 : 0) << ',' << finder.state().vetoed << ','
+            << fix.height_spread << ',' << fix.why << '\n';
       }
     }
     if (!placed.empty()) {
+      const int replaced_before = finder.state().replaced;
       const auto& state = finder.add(v);
+      if (state.replaced != replaced_before) {
+        std::cout << "finder: replaced the placement at " << std::fixed << std::setprecision(1)
+                  << rv.seconds << " s\n";
+      }
       if (state.clear && !clear_at) {
         clear_at = rv.seconds;
         if (site_from_view) {
@@ -311,6 +391,8 @@ int locate(int argc, char** argv) {
     } else {
       std::cout << "finder: never clear\n";
     }
+    std::cout << "finder: " << finder.state().vetoed << " fixes vetoed by the GPS heading, "
+              << finder.state().replaced << " placements replaced\n";
   }
   return 0;
 }

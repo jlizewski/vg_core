@@ -5,7 +5,7 @@ plan. Kept current as work lands; the long view is in
 [docs/roadmap.md](docs/roadmap.md), the plan behind it in
 [docs/design/guided-mapping.md](docs/design/guided-mapping.md#rollout).
 
-Updated: 2026-12-07
+Updated: 2026-12-15
 
 ## For Jacob
 
@@ -218,6 +218,21 @@ structure stations add more landmarks as they trace walls.
 - [ ] L5's rest (uniqueness against the site's other keyframes, GPS to pick
       among many landmarks) and L6 (markers), once there are landmarks to
       try them on.
+- [x] ~~The finder on return visits~~ (2026-12-15, branch
+      `landmarks/return-visits`, C API 14): experiment 4's four changes
+      checked on the reloc truth set (`vg_ws/reports`, experiment 5). On by
+      default: fixes whose fitting matches all lie on one flat surface are
+      dropped (the yard7 patio look-alike), and fixes far off the run's GPS
+      heading are vetoed (`vg_landmark_finder_add_gps`). Built but off:
+      the flat-surface mask, agreement within a time window, and
+      re-acquisition (each added near misses or churn).
+- [ ] **vg_flutter**: feed the finder the run's GPS fixes
+      (`vg_landmark_finder_add_gps`, C API 14) so the heading veto works on
+      the phone.
+- [ ] Flat fixes back in once the GPS heading is known to about 15°: the
+      flat-match test costs yard9's walk 18 s (its patio fixes were right).
+- [ ] Recall: a third of the truth set's trials were never placed against
+      landmarks cut every 10 s from the other days; find out why.
 
 ## Next: stage 5, relocalization (planning)
 

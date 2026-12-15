@@ -60,15 +60,10 @@ struct RelocalizationConfig {
   double max_outside_ratio = 0.9;
 };
 
-// Which way the walk's world is turned in the site, from the compass: the
-// site-from-world yaw and its 1-sigma (radians). Narrows the heading search
-// to within RegistrationConfig::prior_sigmas of it, and weighs the fits, as a
-// GPS heading would; it replaces the GPS heading, which is far less sure over
-// a short walk.
-struct HeadingPrior {
-  double yaw = 0.0;
-  double sigma = 0.0;
-};
+// A HeadingPrior (geo_reference.hpp) from the compass narrows the heading
+// search to within RegistrationConfig::prior_sigmas of it, and weighs the
+// fits, as a GPS heading would; it replaces the GPS heading, which is far
+// less sure over a short walk.
 
 // Where the walker was when the walk began, in the site, to within radius
 // meters (a kick-starter: the user's tap on the site's map, near GPS's

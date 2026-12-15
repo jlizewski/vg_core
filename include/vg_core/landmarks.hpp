@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 
+#include "vg_core/geo_reference.hpp"
 #include "vg_core/registration.hpp"
 #include "vg_core/segmentation.hpp"
 #include "vg_core/sensor_data.hpp"
@@ -112,6 +113,13 @@ struct LiftOptions {
   // (as ARCore's 16:9 depth does a 4:3 CPU image), rather than the depth's
   // recorded intrinsics (the camera's, stretched to it).
   bool depth_center_crop = false;
+  // Points on near-horizontal surfaces (the surface's normal, from the depth
+  // around the point, within about 37 degrees of up at 0.8: |normal . up|
+  // above this) get none. Off (1) by default: on the relocalization truth
+  // set it lost a fifth of the right fixes (steps, deck edges and paving
+  // seen at an angle place views well), and LocateOptions::
+  // min_height_spread catches what it was for (experiment 5, 2026-12-15).
+  double max_surface_up = 1.0;
 };
 
 // The view of a frame: its features lifted with depth (depth.labels where
@@ -179,6 +187,14 @@ struct LocateOptions {
   int min_inliers = 30;
   int min_cells = 4;
   double min_inlier_ratio = 0.2;
+  // The fitting matches' points must spread this much in height (m, 10th to
+  // 90th percentile): matches all on one flat surface (paving, decking seen
+  // from above) fix the heading by its pattern alone, which may repeat
+  // turned 90 or 180 degrees. yard7's patio matched yard10's 180 degrees off
+  // with 71-86 fitting matches spread 4-6 cm; on the relocalization truth
+  // set 3% of fixes spread under 0.2 m and leaving them out changed no
+  // trial's placement (experiment 5, 2026-12-15).
+  double min_height_spread = 0.2;
   std::uint32_t seed = 1;
 };
 
@@ -191,6 +207,7 @@ struct LandmarkFix {
   int inliers = 0;
   int cells = 0;
   double rms_px = 0.0;
+  double height_spread = 0.0;  // Of the fitting matches' points (m).
   int keyframe = -1;  // The keyframe with the most matches.
   std::string why;    // Why not ok.
 };
@@ -276,13 +293,34 @@ void add_look(Landmark& landmark, const LandmarkView& view, const LandmarkFix& f
 // Places a run in the site from landmarks, once views agree.
 struct FinderOptions {
   LocateOptions locate;
-  // Clear once this many fixes in a row agree: within this distance at the
-  // camera and this turn.
+  // Clear once this many fixes agree: within this distance at the camera and
+  // this turn.
   int agree = 3;
   double agree_m = 0.3;
   double agree_deg = 2.0;
-  // Fixes older than this many tries don't count toward agreement.
+  // Which fixes count toward agreement. With window_s > 0: every fix of the
+  // last window_s seconds (by the views' times), in a row or not: the AR
+  // session ties fixes far apart in time together, so a walk that sees the
+  // site's structures only now and then is placed too (yard7's ground fill
+  // in yard10, 2026-12-14). With window_s 0, the default: fixes in a row, of
+  // the last `window` tries. On the truth set, "2 within 60 s" placed 5 more
+  // of 39 trials but mostly near misses, and no window beat the default.
+  double window_s = 0.0;
   int window = 5;
+  // The heading veto (set_heading): a fix turned more than this from the
+  // heading, or than heading_sigmas of its 1-sigma if that's more, is
+  // dropped, never counted. It can't make a placement clear, only refuse
+  // one far off it: walls, paving and siding alike round a house place
+  // views 90 or 180 degrees off.
+  double veto_deg = 30.0;
+  double heading_sigmas = 3.0;
+  // Once clear: when this many fixes of the window agree with each other
+  // and none with the placement, they replace it (the AR session drifted,
+  // or the first placement was wrong). 0: never, the default: on the truth
+  // set it cut the time placed wrongly but sometimes swapped a good
+  // placement for a worse one, and a rigid truth can't tell drift followed
+  // from a mistake (experiment 5).
+  int replace_after = 0;
 };
 
 class LandmarkFinder {
@@ -299,26 +337,43 @@ class LandmarkFinder {
     int agreeing = 0;
     std::string landmark;  // Of the last fix.
     LandmarkFix last;
+    int vetoed = 0;         // Fixes dropped by the heading veto, so far.
+    bool last_vetoed = false;
+    int replaced = 0;       // Times a clear placement was replaced.
+    bool moved = false;     // This try replaced it.
   };
 
   explicit LandmarkFinder(std::vector<Placed> landmarks, FinderOptions options = {});
 
   const State& add(const LandmarkView& view);
   const State& state() const { return state_; }
+  // The site-from-world yaw the run's world should have, and its 1-sigma
+  // (radians): from GPS (heading_from_gps) or a compass. Empty: no veto.
+  void set_heading(const std::optional<HeadingPrior>& heading) { heading_ = heading; }
+  const std::optional<HeadingPrior>& heading() const { return heading_; }
   void reset();
   const std::vector<Placed>& landmarks() const { return landmarks_; }
+  const FinderOptions& options() const { return options_; }
 
  private:
   struct Recent {
     int try_index = 0;
+    Timestamp time = 0;
     MapTransform site_from_world;
   };
+  bool agree(const MapTransform& a, const MapTransform& b, const Eigen::Vector3d& at) const;
   std::vector<Placed> landmarks_;
   FinderOptions options_;
   State state_;
   std::vector<Recent> recent_;
+  std::optional<HeadingPrior> heading_;
   std::size_t next_ = 0;  // Which landmark to try first.
 };
+
+// The site-from-world yaw of a run's world from GPS: its heading on the Earth
+// (estimate_geo_reference over its fixes so far) against the site's
+// (site_geo_reference), with both uncertainties. Empty when either has none.
+std::optional<HeadingPrior> heading_from_gps(const GeoReference& run, const GeoReference& site);
 
 // How far apart two placements of a world put a point (m) and how far they
 // turn (degrees).

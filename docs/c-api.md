@@ -21,7 +21,7 @@ over the C++ library. Decision: [D11](decisions.md#d11-a-c-api-for-the-app-bindi
 | Live guidance | `vg_live_guidance_*` | Holes closing as the phone sees them during a ground fill, and where to go next |
 | Relocalization | `vg_relocalizer_*`, `vg_site_place_tracking_frame`, `vg_site_overlay_open_placed`, `vg_site_make_localizability` | Placing a new run in the site while it walks: the live map tried against the site every few meters, the candidate shown over the camera, the placement kept for the session (API version 3) |
 | Site overlay | `vg_site_overlay_*` | The site's boundary and ground states placed in the running AR session's world, to draw over the camera (API version 3) |
-| Landmarks | `vg_landmark_*`, `vg_site_add_landmark`, `vg_site_landmarks`, `vg_site_remove_landmark` | Something fixed, captured as keyframes with 3D points, that places a later run in seconds ([design/landmarks.md](design/landmarks.md)): the feature model (XFeat, ONNX), a capture's live meter, a landmark made from a recording (a landmark step or a structure station) and kept with the site, the site's landmarks, and the finder (clear once views agree; accepting places the run and adds a look). The model runs on ONNX Runtime where it's built in: the desktop, and Android (`VG_CORE_BUILD_ONNX`) (API version 11) |
+| Landmarks | `vg_landmark_*`, `vg_site_add_landmark`, `vg_site_landmarks`, `vg_site_remove_landmark` | Something fixed, captured as keyframes with 3D points, that places a later run in seconds ([design/landmarks.md](design/landmarks.md)): the feature model (XFeat, ONNX), a capture's live meter, a landmark made from a recording (a landmark step or a structure station) and kept with the site, the site's landmarks, and the finder (clear once views agree; accepting places the run and adds a look; since API version 14, `vg_landmark_finder_add_gps` feeds it the run's GPS fixes, and fixes far off the run's GPS heading are vetoed). The model runs on ONNX Runtime where it's built in: the desktop, and Android (`VG_CORE_BUILD_ONNX`) (API version 11) |
 | Plant knowledge | `vg_knowledge_*` | A vg_data release: every taxon with what it needs (season, frost class, light, days to harvest, spacing), what each figure rests on, and the sources it cites (API version 10) |
 | Garden | `vg_garden_*` | The garden's places (beds, containers, borders) in the site frame: list, add, change, end, and a place's summary over the site's layers: sun by month with its spread, class and how well it's mapped, the sky view, the ground, a raised bed's rim, the slope, the data's age (API version 8) |
 | Structures | `vg_structures_*` | A site's walls and fences, each 0.5 m stretch with its height and where it came from (`VG_STRETCH_*`: traced, depth, edited, unknown, and carved since API version 12: from rays passing over the wall), traced live at a structure station or on a wall walk (`VG_SESSION_WALL_WALK`, API version 13), and the stations to stand at (API version 5) |
@@ -85,7 +85,8 @@ recording's session info (`vg_session_*`), and live guidance
 (`vg_canopy_station_*`), version 7 (2026-12-06) the skyline station
 (`vg_skyline_station_*`), version 8 (2026-12-07) the garden (`vg_garden_*`), version 9
 (2026-12-07) `vg_site_tracking_frame_placement`, version 10 (2026-12-07) plant
-knowledge (`vg_knowledge_*`).
+knowledge (`vg_knowledge_*`), version 14 (2026-12-15)
+`vg_landmark_finder_add_gps`.
 
 ## Examples
 

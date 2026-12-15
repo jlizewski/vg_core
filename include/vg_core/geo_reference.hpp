@@ -33,6 +33,13 @@ struct GeoReference {
   Eigen::Vector3d enu_from_world(const Eigen::Vector3d& world) const;
 };
 
+// Which way a run's world is turned in a site: the site-from-world yaw and
+// its 1-sigma (radians), from the compass or GPS.
+struct HeadingPrior {
+  double yaw = 0.0;
+  double sigma = 0.0;
+};
+
 struct GeoReferenceConfig {
   // A fix is used for the heading only if poses exist within this time of it
   // on both sides, in nanoseconds.

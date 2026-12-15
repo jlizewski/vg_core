@@ -23,6 +23,9 @@ struct ViewSampling {
   double every = 0.0;
   LiftOptions lift;
   bool keep_jpeg = true;
+  // Only depth images with labels (a recording labeled on the PC with
+  // vg_segment --every N labels only some).
+  bool labeled_only = false;
 };
 
 struct RecordingView {
