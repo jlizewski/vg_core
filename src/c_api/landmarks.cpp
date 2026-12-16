@@ -335,6 +335,8 @@ vg_status vg_landmark_finder_add(vg_landmark_finder* finder, vg_landmark_extract
       out->locate_ms = locate_ms;
       copy_text(out->landmark, s.landmark);
       copy_text(out->why, s.last.ok ? std::string() : s.last.why);
+      out->pooled_views = s.pooled_views;
+      out->own_inliers = s.last.last_view_inliers;
     }
   });
 }

@@ -11,10 +11,11 @@
 //       [--min-inliers N] [--min-cells N] [--min-ratio R] [--cosine C]
 //       [--keyframes N] [--share S] [--all-classes] [--agree N]
 //       [--window-s S] [--replace-after N] [--veto-deg D] [--no-gps]
-//       [--pool-s S]
-//     Places each view of the recording against each landmark (with
-//     --pool-s, each view with the views of the S seconds before it, their
-//     matches in one fit: locate_pooled). With --site,
+//       [--pool-s S] [--pool-own N]
+//     Places each view of the recording against each landmark (by default
+//     each view with the views of the --pool-s seconds before it, 6, their
+//     matches in one fit, at least --pool-own of them its own, 0: the
+//     finder's pooling; --pool-s 0: each view alone). With --site,
 //     each fix is judged against where the site places both recordings
 //     (their tracking frames): right within 0.5 m and 3 degrees at the
 //     camera, wrong beyond 1 m or 5. Also runs the finder (fixes agreeing
@@ -202,6 +203,9 @@ int locate(int argc, char** argv) {
   finder_options.replace_after =
       static_cast<int>(number(argc, argv, "--replace-after", finder_options.replace_after));
   finder_options.veto_deg = number(argc, argv, "--veto-deg", finder_options.veto_deg);
+  finder_options.pool_s = number(argc, argv, "--pool-s", finder_options.pool_s);
+  finder_options.pool_own_inliers =
+      static_cast<int>(number(argc, argv, "--pool-own", finder_options.pool_own_inliers));
   vg::LandmarkFinder finder(placed, finder_options);
 
   // The recording's GPS and poses, for its heading as known at each view
@@ -230,7 +234,7 @@ int locate(int argc, char** argv) {
     csv.open(*out);
     csv << "seconds,landmark,ok,matches,inliers,cells,rms_px,error_m,error_deg,in_view,site_yaw_deg,site_x,site_y,site_z,"
            "fix_yaw_deg,fix_x,fix_y,fix_z,camera_x,camera_y,camera_z,run_heading_deg,run_heading_sigma_deg,"
-           "finder_clear,finder_vetoed,height_spread,pooled_views,why\n";
+           "finder_clear,finder_vetoed,height_spread,pooled_views,own_inliers,why\n";
   }
   struct Tally {
     int views = 0, ok = 0, right = 0, near = 0, wrong = 0, judged = 0, facing = 0, ok_facing = 0;
@@ -249,7 +253,7 @@ int locate(int argc, char** argv) {
   int views = 0;
   // --pool-s: the views of the last S seconds, with their matches against
   // each landmark.
-  const double pool_s = number(argc, argv, "--pool-s", 0.0);
+  const double pool_s = finder_options.pool_s;
   struct Pooled {
     double seconds;
     vg::LandmarkView view;
@@ -309,6 +313,12 @@ int locate(int argc, char** argv) {
         }
         pooled = static_cast<int>(pv.size());
         fix = vg::locate_pooled(pv, pm, options);
+        // As the finder: the view's own matches must fit too.
+        if (fix.ok && pooled > 1 && fix.last_view_inliers < finder_options.pool_own_inliers) {
+          fix.ok = false;
+          fix.why = "the view's own fitting matches are few (" +
+                    std::to_string(fix.last_view_inliers) + ")";
+        }
       } else {
         fix = vg::locate(l, v, options);
       }
@@ -389,7 +399,7 @@ int locate(int argc, char** argv) {
             << (run_geo ? run_geo->heading * 180.0 / 3.14159265358979323846 : NAN) << ','
             << (run_geo ? run_geo->heading_sigma * 180.0 / 3.14159265358979323846 : NAN) << ','
             << (finder.state().clear ? 1 : 0) << ',' << finder.state().vetoed << ','
-            << fix.height_spread << ',' << pooled << ',' << fix.why << '\n';
+            << fix.height_spread << ',' << pooled << ',' << fix.last_view_inliers << ',' << fix.why << '\n';
       }
     }
     if (!placed.empty()) {
