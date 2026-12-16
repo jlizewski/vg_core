@@ -25,6 +25,7 @@
 #include <Eigen/Geometry>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <limits>
 #include <memory>
@@ -209,6 +210,8 @@ struct LandmarkFix {
   double rms_px = 0.0;
   double height_spread = 0.0;  // Of the fitting matches' points (m).
   int keyframe = -1;  // The keyframe with the most matches.
+  // Fitting matches of the last view (locate_pooled; locate: all of them).
+  int last_view_inliers = 0;
   std::string why;    // Why not ok.
 };
 
@@ -348,6 +351,25 @@ struct FinderOptions {
   // placement for a worse one, and a rigid truth can't tell drift followed
   // from a mistake (experiment 5).
   int replace_after = 0;
+  // Each view's matches are fitted together with those of the views of the
+  // pool_s seconds before it (the AR session puts them in one world;
+  // locate_pooled): a view that sees a few of a landmark's features places
+  // with its neighbours' help. Earlier views join only with matches to the
+  // same landmark; at most pool_views of them, the newest. 0: each view
+  // alone. On the truth set 6 s placed 31 of 36 trials (alone: 23), right
+  // sooner (median 14 s, alone 35 s), with one near miss wrong as alone
+  // (experiment 6); 3 s placed as many but 4 wrongly.
+  double pool_s = 6.0;
+  int pool_views = 30;
+  // A pooled fix counts only if this many of its fitting matches are the
+  // try's own view's. 0, the default: a view of lawn after one of the wall
+  // fixes again on the wall view's matches (half the truth set's pooled
+  // fixes have none of their own), but each such fix is refitted with the
+  // views since and must still pass, so agreeing ones say the walk since
+  // hasn't contradicted it. Counted, the truth set's numbers above; asked
+  // for 5-15 own, 26 placed, 17 right, 2 wrong, 32 s: hardly better than
+  // alone (the finder PR, 2026-12-16).
+  int pool_own_inliers = 0;
 };
 
 class LandmarkFinder {
@@ -368,6 +390,7 @@ class LandmarkFinder {
     bool last_vetoed = false;
     int replaced = 0;       // Times a clear placement was replaced.
     bool moved = false;     // This try replaced it.
+    int pooled_views = 0;   // Views in the last try's fit (1: alone).
   };
 
   explicit LandmarkFinder(std::vector<Placed> landmarks, FinderOptions options = {});
@@ -388,11 +411,18 @@ class LandmarkFinder {
     Timestamp time = 0;
     MapTransform site_from_world;
   };
+  struct Pooled {
+    LandmarkView view;
+    // Per landmark, once tried.
+    std::vector<std::optional<LandmarkMatches>> matches;
+  };
   bool agree(const MapTransform& a, const MapTransform& b, const Eigen::Vector3d& at) const;
+  LandmarkFix try_landmark(std::size_t landmark);
   std::vector<Placed> landmarks_;
   FinderOptions options_;
   State state_;
   std::vector<Recent> recent_;
+  std::deque<Pooled> pool_;  // The current view last.
   std::optional<HeadingPrior> heading_;
   std::size_t next_ = 0;  // Which landmark to try first.
 };

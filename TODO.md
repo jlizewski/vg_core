@@ -238,8 +238,17 @@ structure stations add more landmarks as they trace walls.
       31 of 36 placed (was 23), 19 right, 1 wrong (a 1.18 m near miss),
       median 14 s to a right placement (was 35 s). Image retrieval alone
       (DINOv2) is too coarse to place a run (2.1 m / 21 degrees a view).
-- [ ] Pooled fits in `LandmarkFinder` and the C API (6 s window), then
-      the phone.
+- [x] ~~Pooled fits in `LandmarkFinder` and the C API~~ (2026-12-16,
+      branch `landmarks/finder-pooling`, C API 15): `FinderOptions::pool_s`
+      6 s; `pooled_views`, `own_inliers` in the finder state. Half the
+      pooled fixes are echoes of an earlier view (none of their own
+      matches); counting them is what places 31 of 36, so they count
+      (`pool_own_inliers` 0).
+- [ ] **vg_flutter**: C API 15 (the finder state's layout); log
+      `pooled_views` and `own_inliers` with the `VgLandmark` lines.
+- [ ] Check the C++ finder end to end on the truth set (the numbers are
+      the Python replay's; the finder takes the first landmark that fixes,
+      the replay the one with most fitting matches).
 - [ ] Guidance to look up at structures when a run's views show mostly
       ground; retrieval as a prior (which landmarks to try, rough heading)
       if needed.

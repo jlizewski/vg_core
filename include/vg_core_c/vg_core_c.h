@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 14
+#define VG_C_API_VERSION 15
 
 typedef int32_t vg_status;
 enum {
@@ -1269,13 +1269,18 @@ typedef struct vg_landmark_finder_state {
   double locate_ms;
   char landmark[64];           /* the landmark of the last fix */
   char why[160];               /* why the last try didn't fix */
+  /* API version 15: each try fits its view's matches with those of the
+   * views of the 6 s before it (the AR session puts them in one world). */
+  int32_t pooled_views;        /* views in the last try's fit (1: alone) */
+  int32_t own_inliers;         /* of its fitting matches, its own view's */
 } vg_landmark_finder_state;
 
 /* Loads the site's placed landmarks; VG_ERROR_FAILED if it has none. */
 VG_API vg_status vg_landmark_finder_open(const char* site_dir, vg_landmark_finder** out);
 VG_API void vg_landmark_finder_free(vg_landmark_finder* finder);
 /* One frame of the run (a fraction of a second: off the UI thread, a few
- * times a second). */
+ * times a second). Since API version 15 the finder keeps the views of the
+ * last 6 s (their features, a few MB) to fit them together. */
 VG_API vg_status vg_landmark_finder_add(vg_landmark_finder* finder,
                                         vg_landmark_extractor* extractor,
                                         const vg_landmark_frame* frame,

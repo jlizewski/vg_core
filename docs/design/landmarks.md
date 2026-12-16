@@ -344,7 +344,18 @@ together; `locate()` is now the two in turn, its output unchanged.
 Pooling 6 s roughly doubles the views that give a fix and places a right
 placement much sooner; its one wrong placement is a near miss (1.18 m).
 It doesn't help walks that look at the ground (20261204-122552 still gives
-no fix). Not yet in `LandmarkFinder` or the C API.
+no fix).
+
+In `LandmarkFinder` (`FinderOptions::pool_s`, default 6 s; C API 15)
+since 2026-12-16. Building it found that half the pooled fixes (1,341 of
+2,709) have no fitting matches of their own view: a view of lawn right
+after one of the wall fixes again on the wall's matches. The numbers above
+count those. Such a fix is refitted with the views since and must still
+pass, so it says the walk hasn't contradicted the fix, and on the truth
+set it behaves so: a single fix placing (no agreement) is wrong 4 times,
+2 agreeing 6, but 3 pooled agreeing once. Asking each fix for 5-15
+fitting matches of its own (`pool_own_inliers`) loses most of the gain
+(26 placed, 17 right, 2 wrong, 32 s), so it's off by default.
 
 **Retrieval** (DINOv2 global descriptors, pose of the best match from
 other days, fused over the walk by a 4-DoF fit to the ARCore track) is a

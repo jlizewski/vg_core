@@ -691,6 +691,7 @@ LandmarkFix locate_pooled(const std::vector<const LandmarkView*>& views,
     const double e = pool.error(t, m);
     if (e <= pool.threshold[m.view]) {
       ++n;
+      fix.last_view_inliers += m.view + 1 == views.size() ? 1 : 0;
       sum += e * e;
       heights.push_back(m.point.z());
       const auto& f = views[m.view]->features;
@@ -964,6 +965,31 @@ LandmarkFinder::LandmarkFinder(std::vector<Placed> landmarks, FinderOptions opti
 void LandmarkFinder::reset() {
   state_ = State{};
   recent_.clear();
+  pool_.clear();
+}
+
+LandmarkFix LandmarkFinder::try_landmark(std::size_t landmark) {
+  const auto& l = landmarks_[landmark].landmark;
+  std::vector<const LandmarkView*> views;
+  std::vector<const LandmarkMatches*> matches;
+  for (std::size_t i = 0; i < pool_.size(); ++i) {
+    auto& m = pool_[i].matches[landmark];
+    if (!m) {
+      m = match_landmark(l, pool_[i].view, options_.locate);
+    }
+    // The current view, and the earlier ones with matches.
+    if (i + 1 == pool_.size() || !m->matches.empty()) {
+      views.push_back(&pool_[i].view);
+      matches.push_back(&*m);
+    }
+  }
+  state_.pooled_views = static_cast<int>(views.size());
+  auto fix = locate_pooled(views, matches, options_.locate);
+  if (fix.ok && views.size() > 1 && fix.last_view_inliers < options_.pool_own_inliers) {
+    fix.ok = false;
+    fix.why = "the view's own fitting matches are few (" + std::to_string(fix.last_view_inliers) + ")";
+  }
+  return fix;
 }
 
 bool LandmarkFinder::agree(const MapTransform& a, const MapTransform& b,
@@ -976,15 +1002,26 @@ const LandmarkFinder::State& LandmarkFinder::add(const LandmarkView& view) {
   ++state_.tries;
   state_.last_vetoed = false;
   state_.moved = false;
+  state_.pooled_views = 0;
   if (landmarks_.empty()) {
     return state_;
   }
+  // The pool: this view and those of the pool_s seconds before it.
+  const auto pool_ns = static_cast<Timestamp>(std::max(options_.pool_s, 0.0) * 1e9);
+  if (options_.pool_s <= 0.0) {
+    pool_.clear();
+  }
+  while (!pool_.empty() && (pool_.front().view.time < view.time - pool_ns ||
+                            static_cast<int>(pool_.size()) > std::max(options_.pool_views, 0))) {
+    pool_.pop_front();
+  }
+  pool_.push_back({view, std::vector<std::optional<LandmarkMatches>>(landmarks_.size())});
   std::optional<LandmarkFix> found;
   std::size_t which = 0;
   LandmarkFix best_failed;
   for (std::size_t n = 0; n < landmarks_.size(); ++n) {
     const std::size_t i = (next_ + n) % landmarks_.size();
-    auto fix = locate(landmarks_[i].landmark, view, options_.locate);
+    auto fix = try_landmark(i);
     if (fix.ok) {
       found = fix;
       which = i;

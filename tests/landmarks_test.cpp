@@ -331,6 +331,7 @@ TEST(Landmarks, FinderAgreesOverTimeWithAWindowInSeconds) {
   FinderOptions sparse;
   sparse.agree = 2;
   sparse.window_s = 60.0;
+  sparse.pool_s = 0.0;  // Lawn views fix on nothing of their own.
   LandmarkFinder by_time({{f.landmark, f.site_from_landmark}}, sparse);
   FinderOptions by_tries_options = sparse;
   by_tries_options.window_s = 0.0;
@@ -390,6 +391,70 @@ TEST(Landmarks, FinderReplacesAPlacementFixesKeepDisagreeingWith) {
     keeps.add(f.view(10 + i, jumped, 20.0 + i));
   }
   EXPECT_EQ(keeps.state().replaced, 0);
+}
+
+TEST(Landmarks, FinderPoolsTheViewsOfTheLastSeconds) {
+  const FinderSetup f;
+  // A bar no single view clears.
+  FinderOptions options;
+  int most = 0;
+  for (int i = 0; i < 6; ++i) {
+    most = std::max(most, locate(f.landmark, f.view(i, f.other, i)).inliers);
+  }
+  options.locate.min_inliers = most + 20;
+  FinderOptions alone = options;
+  alone.pool_s = 0.0;
+  // Views 1 s apart: pooled, they place the run, at the right place.
+  LandmarkFinder pooled({{f.landmark, f.site_from_landmark}}, options);
+  LandmarkFinder single({{f.landmark, f.site_from_landmark}}, alone);
+  for (int i = 0; i < 6; ++i) {
+    pooled.add(f.view(i, f.other, i));
+    single.add(f.view(i, f.other, i));
+  }
+  ASSERT_TRUE(pooled.state().clear) << pooled.state().last.why;
+  EXPECT_GT(pooled.state().pooled_views, 1);
+  EXPECT_GT(pooled.state().last.inliers, most);
+  EXPECT_LT(placement_distance(pooled.state().site_from_world, f.expected(f.other), Eigen::Vector3d::Zero()), 0.05);
+  EXPECT_LT(placement_turn_deg(pooled.state().site_from_world, f.expected(f.other)), 0.2);
+  EXPECT_FALSE(single.state().has_fix);
+  EXPECT_EQ(single.state().pooled_views, 1);
+  // Views further apart than pool_s are each alone.
+  LandmarkFinder sparse({{f.landmark, f.site_from_landmark}}, options);
+  for (int i = 0; i < 6; ++i) {
+    sparse.add(f.view(i, f.other, 10.0 * i));
+  }
+  EXPECT_FALSE(sparse.state().has_fix);
+  EXPECT_EQ(sparse.state().pooled_views, 1);
+  // At most pool_views earlier views join.
+  options.pool_views = 2;
+  LandmarkFinder capped({{f.landmark, f.site_from_landmark}}, options);
+  for (int i = 0; i < 6; ++i) {
+    capped.add(f.view(i, f.other, 0.5 * i));
+  }
+  EXPECT_EQ(capped.state().pooled_views, 3);
+  // A view of something else right after: pooled, it fixes on the views
+  // before it; asked for its own fitting matches, it doesn't.
+  const Wall lawn(400, 99);
+  auto away = view_of(lawn, camera_at(0.0, 0.5), f.other);
+  away.time = static_cast<Timestamp>(5.5e9);
+  LandmarkFinder echo({{f.landmark, f.site_from_landmark}}, FinderOptions{});
+  FinderOptions own_options;
+  own_options.pool_own_inliers = 10;
+  LandmarkFinder own({{f.landmark, f.site_from_landmark}}, own_options);
+  for (auto* finder : {&echo, &own}) {
+    for (int i = 0; i < 5; ++i) {
+      finder->add(f.view(i, f.other, i));
+    }
+    finder->add(away);
+  }
+  EXPECT_TRUE(echo.state().last.ok);
+  EXPECT_EQ(echo.state().last.last_view_inliers, 0);
+  EXPECT_FALSE(own.state().last.ok);
+  EXPECT_NE(own.state().last.why.find("own"), std::string::npos) << own.state().last.why;
+  // reset() empties the pool.
+  pooled.reset();
+  pooled.add(f.view(0, f.other, 6.5));
+  EXPECT_EQ(pooled.state().pooled_views, 1);
 }
 
 TEST(Landmarks, HeadingFromGpsIsTheRunsAgainstTheSites) {
