@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 13
+#define VG_C_API_VERSION 14
 
 typedef int32_t vg_status;
 enum {
@@ -1280,6 +1280,10 @@ VG_API vg_status vg_landmark_finder_add(vg_landmark_finder* finder,
                                         vg_landmark_extractor* extractor,
                                         const vg_landmark_frame* frame,
                                         vg_landmark_finder_state* out);
+/* A GPS fix of the run, on the same clock as its frames (API version 14).
+ * Once the run's GPS heading is sure enough, fixes far off it are dropped
+ * (why: "vetoed: ..."); it never makes a placement clear on its own. */
+VG_API vg_status vg_landmark_finder_add_gps(vg_landmark_finder* finder, const vg_gps_fix* fix);
 /* The user says the clear placement is wrong: the agreement starts over. */
 VG_API vg_status vg_landmark_finder_reject(vg_landmark_finder* finder);
 /* The user accepted the clear placement of the AR session tracking_frame:

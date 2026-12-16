@@ -1282,6 +1282,13 @@ TEST(CApi, LandmarksOfASite) {
   EXPECT_EQ(vg_landmark_finder_accept(finder, utf8(site).c_str(), "frame-2", nullptr),
             VG_ERROR_FAILED);
   EXPECT_EQ(vg_landmark_finder_reject(finder), VG_OK);
+  // GPS fixes are taken (the veto waits for a heading sure enough).
+  vg_gps_fix gps{};
+  gps.timestamp_ns = 1'000'000'000;
+  gps.latitude = 40.5;
+  gps.longitude = -79.8;
+  EXPECT_EQ(vg_landmark_finder_add_gps(finder, &gps), VG_OK);
+  EXPECT_EQ(vg_landmark_finder_add_gps(finder, nullptr), VG_ERROR_INVALID_ARGUMENT);
   vg_landmark_finder_free(finder);
 
   EXPECT_EQ(vg_site_remove_landmark(utf8(site).c_str(), "lm-1"), VG_OK);

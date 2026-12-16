@@ -46,6 +46,12 @@ struct vg_landmark_finder {
   vg::LandmarkFix clear_fix;
   std::string clear_landmark;
   std::vector<std::uint8_t> clear_jpeg;  // Its camera image.
+  // The run's GPS heading so far, for the finder's veto: its fixes and
+  // camera track, against the site's heading on the Earth.
+  std::optional<vg::GeoReference> site_geo;
+  std::vector<vg::GpsFix> gps;
+  std::vector<vg::PoseStamped> track;
+  bool gps_changed = false;
 };
 
 namespace {
@@ -278,6 +284,7 @@ vg_status vg_landmark_finder_open(const char* site_dir, vg_landmark_finder** out
     });
     auto f = std::make_unique<vg_landmark_finder>();
     f->finder = std::make_unique<vg::LandmarkFinder>(std::move(placed));
+    f->site_geo = vg::site_geo_reference(dir, site.visits());
     *out = f.release();
   });
 }
@@ -291,6 +298,14 @@ vg_status vg_landmark_finder_add(vg_landmark_finder* finder, vg_landmark_extract
     require(extractor, "extractor");
     require(frame, "frame");
     auto view = view_of(*extractor, *frame);
+    finder->track.push_back({view.time, view.world_from_camera});
+    if (finder->gps_changed && finder->site_geo) {
+      // The heading as known now: unsure (no veto) over the first meters.
+      finder->gps_changed = false;
+      const auto run = vg::estimate_geo_reference(finder->gps, finder->track);
+      finder->finder->set_heading(run ? vg::heading_from_gps(*run, *finder->site_geo)
+                                      : std::nullopt);
+    }
     const bool was_clear = finder->finder->state().clear;
     const auto start = std::chrono::steady_clock::now();
     const auto& s = finder->finder->add(view);
@@ -321,6 +336,25 @@ vg_status vg_landmark_finder_add(vg_landmark_finder* finder, vg_landmark_extract
       copy_text(out->landmark, s.landmark);
       copy_text(out->why, s.last.ok ? std::string() : s.last.why);
     }
+  });
+}
+
+vg_status vg_landmark_finder_add_gps(vg_landmark_finder* finder, const vg_gps_fix* fix) {
+  return guard([&] {
+    require(finder, "finder");
+    require(fix, "fix");
+    vg::GpsFix gps;
+    gps.timestamp = fix->timestamp_ns;
+    gps.latitude = fix->latitude;
+    gps.longitude = fix->longitude;
+    gps.altitude = fix->altitude;
+    for (int r = 0; r < 3; ++r) {
+      for (int c = 0; c < 3; ++c) {
+        gps.position_covariance(r, c) = fix->position_covariance[r * 3 + c];
+      }
+    }
+    finder->gps.push_back(gps);
+    finder->gps_changed = true;
   });
 }
 

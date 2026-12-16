@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <random>
 
 #include "vg_core/semantics.hpp"
@@ -187,6 +188,14 @@ TEST(Landmarks, LocatesAViewOfAnotherRun) {
   EXPECT_LT((fix.view_from_landmark.translation - other.translation).norm(), 0.01);
   EXPECT_GE(fix.inliers, 30);
   EXPECT_GE(fix.cells, 4);
+  // The wall's fitting points spread over its height...
+  EXPECT_GT(fix.height_spread, LocateOptions{}.min_height_spread);
+  // ...matches spread less than asked are all on one flat surface: dropped.
+  LocateOptions flat;
+  flat.min_height_spread = fix.height_spread + 0.1;
+  const auto dropped = locate(l, v, flat);
+  EXPECT_FALSE(dropped.ok);
+  EXPECT_NE(dropped.why.find("flat"), std::string::npos) << dropped.why;
 
   // A view of something else matches nothing.
   const Wall elsewhere(400, 99);
@@ -221,6 +230,142 @@ TEST(Landmarks, FinderIsClearOnceFixesAgree) {
   EXPECT_LT(placement_turn_deg(s.site_from_world, expected), 0.1);
   finder.reset();
   EXPECT_FALSE(finder.state().clear);
+}
+
+// The finder of FinderIsClearOnceFixesAgree's setup, and where it should
+// place the run.
+struct FinderSetup {
+  Wall wall;
+  Landmark landmark;
+  MapTransform site_from_landmark, other;
+  FinderSetup() : landmark(captured(wall)) {
+    site_from_landmark.yaw = -0.4;
+    site_from_landmark.translation = Eigen::Vector3d(5.0, 2.0, 0.0);
+    other.yaw = 1.2;
+    other.translation = Eigen::Vector3d(-3.0, 4.0, 0.2);
+  }
+  MapTransform expected(const MapTransform& world_from_wall) const {
+    return site_from_landmark.after(world_from_wall.inverse());
+  }
+  LandmarkView view(int i, const MapTransform& world_from_wall, double seconds) const {
+    auto v = view_of(wall, camera_at(-0.3 + 0.1 * (i % 7), 0.6), world_from_wall, 0.2,
+                     static_cast<std::uint32_t>(40 + i));
+    v.time = static_cast<Timestamp>(seconds * 1e9);
+    return v;
+  }
+};
+
+TEST(Landmarks, FinderVetoesFixesFarOffTheHeading) {
+  const FinderSetup f;
+  const double yaw = f.expected(f.other).yaw;
+  LandmarkFinder finder({{f.landmark, f.site_from_landmark}});
+  // A heading turned 180 degrees from the truth (as a look-alike would be):
+  // every fix is dropped.
+  finder.set_heading(HeadingPrior{yaw + kPi, 5.0 * kPi / 180.0});
+  for (int i = 0; i < 4; ++i) {
+    finder.add(f.view(i, f.other, i));
+  }
+  EXPECT_FALSE(finder.state().clear);
+  EXPECT_EQ(finder.state().vetoed, 4);
+  EXPECT_TRUE(finder.state().last_vetoed);
+  EXPECT_NE(finder.state().last.why.find("vetoed"), std::string::npos);
+  // A heading 20 degrees off, within the veto: placed.
+  finder.reset();
+  finder.set_heading(HeadingPrior{yaw + 20.0 * kPi / 180.0, 5.0 * kPi / 180.0});
+  for (int i = 0; i < 3; ++i) {
+    finder.add(f.view(i, f.other, i));
+  }
+  EXPECT_TRUE(finder.state().clear);
+  // An unsure heading (60 degrees, 1-sigma) widens the veto to 180: nothing
+  // is refused.
+  finder.reset();
+  finder.set_heading(HeadingPrior{yaw + kPi * 0.9, 60.0 * kPi / 180.0});
+  for (int i = 0; i < 3; ++i) {
+    finder.add(f.view(i, f.other, i));
+  }
+  EXPECT_TRUE(finder.state().clear);
+  EXPECT_EQ(finder.state().vetoed, 0);
+}
+
+TEST(Landmarks, FinderAgreesOverTimeWithAWindowInSeconds) {
+  const FinderSetup f;
+  FinderOptions sparse;
+  sparse.agree = 2;
+  sparse.window_s = 60.0;
+  LandmarkFinder by_time({{f.landmark, f.site_from_landmark}}, sparse);
+  FinderOptions by_tries_options = sparse;
+  by_tries_options.window_s = 0.0;
+  LandmarkFinder by_tries({{f.landmark, f.site_from_landmark}}, by_tries_options);
+  // A fix, ten views of lawn (no fix) over 30 s, then another fix.
+  const Wall lawn(400, 99);
+  for (auto* finder : {&by_time, &by_tries}) {
+    finder->add(f.view(0, f.other, 0.0));
+    for (int i = 0; i < 10; ++i) {
+      auto v = view_of(lawn, camera_at(0.0, 0.5), f.other);
+      v.time = static_cast<Timestamp>((1.0 + 3.0 * i) * 1e9);
+      finder->add(v);
+    }
+    finder->add(f.view(1, f.other, 32.0));
+  }
+  EXPECT_TRUE(by_time.state().clear);
+  EXPECT_EQ(by_time.state().agreeing, 2);
+  EXPECT_LT(placement_distance(by_time.state().site_from_world, f.expected(f.other), Eigen::Vector3d::Zero()), 0.05);
+  // Counted in tries, the first fix fell out of the window.
+  EXPECT_FALSE(by_tries.state().clear);
+}
+
+TEST(Landmarks, FinderReplacesAPlacementFixesKeepDisagreeingWith) {
+  const FinderSetup f;
+  FinderOptions options;
+  options.window_s = 10.0;
+  options.replace_after = 3;
+  LandmarkFinder finder({{f.landmark, f.site_from_landmark}}, options);
+  for (int i = 0; i < 3; ++i) {
+    finder.add(f.view(i, f.other, i));
+  }
+  ASSERT_TRUE(finder.state().clear);
+  // The run's world jumps (or the first placement was wrong): 2 m and 10
+  // degrees. Two fixes there don't yet outvote the placement...
+  MapTransform jumped = f.other;
+  jumped.yaw += 10.0 * kPi / 180.0;
+  jumped.translation += Eigen::Vector3d(2.0, 0.0, 0.0);
+  for (int i = 0; i < 2; ++i) {
+    finder.add(f.view(10 + i, jumped, 20.0 + i));
+  }
+  EXPECT_EQ(finder.state().replaced, 0);
+  EXPECT_LT(placement_distance(finder.state().site_from_world, f.expected(f.other), Eigen::Vector3d::Zero()), 0.05);
+  // ...a third does: it replaces the placement.
+  finder.add(f.view(12, jumped, 22.0));
+  EXPECT_EQ(finder.state().replaced, 1);
+  EXPECT_TRUE(finder.state().moved);
+  EXPECT_TRUE(finder.state().clear);
+  EXPECT_LT(placement_distance(finder.state().site_from_world, f.expected(jumped), Eigen::Vector3d::Zero()), 0.05);
+  // With replace_after 0, the default, it's kept.
+  options.replace_after = FinderOptions{}.replace_after;
+  ASSERT_EQ(options.replace_after, 0);
+  LandmarkFinder keeps({{f.landmark, f.site_from_landmark}}, options);
+  for (int i = 0; i < 3; ++i) {
+    keeps.add(f.view(i, f.other, i));
+  }
+  for (int i = 0; i < 4; ++i) {
+    keeps.add(f.view(10 + i, jumped, 20.0 + i));
+  }
+  EXPECT_EQ(keeps.state().replaced, 0);
+}
+
+TEST(Landmarks, HeadingFromGpsIsTheRunsAgainstTheSites) {
+  GeoReference run, site;
+  run.heading = 0.5;
+  run.heading_sigma = 0.03;
+  site.heading = 0.2;
+  site.heading_sigma = 0.04;
+  const auto h = heading_from_gps(run, site);
+  ASSERT_TRUE(h.has_value());
+  EXPECT_NEAR(h->yaw, 0.3, 1e-12);
+  EXPECT_NEAR(h->sigma, 0.05, 1e-12);
+  // The run's heading not yet observed: no prior.
+  run.heading_sigma = std::numeric_limits<double>::infinity();
+  EXPECT_FALSE(heading_from_gps(run, site).has_value());
 }
 
 TEST(Landmarks, AddingALookKeepsItInTheLandmarksWorld) {
@@ -322,6 +467,39 @@ TEST(Landmarks, MakeViewLiftsFeaturesWithDepth) {
   EXPECT_EQ(v.labels[1], kStructure);
   EXPECT_FALSE(v.has_point(2));
   EXPECT_EQ(v.structure_points(), 2u);
+}
+
+TEST(Landmarks, MakeViewSkipsPointsOnFlatSurfaces) {
+  // Paving 1.5 m below a camera looking straight down: a flat surface.
+  DepthFrame depth;
+  depth.intrinsics.width = 160;
+  depth.intrinsics.height = 120;
+  depth.intrinsics.fx = depth.intrinsics.fy = 115;
+  depth.intrinsics.cx = 79.5;
+  depth.intrinsics.cy = 59.5;
+  depth.depth.assign(160 * 120, 1.5f);
+  depth.labels.assign(160 * 120, kStructure);
+  ImageFeatures f;
+  f.width = 640;
+  f.height = 480;
+  f.points = {{319.5f, 239.5f}, {200.0f, 300.0f}};
+  f.scores.assign(2, 1.0f);
+  f.descriptors.assign(2 * kDescriptorSize, 0.125f);
+  Eigen::Isometry3d down = Eigen::Isometry3d::Identity();
+  down.linear().col(0) = Eigen::Vector3d(1, 0, 0);   // right: east
+  down.linear().col(1) = Eigen::Vector3d(0, -1, 0);  // down the image: south
+  down.linear().col(2) = Eigen::Vector3d(0, 0, -1);  // forward: down
+  down.translation() = Eigen::Vector3d(0, 0, 1.5);
+  LiftOptions skip;
+  skip.max_surface_up = 0.8;
+  const auto v = make_view(f, intrinsics(), &depth, down, 0, skip);
+  EXPECT_FALSE(v.has_point(0));
+  EXPECT_FALSE(v.has_point(1));
+  // Kept by default.
+  const auto kept = make_view(f, intrinsics(), &depth, down, 0);
+  ASSERT_TRUE(kept.has_point(0));
+  EXPECT_NEAR(kept.world[0].z(), 0.0, 1e-3);
+  // A wall seen level (MakeViewLiftsFeaturesWithDepth) keeps its points.
 }
 
 // A stand-in for the XFeat model: one keypoint peak, in output cell (3, 1)
