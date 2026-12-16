@@ -11,7 +11,10 @@
 //       [--min-inliers N] [--min-cells N] [--min-ratio R] [--cosine C]
 //       [--keyframes N] [--share S] [--all-classes] [--agree N]
 //       [--window-s S] [--replace-after N] [--veto-deg D] [--no-gps]
-//     Places each view of the recording against each landmark. With --site,
+//       [--pool-s S]
+//     Places each view of the recording against each landmark (with
+//     --pool-s, each view with the views of the S seconds before it, their
+//     matches in one fit: locate_pooled). With --site,
 //     each fix is judged against where the site places both recordings
 //     (their tracking frames): right within 0.5 m and 3 degrees at the
 //     camera, wrong beyond 1 m or 5. Also runs the finder (fixes agreeing
@@ -28,6 +31,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -226,7 +230,7 @@ int locate(int argc, char** argv) {
     csv.open(*out);
     csv << "seconds,landmark,ok,matches,inliers,cells,rms_px,error_m,error_deg,in_view,site_yaw_deg,site_x,site_y,site_z,"
            "fix_yaw_deg,fix_x,fix_y,fix_z,camera_x,camera_y,camera_z,run_heading_deg,run_heading_sigma_deg,"
-           "finder_clear,finder_vetoed,height_spread,why\n";
+           "finder_clear,finder_vetoed,height_spread,pooled_views,why\n";
   }
   struct Tally {
     int views = 0, ok = 0, right = 0, near = 0, wrong = 0, judged = 0, facing = 0, ok_facing = 0;
@@ -243,6 +247,15 @@ int locate(int argc, char** argv) {
   std::string clear_verdict;
   double ms = 0.0;
   int views = 0;
+  // --pool-s: the views of the last S seconds, with their matches against
+  // each landmark.
+  const double pool_s = number(argc, argv, "--pool-s", 0.0);
+  struct Pooled {
+    double seconds;
+    vg::LandmarkView view;
+    std::vector<vg::LandmarkMatches> matches;  // Per landmark.
+  };
+  std::deque<Pooled> pool;
   vg::io::ViewSampling s = sampling(argc, argv, 1.0);
   s.keep_jpeg = false;
   vg::io::for_each_landmark_view(args[1], fx, s, [&](vg::io::RecordingView&& rv) {
@@ -270,8 +283,35 @@ int locate(int argc, char** argv) {
       }
     }
     const Eigen::Vector3d at = v.world_from_camera.translation();
-    for (const auto& l : landmarks) {
-      const auto fix = vg::locate(l, v, options);
+    if (pool_s > 0.0) {
+      while (!pool.empty() && pool.front().seconds < rv.seconds - pool_s) {
+        pool.pop_front();
+      }
+      Pooled p{rv.seconds, v, {}};
+      for (const auto& l : landmarks) {
+        p.matches.push_back(vg::match_landmark(l, v, options));
+      }
+      pool.push_back(std::move(p));
+    }
+    for (std::size_t li = 0; li < landmarks.size(); ++li) {
+      const auto& l = landmarks[li];
+      vg::LandmarkFix fix;
+      int pooled = 1;
+      if (pool_s > 0.0) {
+        // The current view, and the earlier ones with matches.
+        std::vector<const vg::LandmarkView*> pv;
+        std::vector<const vg::LandmarkMatches*> pm;
+        for (std::size_t i = 0; i < pool.size(); ++i) {
+          if (i + 1 == pool.size() || !pool[i].matches[li].matches.empty()) {
+            pv.push_back(&pool[i].view);
+            pm.push_back(&pool[i].matches[li]);
+          }
+        }
+        pooled = static_cast<int>(pv.size());
+        fix = vg::locate_pooled(pv, pm, options);
+      } else {
+        fix = vg::locate(l, v, options);
+      }
       auto& t = tally[l.id];
       ++t.views;
       double err_m = NAN, err_deg = NAN;
@@ -349,7 +389,7 @@ int locate(int argc, char** argv) {
             << (run_geo ? run_geo->heading * 180.0 / 3.14159265358979323846 : NAN) << ','
             << (run_geo ? run_geo->heading_sigma * 180.0 / 3.14159265358979323846 : NAN) << ','
             << (finder.state().clear ? 1 : 0) << ',' << finder.state().vetoed << ','
-            << fix.height_spread << ',' << fix.why << '\n';
+            << fix.height_spread << ',' << pooled << ',' << fix.why << '\n';
       }
     }
     if (!placed.empty()) {

@@ -215,6 +215,33 @@ struct LandmarkFix {
 LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
                    const LocateOptions& options = {});
 
+// A view's matches against a landmark: locate()'s first half (mutual nearest
+// descriptors with the best `keyframes` keyframes, each view feature keeping
+// its most alike match), kept to locate several views together.
+struct LandmarkMatches {
+  struct Match {
+    std::size_t feature;    // Of the view.
+    Eigen::Vector3d point;  // In the landmark's world.
+    float similarity;
+  };
+  std::vector<Match> matches;  // By feature.
+  int keyframe = -1;           // The keyframe with the most matches.
+  std::string why;             // Why there are none to use, if so.
+};
+LandmarkMatches match_landmark(const Landmark& landmark, const LandmarkView& view,
+                               const LocateOptions& options = {});
+
+// Views of one AR session (each view's world_from_camera in its one world)
+// located together against a landmark: their matches pooled into one 4-DoF
+// fit, so views with too few matches each can make a fix together (a walk
+// that sees a few structure points at a time). The fix places the landmark's
+// world in the views'; its keyframe is the last view's; cells counts the
+// image's 4 x 4 cells with fitting matches in any of the views. One view
+// gives locate()'s fix.
+LandmarkFix locate_pooled(const std::vector<const LandmarkView*>& views,
+                          const std::vector<const LandmarkMatches*>& matches,
+                          const LocateOptions& options = {});
+
 // Live progress of a capture.
 struct CaptureProgress {
   double progress = 0.0;  // 0-1: done at 1.

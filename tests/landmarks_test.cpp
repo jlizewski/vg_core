@@ -204,6 +204,45 @@ TEST(Landmarks, LocatesAViewOfAnotherRun) {
   EXPECT_FALSE(locate(l, LandmarkView{}).ok);
 }
 
+TEST(Landmarks, PooledViewsPlaceWhatEachAloneCannot) {
+  const Wall wall;
+  const auto l = captured(wall);
+  MapTransform other;
+  other.yaw = -0.7;
+  other.translation = Eigen::Vector3d(1.0, 3.0, -0.2);
+  // Three views along the wall, each matching some of it.
+  std::vector<LandmarkView> views;
+  for (int i = 0; i < 3; ++i) {
+    views.push_back(view_of(wall, camera_at(-0.6 + 0.6 * i, 0.7), other, 0.3,
+                            static_cast<std::uint32_t>(60 + i)));
+  }
+  // One alone falls short of a bar set above what any one view fits...
+  LocateOptions strict;
+  int most = 0;
+  for (const auto& v : views) {
+    const auto single = locate(l, v);
+    ASSERT_TRUE(single.ok) << single.why;
+    most = std::max(most, single.inliers);
+  }
+  strict.min_inliers = most + 20;
+  EXPECT_FALSE(locate(l, views.back(), strict).ok);
+  // ...the three together clear it, at the right place.
+  std::vector<LandmarkMatches> m;
+  for (const auto& v : views) {
+    m.push_back(match_landmark(l, v, strict));
+  }
+  const auto pooled = locate_pooled({&views[0], &views[1], &views[2]}, {&m[0], &m[1], &m[2]}, strict);
+  ASSERT_TRUE(pooled.ok) << pooled.why;
+  EXPECT_GT(pooled.inliers, most);
+  EXPECT_NEAR(pooled.view_from_landmark.yaw, other.yaw, 1e-3);
+  EXPECT_LT((pooled.view_from_landmark.translation - other.translation).norm(), 0.01);
+  // One view pooled is locate().
+  const auto one = locate_pooled({&views[2]}, {&m[2]});
+  const auto direct = locate(l, views[2]);
+  EXPECT_EQ(one.inliers, direct.inliers);
+  EXPECT_DOUBLE_EQ(one.view_from_landmark.yaw, direct.view_from_landmark.yaw);
+}
+
 TEST(Landmarks, FinderIsClearOnceFixesAgree) {
   const Wall wall;
   auto l = captured(wall);
