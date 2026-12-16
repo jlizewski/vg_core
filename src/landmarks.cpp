@@ -396,10 +396,11 @@ namespace {
 
 using DescriptorMatrix = Eigen::Matrix<float, Eigen::Dynamic, kDescriptorSize, Eigen::RowMajor>;
 
+// A match of the pooled views: which view, its feature, the landmark's point.
 struct Match {
-  std::size_t view;      // Feature of the view.
-  Eigen::Vector3d point; // In the landmark's world.
-  float similarity;
+  std::size_t view;
+  std::size_t feature;
+  Eigen::Vector3d point;  // In the landmark's world.
 };
 
 // Mutual nearest neighbours between the view's descriptors and a keyframe's.
@@ -440,43 +441,50 @@ struct Projector {
   }
 };
 
-double reprojection(const Projector& project, const MapTransform& t, const Match& m,
-                    const Eigen::Vector2f& seen) {
-  const auto px = project(t.apply(m.point));
-  return px ? (*px - seen.cast<double>()).norm() : std::numeric_limits<double>::infinity();
-}
+// The pooled views, as the fit sees them.
+struct Pool {
+  std::vector<const LandmarkView*> views;
+  std::vector<Projector> project;  // Per view.
+  std::vector<double> threshold;   // Per view: a fitting match's error, px.
+
+  // A match's reprojection error under t, minus its view's threshold (<= 0:
+  // it fits), and the error itself.
+  std::optional<Eigen::Vector2d> residual(const MapTransform& t, const Match& m) const {
+    const auto px = project[m.view](t.apply(m.point));
+    if (!px) {
+      return std::nullopt;
+    }
+    return *px - views[m.view]->features.points[m.feature].cast<double>();
+  }
+  double error(const MapTransform& t, const Match& m) const {
+    const auto r = residual(t, m);
+    return r ? r->norm() : std::numeric_limits<double>::infinity();
+  }
+};
 
 // Least squares over yaw and translation on the reprojection error of the
 // matches within threshold, a few Gauss-Newton steps (numeric Jacobian).
-MapTransform refine(const Projector& project, MapTransform t, const std::vector<Match>& matches,
-                    const ImageFeatures& f, double threshold) {
+MapTransform refine(const Pool& pool, MapTransform t, const std::vector<Match>& matches) {
   for (int iteration = 0; iteration < 8; ++iteration) {
     Eigen::Matrix4d jtj = Eigen::Matrix4d::Zero();
     Eigen::Vector4d jtr = Eigen::Vector4d::Zero();
     int used = 0;
-    const auto residual = [&](const MapTransform& x, const Match& m) -> std::optional<Eigen::Vector2d> {
-      const auto px = project(x.apply(m.point));
-      if (!px) {
-        return std::nullopt;
-      }
-      return *px - f.points[m.view].cast<double>();
-    };
     for (const auto& m : matches) {
-      const auto r = residual(t, m);
-      if (!r || r->norm() > threshold) {
+      const auto r = pool.residual(t, m);
+      if (!r || r->norm() > pool.threshold[m.view]) {
         continue;
       }
       Eigen::Matrix<double, 2, 4> j;
       bool good = true;
       for (int p = 0; p < 4; ++p) {
         MapTransform d = t;
-        const double h = p == 0 ? 1e-4 : 1e-4;
+        const double h = 1e-4;
         if (p == 0) {
           d.yaw += h;
         } else {
           d.translation[p - 1] += h;
         }
-        const auto rd = residual(d, m);
+        const auto rd = pool.residual(d, m);
         if (!rd) {
           good = false;
           break;
@@ -505,13 +513,13 @@ MapTransform refine(const Projector& project, MapTransform t, const std::vector<
 
 }  // namespace
 
-LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
-                   const LocateOptions& options) {
-  LandmarkFix fix;
+LandmarkMatches match_landmark(const Landmark& landmark, const LandmarkView& view,
+                               const LocateOptions& options) {
+  LandmarkMatches out;
   const auto& f = view.features;
   if (f.size() == 0 || landmark.keyframes.empty()) {
-    fix.why = f.size() == 0 ? "no features in the view" : "the landmark has no keyframes";
-    return fix;
+    out.why = f.size() == 0 ? "no features in the view" : "the landmark has no keyframes";
+    return out;
   }
   const Eigen::Map<const DescriptorMatrix> a(f.descriptors.data(),
                                              static_cast<Eigen::Index>(f.size()), kDescriptorSize);
@@ -519,7 +527,7 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
   // feature keeping its most alike match).
   struct PerKeyframe {
     std::size_t keyframe;
-    std::vector<Match> matches;
+    std::vector<LandmarkMatches::Match> matches;
   };
   std::vector<PerKeyframe> per;
   std::vector<float> sim;
@@ -553,35 +561,72 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
     return x.matches.size() > y.matches.size();
   });
   if (per.empty()) {
-    fix.why = "the landmark has no points to match";
-    return fix;
+    out.why = "the landmark has no points to match";
+    return out;
   }
-  fix.keyframe = static_cast<int>(per.front().keyframe);
-  std::unordered_map<std::size_t, Match> best;
+  out.keyframe = static_cast<int>(per.front().keyframe);
+  std::unordered_map<std::size_t, LandmarkMatches::Match> best;
   for (std::size_t p = 0; p < per.size() && static_cast<int>(p) < options.keyframes; ++p) {
     for (const auto& m : per[p].matches) {
-      const auto it = best.find(m.view);
+      const auto it = best.find(m.feature);
       if (it == best.end() || it->second.similarity < m.similarity) {
-        best[m.view] = m;
+        best[m.feature] = m;
       }
     }
   }
-  std::vector<Match> matches;
-  matches.reserve(best.size());
+  out.matches.reserve(best.size());
   for (auto& [_, m] : best) {
-    matches.push_back(m);
+    out.matches.push_back(m);
   }
-  std::sort(matches.begin(), matches.end(), [](const Match& x, const Match& y) { return x.view < y.view; });
+  std::sort(out.matches.begin(), out.matches.end(),
+            [](const LandmarkMatches::Match& x, const LandmarkMatches::Match& y) { return x.feature < y.feature; });
+  return out;
+}
+
+LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
+                   const LocateOptions& options) {
+  const auto matches = match_landmark(landmark, view, options);
+  return locate_pooled({&view}, {&matches}, options);
+}
+
+LandmarkFix locate_pooled(const std::vector<const LandmarkView*>& views,
+                          const std::vector<const LandmarkMatches*>& view_matches,
+                          const LocateOptions& options) {
+  if (views.size() != view_matches.size()) {
+    throw std::invalid_argument("locate_pooled: a LandmarkMatches per view");
+  }
+  LandmarkFix fix;
+  if (views.empty()) {
+    fix.why = "no views";
+    return fix;
+  }
+  fix.keyframe = view_matches.back()->keyframe;
+  Pool pool;
+  std::vector<Match> matches;
+  for (std::size_t v = 0; v < views.size(); ++v) {
+    const auto& view = *views[v];
+    pool.views.push_back(&view);
+    pool.project.push_back({view.world_from_camera.inverse(), view.intrinsics});
+    pool.threshold.push_back(options.inlier_share * static_cast<double>(view.features.width));
+    for (const auto& m : view_matches[v]->matches) {
+      matches.push_back({v, m.feature, m.point});
+    }
+  }
+  if (matches.empty() && views.size() == 1 && !view_matches.front()->why.empty()) {
+    fix.why = view_matches.front()->why;
+    return fix;
+  }
   fix.matches = static_cast<int>(matches.size());
   if (fix.matches < options.min_inliers) {
     fix.why = "few matches (" + std::to_string(fix.matches) + ")";
     return fix;
   }
   // Matches whose view feature has a point make hypotheses: two give yaw and
-  // translation (z up in both worlds).
+  // translation (z up in both worlds; the views share theirs).
+  const auto point_of = [&](const Match& m) { return views[m.view]->world[m.feature].cast<double>(); };
   std::vector<std::size_t> sampled;
   for (std::size_t i = 0; i < matches.size(); ++i) {
-    if (view.has_point(matches[i].view)) {
+    if (views[matches[i].view]->has_point(matches[i].feature)) {
       sampled.push_back(i);
     }
   }
@@ -589,14 +634,12 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
     fix.why = "no depth at the matches";
     return fix;
   }
-  const Projector project{view.world_from_camera.inverse(), view.intrinsics};
-  const double threshold = options.inlier_share * static_cast<double>(f.width);
   const auto count = [&](const MapTransform& t, double& error) {
     int n = 0;
     error = 0.0;
     for (const auto& m : matches) {
-      const double e = reprojection(project, t, m, f.points[m.view]);
-      if (e <= threshold) {
+      const double e = pool.error(t, m);
+      if (e <= pool.threshold[m.view]) {
         ++n;
         error += e * e;
       }
@@ -613,8 +656,8 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
     if (i == j) {
       continue;
     }
-    const Eigen::Vector3d qi = view.world[matches[i].view].cast<double>();
-    const Eigen::Vector3d qj = view.world[matches[j].view].cast<double>();
+    const Eigen::Vector3d qi = point_of(matches[i]);
+    const Eigen::Vector3d qj = point_of(matches[j]);
     const Eigen::Vector3d li = matches[i].point, lj = matches[j].point;
     const Eigen::Vector2d dq = (qj - qi).head<2>(), dl = (lj - li).head<2>();
     if (dl.norm() < 0.2 || std::abs(dq.norm() - dl.norm()) > 0.15 * dl.norm() + 0.05 ||
@@ -637,20 +680,21 @@ LandmarkFix locate(const Landmark& landmark, const LandmarkView& view,
     fix.why = "no consistent pair of matches";
     return fix;
   }
-  MapTransform t = refine(project, best_t, matches, f, threshold);
-  t = refine(project, t, matches, f, threshold);
+  MapTransform t = refine(pool, best_t, matches);
+  t = refine(pool, t, matches);
   // The fitting matches, their spread over the image, and their error.
   std::array<int, 16> grid{};
   double sum = 0.0;
   int n = 0;
   std::vector<double> heights;
   for (const auto& m : matches) {
-    const double e = reprojection(project, t, m, f.points[m.view]);
-    if (e <= threshold) {
+    const double e = pool.error(t, m);
+    if (e <= pool.threshold[m.view]) {
       ++n;
       sum += e * e;
       heights.push_back(m.point.z());
-      const auto& p = f.points[m.view];
+      const auto& f = views[m.view]->features;
+      const auto& p = f.points[m.feature];
       const int gx = std::clamp(static_cast<int>(4.0f * p.x() / static_cast<float>(f.width)), 0, 3);
       const int gy = std::clamp(static_cast<int>(4.0f * p.y() / static_cast<float>(f.height)), 0, 3);
       ++grid[static_cast<std::size_t>(gy * 4 + gx)];

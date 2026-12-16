@@ -231,8 +231,18 @@ structure stations add more landmarks as they trace walls.
       the phone.
 - [ ] Flat fixes back in once the GPS heading is known to about 15°: the
       flat-match test costs yard9's walk 18 s (its patio fixes were right).
-- [ ] Recall: a third of the truth set's trials were never placed against
-      landmarks cut every 10 s from the other days; find out why.
+- [x] ~~Recall: a third of the truth set's trials were never placed~~
+      (2026-12-15, experiments 5-6): the late walks look at the ground
+      (41-45 degrees down, 1-9% structure). Pooling the matches of the last
+      6 s in one fit (`locate_pooled`, `vg landmark locate --pool-s`):
+      31 of 36 placed (was 23), 19 right, 1 wrong (a 1.18 m near miss),
+      median 14 s to a right placement (was 35 s). Image retrieval alone
+      (DINOv2) is too coarse to place a run (2.1 m / 21 degrees a view).
+- [ ] Pooled fits in `LandmarkFinder` and the C API (6 s window), then
+      the phone.
+- [ ] Guidance to look up at structures when a run's views show mostly
+      ground; retrieval as a prior (which landmarks to try, rough heading)
+      if needed.
 
 ## Next: stage 5, relocalization (planning)
 

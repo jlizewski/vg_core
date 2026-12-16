@@ -323,6 +323,36 @@ At the defaults the truth set is placed right in 17 of 36 trials, near in
 a near miss, none a 90 or 180 degree look-alike. The open problem is recall:
 13 trials were never placed.
 
+### Pooled fits and retrieval (experiment 6, 2026-12-15)
+
+Experiment 6 (`vg_ws/reports/2026-12-15-pooled-fits-and-retrieval.md`)
+tried two ways to place more of those trials, on the same truth set.
+
+**Pooled fit.** ARCore puts every view of a run in one world, so the
+matches of several views can go into one 4-DoF fit, with the same checks
+as a single view (cells counted over all of them). `match_landmark()`
+finds one view's matches; `locate_pooled()` fits several views' matches
+together; `locate()` is now the two in turn, its output unchanged.
+`vg landmark locate --pool-s S` pools the matches of the last S seconds.
+
+| Rule (3 agreeing fixes in a row) | Placed | Right | Near | Wrong | Median to right |
+| --- | --- | --- | --- | --- | --- |
+| Single views | 23 | 17 | 5 | 1 | 35 s |
+| Pool 3 s | 31 | 19 | 8 | 4 | 19 s |
+| **Pool 6 s** | **31** | **19** | 11 | **1** | **14 s** |
+
+Pooling 6 s roughly doubles the views that give a fix and places a right
+placement much sooner; its one wrong placement is a near miss (1.18 m).
+It doesn't help walks that look at the ground (20261204-122552 still gives
+no fix). Not yet in `LandmarkFinder` or the C API.
+
+**Retrieval** (DINOv2 global descriptors, pose of the best match from
+other days, fused over the walk by a 4-DoF fit to the ARCore track) is a
+median 2.1 m / 21 degrees off per view, and fused about 1 m after 10 s and
+0.5 m after a minute, but it can't tell when it has converged: every
+placement rule tried placed wrongly often or placed few. It's kept as an
+idea for a prior (which landmarks to try, a rough heading), not a fix.
+
 ## Alternatives considered
 
 - **Keep improving map matching**: the remaining failure is geometric
