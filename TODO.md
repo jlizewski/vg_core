@@ -226,8 +226,8 @@ structure stations add more landmarks as they trace walls.
       heading are vetoed (`vg_landmark_finder_add_gps`). Built but off:
       the flat-surface mask, agreement within a time window, and
       re-acquisition (each added near misses or churn).
-- [ ] **vg_flutter**: feed the finder the run's GPS fixes
-      (`vg_landmark_finder_add_gps`, C API 14) so the heading veto works on
+- [x] ~~**vg_flutter**: feed the finder the run's GPS fixes~~ (2026-12-16,
+      vg_flutter #33): with the relocalizer's, so the heading veto works on
       the phone.
 - [ ] Flat fixes back in once the GPS heading is known to about 15°: the
       flat-match test costs yard9's walk 18 s (its patio fixes were right).
@@ -244,8 +244,11 @@ structure stations add more landmarks as they trace walls.
       pooled fixes are echoes of an earlier view (none of their own
       matches); counting them is what places 31 of 36, so they count
       (`pool_own_inliers` 0).
-- [ ] **vg_flutter**: C API 15 (the finder state's layout); log
-      `pooled_views` and `own_inliers` with the `VgLandmark` lines.
+- [x] ~~**vg_flutter**: C API 15~~ (2026-12-16, vg_flutter #33): a
+      `VgLandmark` line per finder try (fix or why not, matches, its own,
+      views pooled, timings). Not yet tried on a phone: the finder's memory
+      and locate time per try with pooling are to check on the next yard
+      test.
 - [ ] Check the C++ finder end to end on the truth set (the numbers are
       the Python replay's; the finder takes the first landmark that fixes,
       the replay the one with most fitting matches).
