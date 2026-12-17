@@ -70,6 +70,7 @@ add_library(vg_core
   src/map_package.cpp
   src/pose_jumps.cpp
   src/public_data.cpp
+  src/public_sun.cpp
   src/segmentation.cpp
   src/semantics.cpp
   src/solar.cpp
@@ -185,6 +186,7 @@ if(VG_CORE_BUILD_IO)
       src/c_api/map_builder.cpp
       src/c_api/maps.cpp
       src/c_api/overlay.cpp
+      src/c_api/public_data.cpp
       src/c_api/structures.cpp
       src/c_api/canopy_station.cpp
       src/c_api/garden.cpp

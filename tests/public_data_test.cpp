@@ -9,6 +9,7 @@
 #include <sstream>
 #include <vector>
 
+#include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/site.hpp"
 
@@ -291,4 +292,119 @@ TEST(PublicData, SeedsASiteThatIsPlacedByItsAnchor) {
   fs::create_directories(walked);
   std::ofstream(walked / "site.csv") << "package,recorded\nwalk,20261216-120000\n";
   EXPECT_THROW(vg::seed_site(walked, input, config, log), std::runtime_error);
+}
+
+// The scene, seeded into a site (its sun made too).
+fs::path seeded(const std::string& name) {
+  const auto dir = temp_dir(name);
+  const Scene s = scene();
+  vg::save_lidar_points(dir / "lidar.vgl", s.lidar);
+  {
+    std::ofstream f(dir / "fp.geojson");
+    f << std::setprecision(12)
+      << R"({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"BUILD_ID": 42}, "geometry": {"type": "Polygon", "coordinates": [[)";
+    const auto& ring = s.footprints[0].ring;
+    for (std::size_t i = 0; i <= ring.size(); ++i) {
+      const auto& p = ring[i % ring.size()];
+      f << (i ? "," : "") << "[" << p.x() << "," << p.y() << "]";
+    }
+    f << "]]}}]}";
+  }
+  vg::PublicSeedInput input;
+  input.latitude = kLat0;
+  input.longitude = kLon0;
+  input.lidar = dir / "lidar.vgl";
+  input.footprints = dir / "fp.geojson";
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  std::ostringstream log;
+  vg::seed_site(dir / "site", input, config, log);
+  return dir / "site";
+}
+
+TEST(PublicSun, ReadsBackTheLayersItWrote) {
+  const auto site = seeded("read_back");
+  const auto layers = vg::load_public_layers(site);
+  EXPECT_NEAR(layers.anchor.ground_height, 300.0, 0.05);
+  ASSERT_EQ(layers.buildings.size(), 1u);
+  const auto& house = layers.buildings[0];
+  EXPECT_TRUE(house.house);
+  EXPECT_EQ(house.id, "42");
+  EXPECT_EQ(house.outline.size(), 4u);
+  EXPECT_EQ(house.planes.size(), 2u);
+  EXPECT_NEAR(house.ridge, 3.0 + 4.0 * std::tan(20.0 * kPi / 180.0), 0.2);
+  ASSERT_GE(layers.trees.size(), 1u);
+  EXPECT_NEAR(layers.trees[0].height, 10.0, 0.5);
+  EXPECT_EQ(layers.ground_source.size(), layers.ground.heights.size());
+  EXPECT_NEAR(layers.ground_at(10.0, 10.0), 0.2, 0.05);  // 2 cm a meter east.
+  // The roof, from its planes: the ridge over the house's middle.
+  EXPECT_NEAR(layers.roof_z(house, 0.0, -8.0), house.ridge, 0.3);
+
+  const auto sets = vg::load_public_datasets(site);
+  ASSERT_EQ(sets.size(), 2u);
+  EXPECT_EQ(sets[0].role, "lidar");
+  EXPECT_EQ(sets[1].role, "footprints");
+  EXPECT_TRUE(vg::load_public_datasets(site.parent_path()).empty());
+  EXPECT_THROW(vg::load_public_layers(site.parent_path()), std::runtime_error);
+}
+
+TEST(PublicSun, TheHouseShadesAndTheTreeLetsLightThroughLeafOff) {
+  const auto site = seeded("scene");
+  const auto layers = vg::load_public_layers(site);
+  const vg::PublicScene scene(layers);
+  EXPECT_TRUE(scene.in_building(0.0, -8.0));
+  EXPECT_FALSE(scene.in_building(0.0, 0.0));
+
+  const Eigen::Vector3d up = Eigen::Vector3d::UnitZ();
+  const auto open = scene.light({-20.0, 20.0, 0.1}, up);
+  EXPECT_DOUBLE_EQ(open[0], 1.0);
+  EXPECT_DOUBLE_EQ(open[1], 1.0);
+  EXPECT_DOUBLE_EQ(open[2], 1.0);
+  // Low winter sun from the south, from 2 m north of the house: blocked.
+  const double e = 26.0 * kPi / 180.0;
+  const Eigen::Vector3d south(0.0, -std::cos(e), std::sin(e));
+  const auto shaded = scene.light({0.0, -2.0, 0.1}, south);
+  EXPECT_DOUBLE_EQ(shaded[0], 0.0);
+  EXPECT_DOUBLE_EQ(shaded[2], 0.0);
+  // Under the tree: open but for the crown, which leaf-off lets some through.
+  const auto tree = scene.light({12.0, 10.0, 0.1}, up);
+  EXPECT_DOUBLE_EQ(tree[0], 1.0);
+  EXPECT_DOUBLE_EQ(tree[1], 0.0);
+  EXPECT_GT(tree[2], 0.0);
+  EXPECT_LT(tree[2], 1.0);
+  // Below the horizon: no light.
+  EXPECT_DOUBLE_EQ(scene.light({-20.0, 20.0, 0.1}, -up)[0], 0.0);
+}
+
+TEST(PublicSun, MakesTheSunLayerWithItsLeafOffRange) {
+  const auto site = seeded("sun");
+  vg::PublicSunConfig config;
+  config.sample_radius = 20.0;
+  std::ostringstream log;
+  const auto sun = vg::make_public_sun_layer(site, config, log);
+  EXPECT_GT(sun.cells, 0u);
+  EXPECT_GE(sun.open, sun.terrain_and_buildings);
+  EXPECT_GE(sun.terrain_and_buildings, sun.leaf_off);
+  EXPECT_GE(sun.leaf_off, sun.solid);
+  EXPECT_GT(sun.terrain_and_buildings, sun.solid);  // The tree shades.
+
+  const auto dir = site / "layers" / "sun";
+  for (const char* f : {"hours_01.asc", "hours_12.asc", "hours_year.asc", "hours_06_leaf_off.asc",
+                        "hours_year_leaf_off.asc", "sky_view.asc", "layer.json"}) {
+    EXPECT_TRUE(fs::is_regular_file(dir / f)) << f;
+  }
+  // December: north of the house is in its shade; the open south isn't.
+  const auto dec = vg::load_height_map(dir / "hours_12.asc");
+  const auto hours = [&](double x, double y) {
+    const int c = static_cast<int>(std::floor((x - dec.origin.x()) / dec.cell_size));
+    const int r = static_cast<int>(std::floor((y - dec.origin.y()) / dec.cell_size));
+    return static_cast<double>(dec.at(c, r));
+  };
+  EXPECT_LT(hours(0.0, -2.0), 1.0);
+  EXPECT_GT(hours(-10.0, -17.0), 6.0);
+  const auto year = vg::load_height_map(dir / "hours_year.asc");
+  const auto year_off = vg::load_height_map(dir / "hours_year_leaf_off.asc");
+  for (std::size_t i = 0; i < year.heights.size(); ++i) {
+    if (!std::isnan(year.heights[i])) EXPECT_GE(year_off.heights[i] + 1e-3, year.heights[i]);
+  }
 }

@@ -31,6 +31,7 @@
 // vg_core reads files the app fetched; it never fetches (architecture.md).
 
 #include <Eigen/Core>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -256,5 +257,72 @@ struct PublicSeedInput {
 // Throws std::runtime_error if it can't.
 PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedInput& input,
                        const PublicSeedConfig& config, std::ostream& log);
+
+// The public layers seed_site() wrote (site.json and layers/public/). Throws
+// std::runtime_error if the site wasn't seeded or a file is unreadable.
+PublicLayers load_public_layers(const std::filesystem::path& site_dir);
+// The datasets a seeded site was made from (layers/public/sources.json): for
+// the attribution the app shows. Empty if the site wasn't seeded.
+std::vector<PublicDataset> load_public_datasets(const std::filesystem::path& site_dir);
+
+// ---- The sun over a seeded site (day zero, D2)
+
+// What shades a seeded site, for rays: the lidar's ground, the buildings
+// (their walls and roofs), and the canopy between its base and top. Crowns
+// can be solid, or let light through as the leaf-off lidar did: a ray
+// through d meters of a crown whose returns reached the ground a share t of
+// the time keeps exp(ln(t) d / depth) of its light (Beer-Lambert, depth the
+// crown's top less its base). Past the seeded square: open.
+class PublicScene {
+ public:
+  explicit PublicScene(const PublicLayers& layers);
+
+  // The light reaching point (site frame) from the unit direction dir, each
+  // 0 (blocked) to 1 (open): [with the ground and buildings alone, with the
+  // crowns solid too, with them leaf-off].
+  std::array<double, 3> light(const Eigen::Vector3d& point, const Eigen::Vector3d& dir) const;
+  // Whether (x, y) is inside a building.
+  bool in_building(double x, double y) const;
+  double ground_at(double x, double y) const;
+
+ private:
+  const PublicLayers* layers_;
+  HeightMap roofs_;     // The roof's site z where a building is, NaN elsewhere.
+  double top_z_ = 0.0;  // The highest anything reaches (site z).
+};
+
+struct PublicSunConfig {
+  int year = 2026;
+  double time_step = 1800.0;  // s, each month's 15th.
+  // The sun is sampled on ground cells within this of the anchor (m), not
+  // in buildings; the rest of the square only shades.
+  double sample_radius = 30.0;
+  double sample_height = 0.1;  // Over the ground, m.
+  double step = 0.25;          // Ray march step, m.
+  // Sky view: rays over the hemisphere.
+  int sky_azimuths = 16;
+  int sky_elevations = 6;
+  int threads = 0;  // 0: all hardware threads.
+};
+
+struct PublicSun {
+  // Hours of direct sun on each month's 15th, and over the year: with the
+  // crowns solid (summer, full leaf: the least sun), and letting light
+  // through as the leaf-off lidar did (winter: the most).
+  std::vector<HeightMap> months, months_leaf_off;
+  HeightMap year, year_leaf_off;
+  HeightMap sky_view;  // Crowns solid.
+  // Mean hours over the year per sampled cell: open sky, with the ground and
+  // buildings, then with the crowns solid, and leaf-off.
+  double open = 0.0, terrain_and_buildings = 0.0, solid = 0.0, leaf_off = 0.0;
+  std::size_t cells = 0;
+};
+
+// The sun over a seeded site, written to layers/sun/ (as Site's sun layer,
+// so the same readers work): hours_MM.asc and hours_year.asc (crowns solid),
+// hours_MM_leaf_off.asc and hours_year_leaf_off.asc, sky_view.asc,
+// layer.json. Throws std::runtime_error if the site wasn't seeded.
+PublicSun make_public_sun_layer(const std::filesystem::path& site_dir,
+                                const PublicSunConfig& config, std::ostream& log);
 
 }  // namespace vg

@@ -173,7 +173,8 @@ def list_sites(ws: Workspace) -> list[dict]:
     sites = []
     for d in sorted(p for p in ws.sites.iterdir() if p.is_dir() and valid_name(p.name)):
         walks_dir = d / "walks"
-        if not (d / "site.csv").is_file() and not walks_dir.is_dir():
+        if not (d / "site.csv").is_file() and not walks_dir.is_dir() \
+                and not (d / "site.json").is_file():
             continue
         walks = [walk_summary(p) for p in sorted(walks_dir.glob("*")) if p.is_dir()] \
             if walks_dir.is_dir() else []
@@ -187,8 +188,35 @@ def list_sites(ws: Workspace) -> list[dict]:
             "localizability": (d / "layers" / "localizability" / "localizability.asc").is_file(),
             # Direct sun by month, the year and the sky view (vg site sun).
             "sun_maps": sorted(p.name for p in (d / "layers" / "sun").glob("*.asc")),
+            # Seeded from public data (vg site seed): its anchor and sources.
+            "public": read_public(d),
+            "public_maps": sorted(p.name for p in (d / "layers" / "public").glob("*.asc")),
         })
     return sites
+
+
+def read_public(site: Path) -> dict | None:
+    """A seeded site's anchor, the datasets it was made from (with their
+    attribution), and what the sun layer was made from; None if not seeded."""
+    try:
+        meta = json.loads((site / "site.json").read_text())
+        sources = json.loads((site / "layers" / "public" / "sources.json").read_text())
+    except (OSError, ValueError):
+        return None
+    sun = {}
+    try:
+        sun = json.loads((site / "layers" / "sun" / "layer.json").read_text())
+    except (OSError, ValueError):
+        pass
+    public = site / "layers" / "public"
+    return {
+        "anchor": meta.get("anchor"),
+        "datasets": [{k: d.get(k, "") for k in ("role", "name", "captured", "licence", "attribution")}
+                     for d in sources.get("datasets", [])],
+        "buildings": len(_csv_rows(public / "buildings.csv")),
+        "trees": len(_csv_rows(public / "trees.csv")),
+        "sun_source": sun.get("source", "walks") if sun else None,
+    }
 
 
 def site_paths(ws: Workspace, site_name: str) -> list[dict]:
@@ -225,6 +253,8 @@ def grid_json(ws: Workspace, site_name: str, layer: str, walk: str | None) -> di
         base = base / "layers" / "localizability"
     elif walk == "@sun":
         base = base / "layers" / "sun"
+    elif walk == "@public":
+        base = base / "layers" / "public"
     elif walk:
         if not valid_name(walk):
             raise ValueError(f"bad walk name {walk!r}")
@@ -399,7 +429,21 @@ def site_overlays(ws: Workspace, site_name: str) -> dict:
     for layer in ("ground", "boundary", "structures"):
         for e in _read_edits(layers / layer / "edits.csv"):
             edits.append({**e, "layer": layer, "review": reviews.get(e["id"])})
+    public = layers / "public"
+    buildings = []
+    for r in _csv_rows(public / "buildings.csv"):
+        outline = [[float(v) for v in p.split()] for p in r.get("outline", "").split(";") if p.strip()]
+        eaves, ridge = _floats(r, "eaves_m", "ridge_m")
+        buildings.append({"id": r.get("id", ""), "house": r.get("house") == "1", "outline": outline,
+                          "eaves": eaves, "ridge": ridge, "inferred": r.get("roof_source") == "6"})
+    trees = []
+    for r in _csv_rows(public / "trees.csv"):
+        x, y, h, rad = _floats(r, "x", "y", "height_m", "radius_m")
+        if x is not None and y is not None:
+            trees.append({"x": x, "y": y, "height": h or 0.0, "radius": rad or 0.0,
+                          "standalone": r.get("standalone") == "1"})
     return {
+        "public": {"buildings": buildings, "trees": trees},
         "boundary": boundary,
         "boundary_walks": boundary_walks,
         "features": features,

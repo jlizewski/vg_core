@@ -1,6 +1,6 @@
 # Day zero: a site from public data, and where every value comes from
 
-Status: Accepted (vg_core #74) · D1 built · Updated: 2026-12-16
+Status: Accepted (vg_core #74) · D1 and D2 built · Updated: 2026-12-17
 
 ## Summary
 
@@ -289,6 +289,30 @@ D1 and D2 don't depend on site 2 and can start now. D3 needs open questions
 planes; ridge 6.18 m against 6.23; crowns near the yard the same), in 0.6 s
 on the PC. Differences from section 6: lidar-only buildings (the deck) and
 the footprint check aren't built yet; a seeded site refuses walks until D4.
+
+### D2, built (2026-12-17)
+
+The sun over a seeded site ([pipeline/sun-and-sky.md](../pipeline/sun-and-sky.md#over-a-seeded-site-day-zero)):
+rays through the lidar's ground, the buildings' roofs and the canopy, with
+the canopy as a range (crowns solid; leaf-off, as much light through as the
+lidar saw). The seed makes it; `vg site sun` remakes it. The C API
+(version 16) runs the seed (`vg_site_seed`) and reads the public layers
+(`vg_public_layers_*`: anchor, sources, buildings, trees, grids); the
+dashboard shows the sources with their attribution, the buildings and the
+trees.
+
+Against yard10's walks and station (experiment 12, vg_ws/reports):
+
+| Check | Day zero | Walks or station |
+| --- | --- | --- |
+| Station, 1.4 m up, a day by month | Crowns solid within about 0.5 h of experiment 8's lidar skyline (June 6.0 h against 6.5; December 5.0 against 5.0) | Station 8.3 h in June, 3.5 in December: in December's leaf-off it sees through the trees |
+| Cells clear of the lidar canopy, June | 6.0 h solid, 8.6 leaf-off | 8.8 h walked |
+| The same, December | 0.47 h solid, 1.02 leaf-off | 0.84 h walked |
+| Cells under the lidar canopy (two thirds of the walked), June | 1.4 h solid, 5.8 leaf-off | 10.4 h walked: the walks don't see the canopy overhead |
+
+So the rays agree with an independent horizon, leaf-off matches what the
+walks measured in December, and the public canopy is what the walks lack.
+Open question 1 (leaf-on light through) is what the range waits on.
 
 ## Decisions (accepted with #74)
 

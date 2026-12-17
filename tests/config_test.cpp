@@ -267,3 +267,23 @@ TEST(Jobs, AddSiteEditWritesTheLayersEditsAndRemakesThem) {
 }
 
 }  // namespace
+
+TEST(Jobs, SeedSiteRefusesBadFlagsBeforeReadingAnything) {
+  const auto site = std::filesystem::temp_directory_path() / "vg_config_seed_flags";
+  const std::filesystem::path lidar = site / "missing.vgl";
+  std::ostringstream log;
+  using vg::config::ConfigError;
+  using Flags = std::vector<std::string>;
+  for (const Flags& flags :
+       {Flags{"--colour", "blue"}, Flags{"--half-size"}, Flags{"--half-size", "-3"},
+        Flags{"--cell", "abc"}, Flags{"--sample-height", "0"}}) {
+    EXPECT_THROW(vg::config::seed_site(site, 40.5, -79.8, lidar, {}, flags, log), ConfigError)
+        << flags[0];
+  }
+  EXPECT_THROW(vg::config::seed_site(site, 95.0, -79.8, lidar, {}, {}, log), ConfigError);
+  EXPECT_THROW(vg::config::seed_site(site, 40.5, -79.8, {}, {}, {}, log), ConfigError);
+  // Good flags get as far as the missing lidar file.
+  EXPECT_THROW(vg::config::seed_site(site, 40.5, -79.8, lidar, {}, {"--sample-radius", "20"}, log),
+               std::runtime_error);
+  std::filesystem::remove_all(site);
+}
