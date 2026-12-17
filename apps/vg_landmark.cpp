@@ -11,7 +11,7 @@
 //       [--min-inliers N] [--min-cells N] [--min-ratio R] [--cosine C]
 //       [--keyframes N] [--share S] [--all-classes] [--agree N]
 //       [--window-s S] [--replace-after N] [--veto-deg D] [--no-gps]
-//       [--pool-s S] [--pool-own N]
+//       [--pool-s S] [--pool-own N] [--tracking-frame F] [--finder-only]
 //     Places each view of the recording against each landmark (by default
 //     each view with the views of the --pool-s seconds before it, 6, their
 //     matches in one fit, at least --pool-own of them its own, 0: the
@@ -24,6 +24,9 @@
 //     heading so far (heading_from_gps), unless --no-gps. The CSV has every
 //     fix's raw transform and the camera's place, to place landmarks the
 //     site doesn't (recordings from before tracking frames).
+//     --tracking-frame: the recording's, for one that has none.
+//     --finder-only: only the finder runs (no per-landmark fixes or CSV
+//     rows): much faster.
 //
 //   Both: --labeled-only (only depth images with labels: a recording labeled
 //   with vg_segment --every N), --skip-horizontal (no points on flat
@@ -80,7 +83,8 @@ std::vector<std::string> positional(int argc, char** argv) {
     const std::string a = argv[i];
     if (a.rfind("--", 0) == 0) {
       if (a != "--all-classes" && a != "--depth-crop" && a != "--skip-horizontal" &&
-          a != "--labeled-only" && a != "--no-gps") {
+          a != "--labeled-only" && a != "--no-gps" &&
+          a != "--finder-only") {
         ++i;  // Its value.
       }
       continue;
@@ -241,7 +245,10 @@ int locate(int argc, char** argv) {
   };
   std::map<std::string, Tally> tally;
   std::optional<vg::MapTransform> site_from_view;
-  const auto info = vg::io::read_session_info(args[1]);
+  auto info = vg::io::read_session_info(args[1]);
+  if (const auto frame = option(argc, argv, "--tracking-frame")) {
+    info.tracking_frame = *frame;  // Recordings from before tracking frames.
+  }
   if (site) {
     site_from_view = site->placement_of_tracking_frame(info.tracking_frame);
     std::cout << "recording " << args[1] << ": tracking frame " << info.tracking_frame << ", "
@@ -254,6 +261,7 @@ int locate(int argc, char** argv) {
   // --pool-s: the views of the last S seconds, with their matches against
   // each landmark.
   const double pool_s = finder_options.pool_s;
+  const bool finder_only = has(argc, argv, "--finder-only");
   struct Pooled {
     double seconds;
     vg::LandmarkView view;
@@ -287,7 +295,9 @@ int locate(int argc, char** argv) {
       }
     }
     const Eigen::Vector3d at = v.world_from_camera.translation();
-    if (pool_s > 0.0) {
+    if (finder_only) {
+      // Only the finder: no per-landmark fixes.
+    } else if (pool_s > 0.0) {
       while (!pool.empty() && pool.front().seconds < rv.seconds - pool_s) {
         pool.pop_front();
       }
@@ -297,7 +307,7 @@ int locate(int argc, char** argv) {
       }
       pool.push_back(std::move(p));
     }
-    for (std::size_t li = 0; li < landmarks.size(); ++li) {
+    for (std::size_t li = 0; li < (finder_only ? 0 : landmarks.size()); ++li) {
       const auto& l = landmarks[li];
       vg::LandmarkFix fix;
       int pooled = 1;

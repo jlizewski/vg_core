@@ -249,9 +249,10 @@ structure stations add more landmarks as they trace walls.
       views pooled, timings). Not yet tried on a phone: the finder's memory
       and locate time per try with pooling are to check on the next yard
       test.
-- [ ] Check the C++ finder end to end on the truth set (the numbers are
-      the Python replay's; the finder takes the first landmark that fixes,
-      the replay the one with most fitting matches).
+- [x] ~~Check the C++ finder end to end on the truth set~~ (2026-12-16):
+      31 of 36 placed, 18 right, 2 wrong, median 25 s to right (the replay
+      said 19, 1, 14 s: its mid-walk trials started with a full pool). See
+      landmarks.md.
 - [ ] Guidance to look up at structures when a run's views show mostly
       ground; retrieval as a prior (which landmarks to try, rough heading)
       if needed.
