@@ -88,7 +88,9 @@ recording's session info (`vg_session_*`), and live guidance
 knowledge (`vg_knowledge_*`), version 14 (2026-12-15)
 `vg_landmark_finder_add_gps`, version 15 (2026-12-16) `pooled_views` and
 `own_inliers` in `vg_landmark_finder_state` (a layout change: the finder
-fits each view with the views of the 6 s before it).
+fits each view with the views of the 6 s before it), version 16 (2026-12-17)
+day zero: `vg_site_seed`, the public layers (`vg_public_layers_*`) and the
+source codes `VG_PROVENANCE_PUBLIC` and `VG_PROVENANCE_PUBLIC_INFERRED`.
 
 ## Examples
 

@@ -501,6 +501,14 @@ crowns over 4 m against 41), and with tops from 2.5 m both small trees in the
 front yard (a dogwood and a Japanese maple, 3.9 and 4.8 m) are found. Not
 yet: buildings no footprint has (the raised deck at the house's corner).
 
+The seed then makes the site's sun from the public layers (`layers/sun/`,
+crowns solid and leaf-off; [sun-and-sky.md](sun-and-sky.md#over-a-seeded-site-day-zero)),
+which `vg site sun` remakes. `--sample-radius` and `--sample-height` set
+where it is sampled. The C API runs the seed (`vg_site_seed`) and reads the
+public layers (`vg_public_layers_*`, [c-api.md](../c-api.md)); the dashboard's
+Sites tab shows the anchor, the sources with their attribution, the
+buildings and the trees.
+
 ## What sites don't do yet
 
 - Sun maps over the site's combined maps and canopy.

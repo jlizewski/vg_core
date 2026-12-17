@@ -101,6 +101,38 @@ def test_grid_json(tmp_path: Path):
     assert dashboard.grid_json(ws, "backyard", "semantic.asc", None)["ncols"] == 2
 
 
+
+def test_a_seeded_site_shows_its_sources_buildings_and_trees(tmp_path: Path):
+    ws = make_workspace(tmp_path)
+    site = tmp_path / "sites" / "dayzero"
+    public = site / "layers" / "public"
+    public.mkdir(parents=True)
+    (site / "site.json").write_text(json.dumps({"anchor": {"latitude": 40.5, "longitude": -79.8}}))
+    (public / "sources.json").write_text(json.dumps({"datasets": [
+        {"role": "lidar", "name": "USGS 3DEP", "captured": "2019", "licence": "public domain",
+         "attribution": "Lidar: USGS", "file": "l.csv", "sha256": "x"}]}))
+    (public / "buildings.csv").write_text(
+        "id,house,area_m2,roof_points,planes,roof_source,flat_height_m,eaves_m,ridge_m,ground_z,outline\n"
+        "7,1,80,100,2,5,,3.0,5.5,0.0,0 0;10 0;10 8;0 8\n")
+    (public / "trees.csv").write_text(
+        "tree,x,y,height_m,radius_m,area_m2,base_m,through,standalone\n1,12,10,9.5,2.0,12.6,3.0,0.4,1\n")
+    (public / "canopy_top.asc").write_text(
+        "ncols 1\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 1\nNODATA_value -9999\n9.5\n")
+    (site / "layers" / "sun").mkdir()
+    (site / "layers" / "sun" / "layer.json").write_text(json.dumps({"source": "public"}))
+
+    s = next(x for x in dashboard.list_sites(ws) if x["name"] == "dayzero")
+    assert s["public"]["datasets"][0]["attribution"] == "Lidar: USGS"
+    assert (s["public"]["buildings"], s["public"]["trees"], s["public"]["sun_source"]) == (1, 1, "public")
+    assert s["public_maps"] == ["canopy_top.asc"]
+    assert dashboard.grid_json(ws, "dayzero", "canopy_top.asc", "@public")["values"] == [9.5]
+    o = dashboard.site_overlays(ws, "dayzero")["public"]
+    assert o["buildings"][0]["house"] and o["buildings"][0]["outline"][2] == [10.0, 8.0]
+    assert o["trees"][0]["standalone"] and o["trees"][0]["height"] == 9.5
+    # A walked site isn't seeded.
+    assert next(x for x in dashboard.list_sites(ws) if x["name"] == "backyard")["public"] is None
+
+
 @pytest.mark.parametrize("bad", ["..", "../x", "a/b", "", ".hidden", "a\\b"])
 def test_refuses_names_that_leave_the_workspace(tmp_path: Path, bad: str):
     ws = make_workspace(tmp_path)

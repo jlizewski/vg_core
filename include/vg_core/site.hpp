@@ -204,6 +204,8 @@ class Site {
   // make_structure_layer()) first, and a walk with GPS to place the site on
   // the Earth. Throws std::runtime_error without them.
   // With a skyline layer (make_skyline_layer()), it shades too, past them.
+  // A site seeded from public data with no ground layer yet gets the sun
+  // over its public layers instead (make_public_sun_layer()).
   SiteSun make_sun_layer(std::ostream& log, const SiteSunConfig& config = {}) const;
   // The skyline layer (stage 4.3, skyline.hpp): every visit's skyline.csv
   // (its labeled frames' sky edges; stations' above all) moved into the site

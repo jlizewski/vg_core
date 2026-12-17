@@ -200,6 +200,14 @@ on one grid (1 m cells by default) over the seeded square.
 | `model.glb` | glTF binary | Parts `ground` and `buildings` (walls from the outlines, roofs from the planes) |
 | `layer.json` | JSON | The vg_core version, the anchor, the settings and the counts |
 
+A seeded site's `layers/sun/` has the files a walked site's has
+(`hours_MM.asc`, `hours_year.asc`, `sky_view.asc`, `layer.json`), with the
+crowns solid, and beside them `hours_MM_leaf_off.asc` and
+`hours_year_leaf_off.asc`, letting light through the crowns as the leaf-off
+lidar did. Its `layer.json` has `"source": "public"`, `sample_radius_m`,
+and `mean_year_hours` with `open`, `terrain_and_buildings`, `canopy` and
+`canopy_leaf_off`.
+
 ## Lidar points
 
 What `vg site seed` reads for the lidar: either a CSV with a header and

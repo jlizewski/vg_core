@@ -1306,3 +1306,103 @@ TEST(CApi, LandmarksOfASite) {
             VG_ERROR_INVALID_ARGUMENT);
   vg_landmark_capture_free(capture);
 }
+
+TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
+  TempDir dir("vg_c_api_seed");
+  // Flat ground at 300 m, a flat-roofed 10 x 8 m building 5 m tall south of
+  // the anchor, and a 9 m tree to the north-east.
+  const double lat0 = 40.5, lon0 = -79.8;
+  const double m_lat = 111053.0, m_lon = 84795.0;  // About, at 40.5 degrees.
+  std::ofstream lidar(dir.path() / "lidar.csv");
+  lidar << "latitude,longitude,z,class,return,returns\n";
+  lidar.precision(12);
+  auto put = [&](double x, double y, double z, int cls) {
+    lidar << lat0 + y / m_lat << ',' << lon0 + x / m_lon << ',' << z << ',' << cls << ",1,1\n";
+  };
+  for (double y = -20; y < 20; y += 0.5) {
+    for (double x = -20; x < 20; x += 0.5) {
+      if (x > -5 && x < 5 && y > -12 && y < -4) {
+        put(x + 0.25, y + 0.25, 305.0, 1);
+      } else {
+        put(x, y, 300.0, 2);
+      }
+    }
+  }
+  for (double r = 0.0; r <= 2.5; r += 0.5) {
+    for (int k = 0; k < 12; ++k) {
+      const double a = 2 * 3.14159265358979 * k / 12;
+      put(10 + r * std::cos(a), 8 + r * std::sin(a), 309.0 - r, 1);
+    }
+  }
+  lidar.close();
+  {
+    std::ofstream fp(dir.path() / "fp.geojson");
+    fp.precision(12);
+    fp << R"({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"BUILD_ID": 7}, "geometry": {"type": "Polygon", "coordinates": [[)";
+    const double ring[][2] = {{-5, -12}, {5, -12}, {5, -4}, {-5, -4}, {-5, -12}};
+    for (int i = 0; i < 5; ++i) {
+      fp << (i ? "," : "") << "[" << lon0 + ring[i][0] / m_lon << "," << lat0 + ring[i][1] / m_lat
+         << "]";
+    }
+    fp << "]]}}]}";
+  }
+  const auto site = dir.path() / "site";
+  const char* flags[] = {"--lidar-captured", "2019", "--half-size", "20", "--sample-radius", "15"};
+  ASSERT_EQ(vg_site_seed(utf8(site).c_str(), lat0, lon0, utf8(dir.path() / "lidar.csv").c_str(),
+                         utf8(dir.path() / "fp.geojson").c_str(), flags, 6, nullptr, nullptr),
+            VG_OK)
+      << vg_last_error();
+  const char* bad[] = {"--colour", "blue"};
+  EXPECT_EQ(vg_site_seed(utf8(dir.path() / "other").c_str(), lat0, lon0,
+                         utf8(dir.path() / "lidar.csv").c_str(), nullptr, bad, 2, nullptr, nullptr),
+            VG_ERROR_CONFIG);
+
+  vg_public_layers* layers = nullptr;
+  ASSERT_EQ(vg_public_layers_open(utf8(site).c_str(), &layers), VG_OK) << vg_last_error();
+  vg_public_info info{};
+  ASSERT_EQ(vg_public_layers_get_info(layers, &info), VG_OK);
+  EXPECT_DOUBLE_EQ(info.latitude, lat0);
+  EXPECT_NEAR(info.ground_height, 300.0, 0.01);
+  EXPECT_EQ(info.dataset_count, 2u);
+  EXPECT_EQ(info.building_count, 1u);
+  EXPECT_EQ(info.has_house, 1);
+
+  const vg_public_dataset* sets = nullptr;
+  size_t n = 0;
+  ASSERT_EQ(vg_public_layers_datasets(layers, &sets, &n), VG_OK);
+  ASSERT_EQ(n, 2u);
+  EXPECT_STREQ(sets[0].role, "lidar");
+  EXPECT_STREQ(sets[0].captured, "2019");
+  EXPECT_STREQ(sets[1].licence, "US government work");
+
+  const vg_public_building* b = nullptr;
+  ASSERT_EQ(vg_public_layers_buildings(layers, &b, &n), VG_OK);
+  ASSERT_EQ(n, 1u);
+  EXPECT_STREQ(b[0].id, "7");
+  EXPECT_EQ(b[0].outline_count, 4u);
+  EXPECT_NEAR(b[0].ridge, 5.0, 0.2);  // A flat roof: one plane.
+  EXPECT_NEAR(b[0].area, 80.0, 1.5);
+
+  const vg_public_tree* trees = nullptr;
+  ASSERT_EQ(vg_public_layers_trees(layers, &trees, &n), VG_OK);
+  ASSERT_GE(n, 1u);
+  EXPECT_NEAR(trees[0].height, 9.0, 0.5);
+
+  vg_grid* grid = nullptr;
+  ASSERT_EQ(vg_public_layers_grid(layers, VG_PUBLIC_GRID_GROUND_SOURCE, &grid), VG_OK);
+  float lo = 0, hi = 0;
+  size_t cells = 0;
+  ASSERT_EQ(vg_grid_range(grid, &lo, &hi, &cells), VG_OK);
+  EXPECT_EQ(lo, VG_PROVENANCE_PUBLIC);
+  EXPECT_EQ(hi, VG_PROVENANCE_PUBLIC_INFERRED);  // Under the building: filled.
+  vg_grid_free(grid);
+  EXPECT_EQ(vg_public_layers_grid(layers, 99, &grid), VG_ERROR_INVALID_ARGUMENT);
+  vg_public_layers_free(layers);
+
+  // The sun landed where a walked site's does, with the leaf-off range beside it.
+  for (const char* f : {"hours_06.asc", "hours_year.asc", "hours_year_leaf_off.asc", "sky_view.asc"}) {
+    ASSERT_EQ(vg_grid_load(utf8(site / "layers" / "sun" / f).c_str(), &grid), VG_OK) << f;
+    vg_grid_free(grid);
+  }
+  EXPECT_EQ(vg_public_layers_open(utf8(dir.path()).c_str(), &layers), VG_ERROR_FAILED);
+}

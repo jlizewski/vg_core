@@ -358,6 +358,27 @@ SiteSkyline Site::make_skyline_layer(std::ostream& log, const SiteSunConfig& sun
 SiteSun Site::make_sun_layer(std::ostream& log, const SiteSunConfig& config) const {
   const auto start = std::chrono::steady_clock::now();
   const auto ground_file = dir_ / ground_layer_file::kDir / ground_layer_file::kHeights;
+  // A site seeded from public data with no ground layer of its own yet: the
+  // sun over the public layers (day zero, D2).
+  if (!std::filesystem::is_regular_file(ground_file) && load_site_anchor(dir_) &&
+      std::filesystem::is_directory(dir_ / site_file::kPublic)) {
+    PublicSunConfig pc;
+    pc.year = config.year;
+    pc.time_step = config.time_step;
+    pc.sky_azimuths = config.sky.azimuths;
+    pc.sky_elevations = config.sky.elevations;
+    const PublicSun ps = make_public_sun_layer(dir_, pc, log);
+    SiteSun sun;
+    sun.months = ps.months;
+    sun.year = ps.year;
+    sun.sky_view = ps.sky_view;
+    sun.geo = geo_reference_of(*load_site_anchor(dir_));
+    sun.open = ps.open;
+    sun.with_surface = sun.with_structures = ps.terrain_and_buildings;
+    sun.with_canopy = sun.with_skyline = ps.solid;
+    sun.cells = ps.cells;
+    return sun;
+  }
   if (!std::filesystem::is_regular_file(ground_file)) {
     throw std::runtime_error("sun: " + dir_.string() + " has no ground layer yet (vg site ground)");
   }

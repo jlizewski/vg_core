@@ -91,6 +91,7 @@
       <div class="row"><h2 style="margin:0">Site</h2> <select id="siteSel"></select>
         <button class="plain" id="remake">Remake maps</button>
         <button class="plain" id="localize" title="Where a new walk's first metres can be placed: each walk's map against the other days' walks (a few minutes)">Localizability</button></div>
+      <div id="publicInfo" class="hint" style="margin-top:8px"></div>
     </div>
     <div class="grid2">
       <div>
@@ -102,6 +103,7 @@
               <label><input type="checkbox" id="showFeatures" checked> features</label>
               <label title="Facades: walls and fences, colored by height (0 to 6 m); solid where traced against the sky, thin where depth measured it, dashed where unknown"><input type="checkbox" id="showStructures" checked> structures</label>
               <label title="The garden's places (vg garden): beds, containers, borders, with their sun a day over the year and class (vg garden summary)"><input type="checkbox" id="showPlaces" checked> places</label>
+              <label title="Public data (vg site seed): building footprints, colored by roof height (dashed: a flat roof guessed), and the lidar's trees"><input type="checkbox" id="showPublic" checked> public</label>
               <label><input type="checkbox" id="showGuidance" checked> guidance</label></div>
             <div class="row">range <input id="vmin" size="6" placeholder="auto"> – <input id="vmax" size="6" placeholder="auto"></div>
           </div>
@@ -237,7 +239,15 @@ function renderSites() {
   sel.innerHTML = state.sites.map((s) => `<option>${esc(s.name)}</option>`).join("");
   if (keep && state.sites.some((s) => s.name === keep)) sel.value = keep;
   const site = currentSite();
-  if (!site) { $("visitTable").innerHTML = `<tr><td class="empty">No sites yet.</td></tr>`; $("pending").innerHTML = ""; return; }
+  if (!site) { $("visitTable").innerHTML = `<tr><td class="empty">No sites yet.</td></tr>`; $("pending").innerHTML = ""; $("publicInfo").innerHTML = ""; return; }
+
+  // Seeded from public data: the anchor, the sources and their attribution.
+  const pub = site.public;
+  $("publicInfo").innerHTML = pub ? `<b>Day zero</b> · anchor ${pub.anchor ? `${(+pub.anchor.latitude).toFixed(6)}, ${(+pub.anchor.longitude).toFixed(6)}` : "?"}
+      · ${pub.buildings} building${pub.buildings === 1 ? "" : "s"} · ${pub.trees} tree${pub.trees === 1 ? "" : "s"}
+      ${pub.sun_source ? ` · sun from ${esc(pub.sun_source === "public" ? "public data (crowns solid; leaf-off maps beside)" : pub.sun_source)}` : ""}<br>` +
+    pub.datasets.map((d) => `${esc(d.role)}: ${esc(d.name)}${d.captured ? ` (${esc(d.captured)})` : ""} · ${esc(d.licence)} · <i>${esc(d.attribution)}</i>`).join("<br>")
+    : "";
 
   const walks = Object.fromEntries(site.walks.map((w) => [w.name, w]));
   $("visitTable").innerHTML = `<tr><th>#</th><th>Walk</th><th>Turn</th><th>Fit</th><th>Rival</th><th></th></tr>` +
@@ -270,9 +280,13 @@ function renderSites() {
   // Layers: the site's current maps, then each walk's own.
   const ls = $("layerSel"), keepLayer = ls.value;
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const sunLabel = (m) => m === "hours_year.asc" ? "hours of direct sun a year" : m === "sky_view.asc" ? "sky view (diffuse light, 0-1)"
-    : /^hours_\d\d\.asc$/.test(m) ? `hours of direct sun on ${MONTHS[+m.slice(6, 8) - 1]} 15` : m.replace(".asc", "");
+  const sunLabel = (m) => {
+    const off = m.endsWith("_leaf_off.asc"), base = off ? m.replace("_leaf_off", "") : m, tail = off ? " (leaf-off)" : "";
+    return base === "hours_year.asc" ? "hours of direct sun a year" + tail : base === "sky_view.asc" ? "sky view (diffuse light, 0-1)"
+      : /^hours_\d\d\.asc$/.test(base) ? `hours of direct sun on ${MONTHS[+base.slice(6, 8) - 1]} 15${tail}` : m.replace(".asc", "");
+  };
   ls.innerHTML = (site.sun_maps || []).map((m) => `<option value="@sun|${esc(m)}">sun · ${esc(sunLabel(m))}</option>`).join("") +
+    (site.public_maps || []).map((m) => `<option value="@public|${esc(m)}">public · ${esc(m.replace(".asc", ""))}</option>`).join("") +
     (site.localizability ? `<option value="@localizability|localizability.asc">localizability · where a new walk can be placed</option>` : "") +
     (site.layer_maps || []).map((m) => `<option value="@ground|${esc(m)}">ground layer · ${esc(m.replace(".asc", ""))}</option>`).join("") +
     site.maps.map((m) => `<option value="|${esc(m)}">site · ${esc(m.replace(".asc", ""))}</option>`).join("") +
@@ -280,12 +294,13 @@ function renderSites() {
   if ([...ls.options].some((o) => o.value === keepLayer)) ls.value = keepLayer;
   else if ([...ls.options].some((o) => o.value === "@ground|state.asc")) ls.value = "@ground|state.asc";
   else if ([...ls.options].some((o) => o.value === "|surface.asc")) ls.value = "|surface.asc";
+  else if ([...ls.options].some((o) => o.value === "@sun|hours_year.asc")) ls.value = "@sun|hours_year.asc";
 }
 
 $("siteSel").onchange = () => { renderSites(); loadMap(); };
 $("layerSel").onchange = loadMap;
 $("showPaths").onchange = drawMap;
-$("showBoundary").onchange = drawMap; $("showFeatures").onchange = drawMap; $("showGuidance").onchange = drawMap; $("showStructures").onchange = drawMap; $("showPlaces").onchange = drawMap;
+$("showBoundary").onchange = drawMap; $("showFeatures").onchange = drawMap; $("showGuidance").onchange = drawMap; $("showStructures").onchange = drawMap; $("showPlaces").onchange = drawMap; $("showPublic").onchange = drawMap;
 $("vmin").onchange = drawMap; $("vmax").onchange = drawMap;
 $("remake").onclick = () => currentSite() && startJob("/api/site/maps", { site: currentSite().name });
 $("localize").onclick = () => currentSite() && startJob("/api/site/localizability", { site: currentSite().name });
@@ -296,7 +311,7 @@ async function loadMap() {
   if (!site || !map) { grid = null; drawMap(); return; }
   try {
     const q = new URLSearchParams({ site: site.name, map, ...(walk ? { walk } : {}) });
-    const inSite = !walk || walk === "@ground" || walk === "@localizability" || walk === "@sun";  // Drawn in the site frame.
+    const inSite = !walk || walk === "@ground" || walk === "@localizability" || walk === "@sun" || walk === "@public";  // Drawn in the site frame.
     const s = encodeURIComponent(site.name);
     [grid, paths, overlays] = await Promise.all([api(`/api/grid?${q}`),
       inSite ? api(`/api/paths?site=${s}`) : Promise.resolve([]),
@@ -528,6 +543,33 @@ function drawOverlays(ctx, scale, H) {
       ctx.font = "11px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       const label = `${s.id} ↑${Math.round(s.look_up_deg)}°`;
       ctx.strokeText(label, sx + 10, sy); ctx.fillText(label, sx + 10, sy);
+    }
+  }
+  if (o && o.public && $("showPublic").checked) {
+    // Public footprints, colored by ridge height (teal low, red at 10 m), and
+    // the lidar's tree crowns as circles of their area.
+    for (const b of o.public.buildings) {
+      if (b.outline.length < 3) continue;
+      const t = Math.min(1, Math.max(0, (b.ridge || 0) / 10));
+      ctx.strokeStyle = `hsl(${180 - 180 * t}, 85%, 50%)`; ctx.lineWidth = b.house ? Math.max(3, scale) : 2;
+      ctx.setLineDash(b.inferred ? [5, 4] : []);
+      ctx.beginPath();
+      b.outline.forEach(([x, y], k) => { const [sx, sy] = at(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+      ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+      if (b.house || b.ridge != null) {
+        const cx = b.outline.reduce((a, v) => a + v[0], 0) / b.outline.length;
+        const cy = b.outline.reduce((a, v) => a + v[1], 0) / b.outline.length;
+        const [lx, ly] = at(cx, cy);
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 3;
+        ctx.font = "11px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        const label = `${b.house ? "house " : ""}${b.eaves != null ? b.eaves.toFixed(1) : "?"}–${b.ridge != null ? b.ridge.toFixed(1) : "?"} m`;
+        ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly);
+      }
+    }
+    for (const tr of o.public.trees) {
+      const [cx, cy] = at(tr.x, tr.y);
+      ctx.strokeStyle = tr.standalone ? "#3ddc84" : "rgba(61,220,132,0.6)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(3, tr.radius * px), 0, 2 * Math.PI); ctx.stroke();
     }
   }
   if (o && o.places && $("showPlaces").checked) {

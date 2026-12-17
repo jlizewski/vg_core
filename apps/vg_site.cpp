@@ -18,9 +18,9 @@
 // lidar's ground, the buildings (footprints with roofs fitted to the lidar)
 // and the trees. The lidar is a CSV (latitude, longitude, z, class, return,
 // returns) or vg_core's binary lidar file; the footprints GeoJSON (USA
-// Structures). Seed flags: --lidar-name, --lidar-captured,
-// --footprints-captured, --vertical-datum, --half-size M, --cell M,
-// --min-tree-top M.
+// Structures). Then the sun over it (layers/sun/). Seed flags: --lidar-name,
+// --lidar-captured, --footprints-captured, --vertical-datum, --half-size M,
+// --cell M, --min-tree-top M, --sample-radius M, --sample-height M.
 //
 // edit adds a correction (an area that is or isn't ground, a line the
 // boundary runs along instead, a line along a wall with its height h over the
@@ -82,14 +82,15 @@ int usage(const vg::config::ParamSet& params) {
          "       vg_site seed <site_dir> --anchor LAT LON --lidar FILE [--footprints FILE]\n"
          "             [--lidar-name NAME] [--lidar-captured WHEN] [--footprints-captured WHEN]\n"
          "             [--vertical-datum NAME] [--half-size M] [--cell M] [--min-tree-top M]\n"
+         "             [--sample-radius M] [--sample-height M]\n"
       << params.flags_help();
   return 2;
 }
 
 int seed(const std::filesystem::path& site_dir, const std::vector<std::string>& args) {
-  vg::PublicSeedInput input;
-  vg::PublicSeedConfig config;
-  bool anchored = false;
+  double latitude = std::nan(""), longitude = std::nan("");
+  std::filesystem::path lidar, footprints;
+  std::vector<std::string> flags;
   for (std::size_t i = 2; i < args.size(); ++i) {
     const std::string& a = args[i];
     auto next = [&]() -> const std::string& {
@@ -97,35 +98,21 @@ int seed(const std::filesystem::path& site_dir, const std::vector<std::string>& 
       return args[++i];
     };
     if (a == "--anchor") {
-      input.latitude = std::stod(next());
-      input.longitude = std::stod(next());
-      anchored = true;
+      latitude = std::stod(next());
+      longitude = std::stod(next());
     } else if (a == "--lidar") {
-      input.lidar = next();
+      lidar = next();
     } else if (a == "--footprints") {
-      input.footprints = next();
-    } else if (a == "--lidar-name") {
-      input.lidar_dataset.name = next();
-    } else if (a == "--lidar-captured") {
-      input.lidar_dataset.captured = next();
-    } else if (a == "--footprints-captured") {
-      input.footprint_dataset.captured = next();
-    } else if (a == "--vertical-datum") {
-      input.vertical_datum = next();
-    } else if (a == "--half-size") {
-      config.half_size = std::stod(next());
-    } else if (a == "--cell") {
-      config.cell_size = std::stod(next());
-    } else if (a == "--min-tree-top") {
-      config.min_tree_top = std::stod(next());
+      footprints = next();
     } else {
-      throw std::invalid_argument("unknown seed flag " + a);
+      flags.push_back(a);
+      flags.push_back(next());
     }
   }
-  if (!anchored || input.lidar.empty()) {
+  if (std::isnan(latitude) || lidar.empty()) {
     throw std::invalid_argument("seed needs --anchor LAT LON and --lidar FILE");
   }
-  vg::seed_site(site_dir, input, config, std::cout);
+  vg::config::seed_site(site_dir, latitude, longitude, lidar, footprints, flags, std::cout);
   return 0;
 }
 
@@ -204,6 +191,9 @@ int main(int argc, char** argv) {
     } catch (const std::invalid_argument& e) {
       std::cerr << "vg_site: " << e.what() << "\n";
       return usage(params);
+    } catch (const vg::config::ConfigError& e) {
+      std::cerr << "vg_site: " << e.what() << "\n";
+      return 2;
     } catch (const std::exception& e) {
       std::cerr << "vg_site: " << e.what() << "\n";
       return 1;

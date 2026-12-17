@@ -313,4 +313,58 @@ void make_site_maps(const std::filesystem::path& site_dir,
   make_site_ground(site_dir, settings, log);
 }
 
+void seed_site(const std::filesystem::path& site_dir, double latitude, double longitude,
+               const std::filesystem::path& lidar, const std::filesystem::path& footprints,
+               const std::vector<std::string>& flags, std::ostream& log) {
+  PublicSeedInput input;
+  input.latitude = latitude;
+  input.longitude = longitude;
+  input.lidar = lidar;
+  input.footprints = footprints;
+  PublicSeedConfig config;
+  PublicSunConfig sun;
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || std::abs(latitude) > 90.0 ||
+      std::abs(longitude) > 180.0) {
+    throw ConfigError("seed: the anchor's latitude and longitude are out of range");
+  }
+  if (lidar.empty()) throw ConfigError("seed: no lidar file");
+  auto number = [](const std::string& flag, const std::string& value) {
+    std::istringstream in(value);
+    in.imbue(std::locale::classic());
+    double v = 0.0;
+    if (!(in >> v) || !std::isfinite(v) || v <= 0.0) {
+      throw ConfigError("seed: " + flag + " needs a positive number, not '" + value + "'");
+    }
+    return v;
+  };
+  for (std::size_t i = 0; i < flags.size(); i += 2) {
+    const std::string& flag = flags[i];
+    if (i + 1 >= flags.size()) throw ConfigError("seed: " + flag + " needs a value");
+    const std::string& value = flags[i + 1];
+    if (flag == "--lidar-name") {
+      input.lidar_dataset.name = value;
+    } else if (flag == "--lidar-captured") {
+      input.lidar_dataset.captured = value;
+    } else if (flag == "--footprints-captured") {
+      input.footprint_dataset.captured = value;
+    } else if (flag == "--vertical-datum") {
+      input.vertical_datum = value;
+    } else if (flag == "--half-size") {
+      config.half_size = number(flag, value);
+    } else if (flag == "--cell") {
+      config.cell_size = number(flag, value);
+    } else if (flag == "--min-tree-top") {
+      config.min_tree_top = number(flag, value);
+    } else if (flag == "--sample-radius") {
+      sun.sample_radius = number(flag, value);
+    } else if (flag == "--sample-height") {
+      sun.sample_height = number(flag, value);
+    } else {
+      throw ConfigError("seed: unknown flag " + flag);
+    }
+  }
+  vg::seed_site(site_dir, input, config, log);
+  make_public_sun_layer(site_dir, sun, log);
+}
+
 }  // namespace vg::config

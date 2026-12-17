@@ -115,6 +115,42 @@ with the surest GPS heading. Clear sky; beyond what's mapped, the skyline
 layer where it has one (below), else open. See
 [design/sun.md](../design/sun.md).
 
+### Over a seeded site (day zero)
+
+A site seeded from public data (`vg site seed`, [sites.md](sites.md#seeding-from-public-data-day-zero))
+has no ground layer; its sun is made from the public layers right after the
+seed, and again by `vg site sun` ([public_data.hpp](../../include/vg_core/public_data.hpp),
+`make_public_sun_layer`). The site is placed on the Earth by its anchor,
+exactly. Each ray steps 0.25 m through the lidar's ground (bilinear), the
+buildings' roofs (from their planes, 0.25 m cells, walls straight down from
+the outlines) and the canopy, between its base and its top, up to the
+highest point in the seeded square; past the square, open. The sun is
+sampled on ground cells within `--sample-radius` (30 m) of the anchor, not
+in a building, `--sample-height` (0.1 m) over the ground.
+
+The lidar is leaf-off, so the canopy gives a range rather than one number:
+
+- `hours_MM.asc`, `hours_year.asc`: crowns solid, the summer's low end.
+- `hours_MM_leaf_off.asc`, `hours_year_leaf_off.asc`: crowns letting light
+  through as the lidar did, Beer-Lambert through each cell's crown, with
+  `k = -ln(through) / (top - base)` (through clamped to 0.02-1, the depth
+  at least 1 m; with no base, 0.4 of the top; with no through, 0.3). Winter,
+  and an upper bound for summer.
+- `sky_view.asc`: crowns solid.
+
+`layer.json` has `"source": "public"`, the sample radius and the mean hours
+a year: open, with the ground and buildings, with the crowns solid and
+leaf-off. On yard10 (2026-12-17) the sun took 0.3 s on the PC for 2,526
+cells: 4,504 h a year open, 3,353 with the ground and buildings, 921 with
+crowns solid, 1,944 leaf-off. Against the walks and the station
+(experiment 12, vg_ws/reports): at the station's camera height, crowns solid
+came within about 0.5 h a day of experiment 8's lidar skyline every month;
+on cells clear of the lidar canopy, December's walks matched leaf-off
+(1.02 h against 0.84 walked) and June's walks fell between (8.80 h walked,
+6.01 solid, 8.56 leaf-off). Two thirds of the walked cells lie under
+the lidar's canopy, which the walks don't see overhead: there the walked map
+gave 10.4 h in June against 1.4-5.8.
+
 ### The sun check
 
 `vg site sun-check` reads `layers/sun/checks.csv` (`time_utc_s,

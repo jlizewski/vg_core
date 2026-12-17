@@ -75,4 +75,15 @@ void delete_site_edit(const std::filesystem::path& site_dir, const std::string& 
 void make_site_ground(const std::filesystem::path& site_dir,
                       const std::vector<std::string>& settings, std::ostream& log);
 
+// vg site seed: a day-zero site from public data (public_data.hpp): the
+// anchor's frame, the public layers from the lidar file and the footprint
+// GeoJSON (may be empty), then the sun over them. flags, in order, each
+// with a value: --lidar-name, --lidar-captured, --footprints-captured,
+// --vertical-datum, --half-size M, --cell M, --min-tree-top M,
+// --sample-radius M and --sample-height M (where the sun is sampled). Throws ConfigError on an
+// unknown flag or a bad value.
+void seed_site(const std::filesystem::path& site_dir, double latitude, double longitude,
+               const std::filesystem::path& lidar, const std::filesystem::path& footprints,
+               const std::vector<std::string>& flags, std::ostream& log);
+
 }  // namespace vg::config

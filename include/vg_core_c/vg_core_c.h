@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 15
+#define VG_C_API_VERSION 16
 
 typedef int32_t vg_status;
 enum {
@@ -444,7 +444,9 @@ enum {
   VG_PROVENANCE_MEASURED = 1,
   VG_PROVENANCE_INFERRED = 2,
   VG_PROVENANCE_EDITED = 3,
-  VG_PROVENANCE_CONFIRMED = 4
+  VG_PROVENANCE_CONFIRMED = 4,
+  VG_PROVENANCE_PUBLIC = 5,         /* read from a public dataset (since 16) */
+  VG_PROVENANCE_PUBLIC_INFERRED = 6 /* built from public data by a model (since 16) */
 };
 
 /* The ground layer's grids (vg_site_layers_ground_grid). */
@@ -556,6 +558,101 @@ VG_API vg_status vg_site_layers_guidance(const vg_site_layers* layers,
 /* Area edits, then boundary lines, each in the order made. */
 VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_site_edit** edits,
                                       size_t* count);
+
+/* ===== Day zero: a site from public data (include/vg_core/public_data.hpp)
+ *
+ * Before anyone walks the yard: the USGS 3DEP lidar and building footprints
+ * (USA Structures) around an anchor give the ground, the buildings with their
+ * roofs, the trees, and the sun (docs/design/day-zero.md,
+ * docs/pipeline/sites.md). The site's frame is east-north-up at the anchor:
+ * x east, y north, z up, meters, z 0 at the lidar's ground under the anchor.
+ * The sun lands in layers/sun/ as for a walked site (hours_MM.asc,
+ * hours_year.asc: crowns solid; hours_MM_leaf_off.asc,
+ * hours_year_leaf_off.asc: letting light through as the leaf-off lidar did;
+ * sky_view.asc): read them with vg_grid_load. Since API version 16. */
+
+/* vg site seed: seeds site_dir (it must have no walks) from a lidar file (a
+ * CSV of latitude, longitude, z, class, return, returns; or vg_core's binary
+ * lidar file, docs/formats.md) and a footprint GeoJSON (may be NULL: no
+ * buildings), then makes its sun layer. flags are pairs: "--lidar-name",
+ * "--lidar-captured", "--footprints-captured", "--vertical-datum" (text),
+ * "--half-size", "--cell", "--min-tree-top", "--sample-radius",
+ * "--sample-height" (m); may be NULL when flag_count is 0. VG_ERROR_CONFIG on
+ * a bad flag or anchor; VG_ERROR_FAILED if a file can't be read, there's no
+ * lidar ground near the anchor, or the site has walks. */
+VG_API vg_status vg_site_seed(const char* site_dir, double latitude, double longitude,
+                              const char* lidar_path, const char* footprints_path,
+                              const char* const* flags, size_t flag_count, vg_log_fn log,
+                              void* user_data);
+
+typedef struct vg_public_layers vg_public_layers;
+
+typedef struct vg_public_info {
+  double latitude, longitude; /* the anchor, WGS84 degrees */
+  double ground_height;       /* z 0 in the lidar's vertical datum, m */
+  double cell_size;           /* of the grids, m */
+  size_t dataset_count;
+  size_t building_count;
+  size_t tree_count;
+  int32_t has_house; /* a building at or near the anchor */
+} vg_public_info;
+
+/* A dataset the site was made from: show its attribution with anything from it. */
+typedef struct vg_public_dataset {
+  const char* role; /* "lidar" or "footprints" */
+  const char* name;
+  const char* captured; /* when the data was captured, as known; may be "" */
+  const char* licence;
+  const char* attribution;
+  const char* file;
+  const char* sha256;
+} vg_public_dataset;
+
+typedef struct vg_public_building {
+  const char* id;        /* the footprint dataset's */
+  int32_t house;         /* the building at or nearest the anchor */
+  int32_t roof_source;   /* VG_PROVENANCE_PUBLIC: planes fitted to the lidar;
+                            VG_PROVENANCE_PUBLIC_INFERRED: flat, from few returns
+                            or the footprint's height */
+  int32_t roof_planes;
+  double area;           /* m^2 */
+  double eaves, ridge;   /* the roof over the ground at the outline (median), and its highest, m */
+  const double* outline; /* x0, y0, x1, y1, ... counter-clockwise, site frame */
+  size_t outline_count;  /* points */
+} vg_public_building;
+
+typedef struct vg_public_tree {
+  double x, y;     /* its top, site frame */
+  double height;   /* over the ground, m */
+  double radius;   /* of a circle of the crown's area, m */
+  double base;     /* where the crown starts over the ground, m; NaN if unknown */
+  double through;  /* share of the lidar's returns there that reached the ground (leaf-off) */
+  int32_t standalone; /* a tree on its own, not part of a canopy */
+} vg_public_tree;
+
+/* The public layers' grids (vg_public_layers_grid). */
+enum {
+  VG_PUBLIC_GRID_GROUND = 0,         /* site z, m */
+  VG_PUBLIC_GRID_GROUND_SOURCE = 1,  /* VG_PROVENANCE_PUBLIC or _PUBLIC_INFERRED (filled) */
+  VG_PUBLIC_GRID_CANOPY_TOP = 2,     /* trees' height over the ground, m; NaN off the canopy */
+  VG_PUBLIC_GRID_CANOPY_BASE = 3,    /* where crowns start over the ground, m */
+  VG_PUBLIC_GRID_CANOPY_THROUGH = 4  /* 0-1: the lidar's returns reaching the ground */
+};
+
+/* Reads a seeded site's public layers. VG_ERROR_FAILED if it wasn't seeded.
+ * Strings and arrays below belong to the handle and live until it's freed. */
+VG_API vg_status vg_public_layers_open(const char* site_dir, vg_public_layers** out);
+VG_API void vg_public_layers_free(vg_public_layers* layers);
+VG_API vg_status vg_public_layers_get_info(const vg_public_layers* layers, vg_public_info* out);
+VG_API vg_status vg_public_layers_datasets(const vg_public_layers* layers,
+                                           const vg_public_dataset** datasets, size_t* count);
+VG_API vg_status vg_public_layers_buildings(const vg_public_layers* layers,
+                                            const vg_public_building** buildings, size_t* count);
+VG_API vg_status vg_public_layers_trees(const vg_public_layers* layers,
+                                        const vg_public_tree** trees, size_t* count);
+/* One of the grids (VG_PUBLIC_GRID_*), as a new grid: free it with vg_grid_free. */
+VG_API vg_status vg_public_layers_grid(const vg_public_layers* layers, int32_t which,
+                                       vg_grid** out);
 
 /* ===== Live guidance (include/vg_core/live_guidance.hpp) =============== */
 
