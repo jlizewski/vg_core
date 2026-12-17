@@ -54,7 +54,8 @@ adb push vg_site /data/local/tmp/vg/      # then: adb shell /data/local/tmp/vg/v
 ```
 
 Eigen 3.4 and GoogleTest are used from the system if found, otherwise fetched at
-configure time. `vg_core_io` also fetches zstd and the MCAP C++ library; turn it
+configure time; laz-perf 3.4.0 (Apache 2.0, for the public lidar's LAZ files)
+is always fetched and compiled into vg_core. `vg_core_io` also fetches zstd and the MCAP C++ library; turn it
 off with `-DVG_CORE_BUILD_IO=OFF` to build only the mapping library.
 
 ## Live mapping
@@ -503,7 +504,7 @@ vg site ground garden-site                     # the ground layer: every walk co
 vg site edit garden-site boundary "x y;x y" gate  # a correction (also ground / not_ground areas)
 vg site delete-edit garden-site edit-1         # take a correction back
 vg site localizability garden-site             # where a new walk's first metres can be placed (stage 5)
-vg site seed new-site --anchor LAT LON --lidar lidar.csv --footprints buildings.geojson
+vg site seed new-site --anchor LAT LON --lidar ept/ --footprints buildings.geojson
                                                # day zero: a site from public data before any walk,
                                                # and its sun (crowns solid and leaf-off)
 vg live guidance garden-site rec.vgcap.mcap    # a ground fill's holes closing as the phone would see them

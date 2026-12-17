@@ -65,6 +65,7 @@ See [pipeline/sun-and-sky.md](pipeline/sun-and-sky.md).
 | [solar.hpp](../include/vg_core/solar.hpp) | Sun position (NOAA algorithm) and clear-sky direct irradiance. |
 | [sun_map.hpp](../include/vg_core/sun_map.hpp) | Sun hours and solar energy per ground cell, by ray casting through the voxels. |
 | [sky.hpp](../include/vg_core/sky.hpp) | Sky evidence from labeled frames, and the canopy beyond depth's reach. |
+| [ept.hpp](../include/vg_core/ept.hpp) | The public lidar as the app fetches it: an EPT dataset's LAZ nodes (laz-perf), cropped around the anchor; web Mercator to WGS84. |
 | [public_data.hpp](../include/vg_core/public_data.hpp) | A day-zero site from public data: the lidar's ground, buildings from footprints with roofs fitted to the lidar, the canopy and its crowns; `site.json`'s anchor; the sun over a seeded site (`PublicScene`, `make_public_sun_layer`, in public_sun.cpp). |
 | [json.hpp](../include/vg_core/json.hpp) | A small JSON reader, for GeoJSON and site.json. |
 

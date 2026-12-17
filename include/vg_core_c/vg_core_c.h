@@ -571,11 +571,15 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * hours_year_leaf_off.asc: letting light through as the leaf-off lidar did;
  * sky_view.asc): read them with vg_grid_load. Since API version 16. */
 
-/* vg site seed: seeds site_dir (it must have no walks) from a lidar file (a
- * CSV of latitude, longitude, z, class, return, returns; or vg_core's binary
- * lidar file, docs/formats.md) and a footprint GeoJSON (may be NULL: no
- * buildings), then makes its sun layer. flags are pairs: "--lidar-name",
- * "--lidar-captured", "--footprints-captured", "--vertical-datum" (text),
+/* vg site seed: seeds site_dir (it must have no walks) from the lidar (a
+ * folder with a fetched EPT dataset: ept.json and the ept-data/<node>.laz
+ * nodes covering the site, as from USGS 3DEP; or a file: a CSV of latitude,
+ * longitude, z, class, return, returns, or vg_core's binary lidar file;
+ * docs/formats.md) and a footprint GeoJSON (may be NULL: no buildings), then
+ * makes its sun layer. The lidar cropped to the site and the footprints are
+ * kept in layers/public/input/, so the fetched files can be deleted after.
+ * flags are pairs: "--lidar-name", "--lidar-captured", "--footprints-name",
+ * "--footprints-captured", "--vertical-datum" (text),
  * "--half-size", "--cell", "--min-tree-top", "--sample-radius",
  * "--sample-height" (m); may be NULL when flag_count is 0. VG_ERROR_CONFIG on
  * a bad flag or anchor; VG_ERROR_FAILED if a file can't be read, there's no

@@ -10,16 +10,17 @@
 //   vg_site edit <site_dir> ground|not_ground|boundary|not_structure "x y;x y;..." [note]
 //   vg_site edit <site_dir> structure_height "x y h;x y h;..." [note]
 //   vg_site list <site_dir>
-//   vg_site seed <site_dir> --anchor LAT LON --lidar FILE [--footprints FILE] [seed flags]
+//   vg_site seed <site_dir> --anchor LAT LON --lidar FILE|EPT_DIR [--footprints FILE] [seed flags]
 //
 // seed makes a day-zero site from public data before any walk
 // (docs/design/day-zero.md, vg_core/public_data.hpp): the site's frame
 // becomes east-north-up at the anchor (site.json), and layers/public/ gets the
 // lidar's ground, the buildings (footprints with roofs fitted to the lidar)
-// and the trees. The lidar is a CSV (latitude, longitude, z, class, return,
-// returns) or vg_core's binary lidar file; the footprints GeoJSON (USA
+// and the trees. The lidar is a folder with a fetched EPT dataset (ept.json
+// and ept-data/*.laz, as USGS 3DEP publishes), a CSV (latitude, longitude, z,
+// class, return, returns) or vg_core's binary lidar file; the footprints GeoJSON (USA
 // Structures). Then the sun over it (layers/sun/). Seed flags: --lidar-name,
-// --lidar-captured, --footprints-captured, --vertical-datum, --half-size M,
+// --lidar-captured, --footprints-name, --footprints-captured, --vertical-datum, --half-size M,
 // --cell M, --min-tree-top M, --sample-radius M, --sample-height M.
 //
 // edit adds a correction (an area that is or isn't ground, a line the
@@ -79,8 +80,9 @@ int usage(const vg::config::ParamSet& params) {
          "       vg_site edit <site_dir> structure_height \"x y h;x y h;...\" [note]\n"
          "       vg_site delete-edit <site_dir> <edit_id>\n"
          "       vg_site list <site_dir>\n"
-         "       vg_site seed <site_dir> --anchor LAT LON --lidar FILE [--footprints FILE]\n"
-         "             [--lidar-name NAME] [--lidar-captured WHEN] [--footprints-captured WHEN]\n"
+         "       vg_site seed <site_dir> --anchor LAT LON --lidar FILE|EPT_DIR [--footprints FILE]\n"
+         "             [--lidar-name NAME] [--lidar-captured WHEN] [--footprints-name NAME]\n"
+         "             [--footprints-captured WHEN]\n"
          "             [--vertical-datum NAME] [--half-size M] [--cell M] [--min-tree-top M]\n"
          "             [--sample-radius M] [--sample-height M]\n"
       << params.flags_help();
@@ -110,7 +112,7 @@ int seed(const std::filesystem::path& site_dir, const std::vector<std::string>& 
     }
   }
   if (std::isnan(latitude) || lidar.empty()) {
-    throw std::invalid_argument("seed needs --anchor LAT LON and --lidar FILE");
+    throw std::invalid_argument("seed needs --anchor LAT LON and --lidar FILE|EPT_DIR");
   }
   vg::config::seed_site(site_dir, latitude, longitude, lidar, footprints, flags, std::cout);
   return 0;

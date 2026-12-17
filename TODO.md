@@ -155,13 +155,13 @@ Things only you can do, most pressing first.
 
 Design: [docs/design/day-zero.md](docs/design/day-zero.md) (Accepted,
 2026-12-16; accepted with #74, recorded as D19), from experiments 7-11 in
-vg_ws/reports. Next: D3, the app (fetch, seed, show; needs FEMA's service terms checked).
+vg_ws/reports. Next: D3, the app (fetch, seed, show); the plan is in the design's D3 section.
 
 | # | Task | State | Done when |
 | --- | --- | --- | --- |
 | D1 | Source codes and `sources.json`; ENU-anchored site frame; `vg site seed` builds ground, buildings, house and canopy from files | ✅ #75; yard10 matches experiments 9 and 10; lidar-only buildings (the deck) and the footprint check left for later | yard10 seeded from its geodata matches experiments 9 and 10 |
 | D2 | Sun map over a seeded site; C API for the seed job and the public layer | ✅ #76 (C API 16); yard10: the station within 0.5 h of experiment 8's skyline; December's walks match leaf-off on open cells; the walks miss the canopy overhead (experiment 12). vg_flutter's header to 16 with D3 | yard10's day-zero sun map compared with its walks' and the skyline station |
-| D3 | The app: fetch (3DEP lidar, USA Structures), seed, show the map, draw the boundary; attribution | needs FEMA's service terms checked | A new site on the phone shows house, trees and sun from GPS alone |
+| D3 | The app: fetch (3DEP lidar, our footprint tiles), seed, show the map, draw the boundary; attribution | vg_core part #77: the seed reads fetched EPT folders (laz-perf), keeps its inputs; footprints hosted on our CloudFront (Pennsylvania, experiment 13). Next: the 3DEP project index, then the app | A new site on the phone shows house, trees and sun from GPS alone |
 | D4 | First walk placed against the public layers; public -> walks transform; merge rules; `public_reviews.csv` | | yard10's walks land within experiment 7's numbers, merged without seams |
 | D5 | After site 2 (about 2026-12-23): fixes and fallbacks | | Both sites seed and merge |
 

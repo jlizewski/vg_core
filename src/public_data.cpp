@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "vg_core/ept.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/version.hpp"
@@ -604,7 +605,7 @@ PublicDataset usa_structures_dataset() {
   PublicDataset d;
   d.role = "footprints";
   d.name = "USA Structures (FEMA, ORNL)";
-  d.licence = "US government work";
+  d.licence = "CC BY 4.0";
   d.attribution =
       "Building footprints: FEMA Response Geospatial Office and Oak Ridge National Laboratory, "
       "USA Structures";
@@ -1059,10 +1060,16 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
                                " already has walks, which set its frame; seed a new site");
     }
   }
-  const std::vector<LidarPoint> lidar = load_lidar_points(input.lidar);
+  // The lidar: a file, or a fetched EPT dataset's folder (its nodes cropped
+  // to the square).
+  const bool ept = std::filesystem::is_directory(input.lidar);
+  const std::vector<LidarPoint> lidar =
+      ept ? read_ept_points(input.lidar, input.latitude, input.longitude, config.half_size + 1.0)
+          : load_lidar_points(input.lidar);
   std::vector<Footprint> footprints;
   if (!input.footprints.empty()) footprints = load_footprints_geojson(input.footprints);
-  log << "seed: " << lidar.size() << " lidar returns from " << input.lidar.filename().string()
+  log << "seed: " << lidar.size() << " lidar returns from "
+      << (ept ? "EPT " : "") << input.lidar.filename().string()
       << ", " << footprints.size() << " footprints"
       << (input.footprints.empty() ? "" : " from " + input.footprints.filename().string())
       << std::endl;
@@ -1077,16 +1084,29 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
   std::filesystem::create_directories(dir);
   save_site_anchor(site_dir, layers.anchor);
 
+  // The inputs, kept (a rebuild, and placing walks, read them): the lidar
+  // cropped to the square, the footprints as given.
+  const auto input_dir = dir / public_file::kInput;
+  std::filesystem::create_directories(input_dir);
+  save_lidar_points(input_dir / public_file::kInputLidar, lidar);
+  std::error_code same;  // A missing copy isn't the same file.
+  if (!input.footprints.empty() &&
+      !std::filesystem::equivalent(input.footprints, input_dir / public_file::kInputFootprints,
+                                   same)) {
+    std::filesystem::copy_file(input.footprints, input_dir / public_file::kInputFootprints,
+                               std::filesystem::copy_options::overwrite_existing);
+  }
+
   // Sources.
   std::vector<PublicDataset> sets;
   PublicDataset l = input.lidar_dataset;
-  l.file = input.lidar.filename().string();
-  l.sha256 = sha256_hex(input.lidar);
+  l.file = std::string(public_file::kInput) + "/" + public_file::kInputLidar;
+  l.sha256 = sha256_hex(input_dir / public_file::kInputLidar);
   sets.push_back(l);
   if (!input.footprints.empty()) {
     PublicDataset f = input.footprint_dataset;
-    f.file = input.footprints.filename().string();
-    f.sha256 = sha256_hex(input.footprints);
+    f.file = std::string(public_file::kInput) + "/" + public_file::kInputFootprints;
+    f.sha256 = sha256_hex(input_dir / public_file::kInputFootprints);
     sets.push_back(f);
   }
   {

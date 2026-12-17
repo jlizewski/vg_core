@@ -1,6 +1,6 @@
 # Day zero: a site from public data, and where every value comes from
 
-Status: Accepted (vg_core #74) · D1 and D2 built · Updated: 2026-12-17
+Status: Accepted (vg_core #74) · D1 and D2 built, D3 in progress · Updated: 2026-12-17
 
 ## Summary
 
@@ -314,6 +314,51 @@ So the rays agree with an independent horizon, leaf-off matches what the
 walks measured in December, and the public canopy is what the walks lack.
 Open question 1 (leaf-on light through) is what the range waits on.
 
+### D3, the plan (2026-12-17)
+
+Two PRs: vg_core reads what the app fetches, then the app.
+
+**vg_core (built on `dayzero/d3-ept`).** `vg site seed --lidar` takes a
+folder with a fetched EPT dataset: `ept.json` and the `ept-data/*.laz`
+nodes covering the site, decompressed with laz-perf 3.4.0 (Apache 2.0,
+compiled into vg_core), cropped to the square, noise and withheld returns
+dropped ([ept.hpp](../../include/vg_core/ept.hpp)). The seed keeps its
+inputs in `layers/public/input/` (the lidar crop as `lidar.vgl`, the
+footprints), so the app deletes what it fetched. `--footprints-name`
+names the footprint release in `sources.json`. On yard10, 3DEP's 28 nodes
+seeded exactly what the experiments' crop did (the same ground, buildings
+and trees), in 1.3 s with the sun.
+
+**Hosting (ours).** Static files behind CloudFront, no server
+(experiment 13 in vg_ws/reports):
+
+- `footprints/latest.json` → `footprints/<release>/manifest.json` and
+  tiles `tiles/{floor(lat*100)}/{floor(lon*100)}.geojson.gz` (0.01°;
+  outline, `BUILD_ID`, `HEIGHT`, `IMAGE_DATE`; a building in every tile its
+  box touches; 404 for none). Release 2026-12-17 has Pennsylvania; the rest
+  of the US follows.
+- `lidar/latest.json` → an index of 3DEP's EPT projects per 1° cell (name,
+  EPT URL, year, bounds, simplified boundary), from USGS's project list:
+  the app needn't fetch that list's 8.8 MB.
+
+**The app.**
+
+1. **Where.** A GPS fix (a one-shot location from the capture plugin);
+   the anchor is where the user stands, near the house.
+2. **Lidar.** The index cell's projects whose boundary holds the anchor,
+   newest first; walk the EPT hierarchy for the nodes covering the square
+   (about 3 pages), fetch them into a temporary folder. A project with no
+   nodes there: try the next.
+3. **Footprints.** `latest.json`, the manifest, the tiles under the square
+   (usually one, about 12 kB); repeats dropped by `BUILD_ID`; one GeoJSON.
+4. **Seed** (`vg_site_seed`, C API 16) with the project's name and year and
+   the footprint release, then delete the fetched files.
+5. **Show** the house, trees and sun map; the sources' attribution on the
+   map (from `vg_public_layers_datasets`); the boundary drawn by the user.
+
+Done when a new site on the phone shows its house, trees and sun from GPS
+alone (yard10, from the yard).
+
 ## Decisions (accepted with #74)
 
 1. **The site frame for a seeded site is ENU at an anchor** (amends D9).
@@ -334,16 +379,17 @@ Open question 1 (leaf-on light through) is what the range waits on.
 2. **No lidar, or old lidar.** 3DEP covers most of the US, but its age and
    density vary. The fallback could be the footprint's height and a flat
    ground, with no trees until mapped. Decide after site 2.
-3. **Fetch.** Both are box queries: 3DEP's EPT tiles (about 60k points
-   for yard10's square) and USA Structures' ArcGIS service (a few kB;
-   request geometry and building fields only, not its address fields).
-   FEMA's service is a view whose availability and terms should be checked
-   before the app relies on it; the fallback is FEMA's state downloads,
-   re-hosted.
-4. **Licences.** 3DEP is public domain; USA Structures is listed as a US
-   government work (one mirror says CC BY 4.0, so attribute FEMA and ORNL
-   either way). Microsoft's footprints (ODbL) are not used.
-   **Outside the US** neither exists: a later question.
+3. **Fetch.** Answered (2026-12-17), see D3: the lidar from 3DEP's EPT on
+   AWS (28 LAZ nodes, 8.9 MB for yard10), read by vg_core; the footprints
+   from our own tiles of FEMA's state downloads. The USA Structures service
+   the experiments queried is Esri's Living Atlas copy, whose terms are
+   unclear for an app without an ArcGIS account (experiment 13).
+4. **Licences.** Answered (2026-12-17): 3DEP is public domain. FEMA's
+   USA Structures downloads say use and access constraints: none; the
+   Living Atlas item says CC BY 4.0, and data.gov a US government work. We
+   take CC BY 4.0, the stricter: attribute FEMA and ORNL and say what we
+   changed. Microsoft's footprints (ODbL) are not used. **Outside the US**
+   neither exists: a later question.
 5. **How far out the public data goes.** 110 m square was enough for
    yard10's shade (the tall trees are 10-30 m off). Taller surroundings or
    hills could need more: perhaps a coarse terrain horizon from the 3DEP
