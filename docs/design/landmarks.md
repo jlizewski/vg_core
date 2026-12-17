@@ -357,6 +357,16 @@ set it behaves so: a single fix placing (no agreement) is wrong 4 times,
 fitting matches of its own (`pool_own_inliers`) loses most of the gain
 (26 placed, 17 right, 2 wrong, 32 s), so it's off by default.
 
+**End to end** (2026-12-16): the C++ finder itself, through `vg landmark
+locate --finder-only` on a site placing each truth walk as truth.csv does
+(`--tracking-frame` names the older recordings' sessions), each trial
+starting fresh: 31 placed, **18 right**, 11 near, **2 wrong** (0.54 m and
+7.6 degrees; 0.82 m and 5.0), median 25 s to a right placement. The replay
+above was slightly optimistic: it cut mid-walk trials from a run from the
+walk's start, so their pool already held earlier views. The 12 trials from
+a walk's start came out identical. Taking the landmark most matches fit,
+not the first that fixes, changed nothing.
+
 **Retrieval** (DINOv2 global descriptors, pose of the best match from
 other days, fused over the walk by a 4-DoF fit to the ARCore track) is a
 median 2.1 m / 21 degrees off per view, and fused about 1 m after 10 s and
