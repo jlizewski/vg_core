@@ -345,6 +345,8 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
       input.lidar_dataset.name = value;
     } else if (flag == "--lidar-captured") {
       input.lidar_dataset.captured = value;
+    } else if (flag == "--footprints-name") {
+      input.footprint_dataset.name = value;
     } else if (flag == "--footprints-captured") {
       input.footprint_dataset.captured = value;
     } else if (flag == "--vertical-datum") {

@@ -199,6 +199,10 @@ on one grid (1 m cells by default) over the seeded square.
 | `trees.csv` | CSV | Per crown: `tree`, the top's `x`, `y`, `height_m`, `radius_m` (of a circle its area), `area_m2`, `base_m`, `through`, `standalone` (1: a tree on its own, 0: part of a canopy, or cut by the square's edge) |
 | `model.glb` | glTF binary | Parts `ground` and `buildings` (walls from the outlines, roofs from the planes) |
 | `layer.json` | JSON | The vg_core version, the anchor, the settings and the counts |
+| `input/lidar.vgl` | Binary lidar (below) | The lidar returns the seed used: within the seeded square (and a meter), noise and withheld returns dropped |
+| `input/footprints.geojson` | GeoJSON | The footprints the seed was given, as given |
+
+`sources.json`'s `file` and `sha256` name these kept inputs.
 
 A seeded site's `layers/sun/` has the files a walked site's has
 (`hours_MM.asc`, `hours_year.asc`, `sky_view.asc`, `layer.json`), with the
@@ -210,7 +214,13 @@ and `mean_year_hours` with `open`, `terrain_and_buildings`, `canopy` and
 
 ## Lidar points
 
-What `vg site seed` reads for the lidar: either a CSV with a header and
+What `vg site seed` reads for the lidar: a folder with a fetched **EPT**
+dataset ([Entwine Point Tiles](https://entwine.io/en/latest/entwine-point-tile.html),
+as USGS 3DEP publishes on AWS): its `ept.json` (`dataType` `laszip`,
+horizontal SRS EPSG:3857) and `ept-data/<depth>-<x>-<y>-<z>.laz`, the
+octree nodes covering the site, in any LAS point format (3DEP's are 6). It
+reads every node there, keeps the returns within the seeded square, and
+drops noise (classes 7 and 18) and withheld returns. Or a CSV with a header and
 columns `latitude`, `longitude` (WGS84 degrees), `z` (m, the source's
 vertical datum), `class` (ASPRS: 2 ground), and optionally `return` and
 `returns` (in any order); or a binary file: the 8 bytes `VGLIDAR1`, a

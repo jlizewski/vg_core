@@ -277,8 +277,16 @@ TEST(PublicData, SeedsASiteThatIsPlacedByItsAnchor) {
   ASSERT_EQ(sets.size(), 2u);
   EXPECT_EQ(sets[0].string_or("role", ""), "lidar");
   EXPECT_EQ(sets[0].string_or("captured", ""), "2019");
-  EXPECT_EQ(sets[0].string_or("sha256", ""), vg::sha256_hex(dir / "lidar.vgl"));
-  EXPECT_EQ(sets[1].string_or("licence", ""), "US government work");
+  // The inputs are kept: the lidar cropped to the square, the footprints copied.
+  const auto inputs = site / vg::site_file::kPublic / vg::public_file::kInput;
+  EXPECT_EQ(sets[0].string_or("file", ""), "input/lidar.vgl");
+  EXPECT_EQ(sets[0].string_or("sha256", ""), vg::sha256_hex(inputs / "lidar.vgl"));
+  EXPECT_EQ(sets[1].string_or("sha256", ""), vg::sha256_hex(dir / "fp.geojson"));
+  EXPECT_EQ(vg::sha256_hex(inputs / "footprints.geojson"), vg::sha256_hex(dir / "fp.geojson"));
+  const auto kept = vg::load_lidar_points(inputs / "lidar.vgl");
+  EXPECT_GT(kept.size(), 0u);
+  EXPECT_LE(kept.size(), s.lidar.size());
+  EXPECT_EQ(sets[1].string_or("licence", ""), "CC BY 4.0");
 
   // The site is placed on the Earth by its anchor, exactly, with no walk.
   const auto geo = vg::site_geo_reference(site, {});

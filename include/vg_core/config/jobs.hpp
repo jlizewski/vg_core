@@ -78,7 +78,7 @@ void make_site_ground(const std::filesystem::path& site_dir,
 // vg site seed: a day-zero site from public data (public_data.hpp): the
 // anchor's frame, the public layers from the lidar file and the footprint
 // GeoJSON (may be empty), then the sun over them. flags, in order, each
-// with a value: --lidar-name, --lidar-captured, --footprints-captured,
+// with a value: --lidar-name, --lidar-captured, --footprints-name, --footprints-captured,
 // --vertical-datum, --half-size M, --cell M, --min-tree-top M,
 // --sample-radius M and --sample-height M (where the sun is sampled). Throws ConfigError on an
 // unknown flag or a bad value.

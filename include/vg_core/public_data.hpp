@@ -64,6 +64,11 @@ inline constexpr const char* kRoofPlanes = "roof_planes.csv";
 inline constexpr const char* kTrees = "trees.csv";
 inline constexpr const char* kModel = "model.glb";
 inline constexpr const char* kLayer = "layer.json";
+// The seed's inputs, kept: the lidar cropped to the square (save_lidar_points),
+// and the footprints as given.
+inline constexpr const char* kInput = "input";
+inline constexpr const char* kInputLidar = "lidar.vgl";
+inline constexpr const char* kInputFootprints = "footprints.geojson";
 }  // namespace public_file
 
 // Where a seeded site's frame is on the Earth.
@@ -116,7 +121,7 @@ struct PublicDataset {
   std::string role;         // "lidar" or "footprints".
   std::string name;         // e.g. "USGS 3DEP PA_WesternPA_1_2019".
   std::string captured;     // When the data was captured (a year or date), as known.
-  std::string licence;      // e.g. "public domain", "US government work".
+  std::string licence;      // e.g. "public domain", "CC BY 4.0".
   std::string attribution;  // The line to show with anything made from it.
   std::string file;         // The file seeded from (its name only).
   std::string sha256;       // The file's content hash (hex).
@@ -245,7 +250,9 @@ struct PublicSeedInput {
   double latitude = 0.0;  // The anchor.
   double longitude = 0.0;
   std::string vertical_datum = "NAVD88";
-  std::filesystem::path lidar;       // load_lidar_points()
+  // load_lidar_points(), or a folder with a fetched EPT dataset
+  // (read_ept_points(), vg_core/ept.hpp).
+  std::filesystem::path lidar;
   std::filesystem::path footprints;  // GeoJSON; may be empty: no buildings.
   PublicDataset lidar_dataset = usgs_3dep_dataset();
   PublicDataset footprint_dataset = usa_structures_dataset();

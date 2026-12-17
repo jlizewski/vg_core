@@ -488,7 +488,13 @@ vg site seed yard-site --anchor 40.4984 -79.8222 --lidar lidar.csv \
   flooded down from them; a crown 6 m or less across in radius, mostly
   bordered by open ground, stands on its own.
 - **Sources**: `sources.json` lists each dataset with its date, licence,
-  attribution and the file's SHA-256.
+  attribution and the SHA-256 of what was kept.
+- **Inputs**: `--lidar` is a file or a folder with a fetched EPT dataset
+  (3DEP's ept.json and the LAZ nodes covering the site, decompressed with
+  laz-perf). The seed keeps the lidar cropped to the square and the
+  footprints in `layers/public/input/`, so what was fetched can be deleted.
+  On yard10 the 28 nodes 3DEP serves for the square (8.9 MB) seed exactly
+  what the experiments' crop did, in 1.3 s with the sun.
 
 On yard10 (2026-12-16; 2019 lidar, USA Structures), seeding the 110 m square
 took 0.6 s on the PC. With Microsoft's footprint, the house came out as

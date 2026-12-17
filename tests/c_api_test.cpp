@@ -1373,7 +1373,7 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   ASSERT_EQ(n, 2u);
   EXPECT_STREQ(sets[0].role, "lidar");
   EXPECT_STREQ(sets[0].captured, "2019");
-  EXPECT_STREQ(sets[1].licence, "US government work");
+  EXPECT_STREQ(sets[1].licence, "CC BY 4.0");
 
   const vg_public_building* b = nullptr;
   ASSERT_EQ(vg_public_layers_buildings(layers, &b, &n), VG_OK);

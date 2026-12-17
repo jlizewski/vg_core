@@ -71,6 +71,7 @@ add_library(vg_core
   src/pose_jumps.cpp
   src/public_data.cpp
   src/public_sun.cpp
+  src/ept.cpp
   src/segmentation.cpp
   src/semantics.cpp
   src/solar.cpp
@@ -102,6 +103,11 @@ target_include_directories(vg_core
     $<INSTALL_INTERFACE:include>)
 find_package(Threads REQUIRED)
 target_link_libraries(vg_core PUBLIC Eigen3::Eigen Threads::Threads)
+# laz-perf's objects go into vg_core itself (no extra library to install);
+# its headers are only used inside src/ept.cpp.
+target_sources(vg_core PRIVATE $<TARGET_OBJECTS:vg_lazperf>)
+target_include_directories(vg_core SYSTEM PRIVATE $<TARGET_PROPERTY:vg_lazperf,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_definitions(vg_core PRIVATE LAZPERF_VENDORED)
 vg_core_set_warnings(vg_core)
 
 configure_file(

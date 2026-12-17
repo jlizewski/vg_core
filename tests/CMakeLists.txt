@@ -20,6 +20,7 @@ add_executable(vg_core_tests
   depth_filter_test.cpp
   depth_spool_test.cpp
   diagnostics_test.cpp
+  ept_test.cpp
   features_test.cpp
   geo_reference_test.cpp
   garden_test.cpp
@@ -54,6 +55,10 @@ add_executable(vg_core_tests
   voxel_cleanup_test.cpp
   voxel_map_io_test.cpp)
 target_link_libraries(vg_core_tests PRIVATE vg_core::vg_core GTest::gtest_main)
+# The EPT tests write LAZ files with laz-perf (compiled into vg_core).
+target_include_directories(vg_core_tests SYSTEM PRIVATE
+  $<TARGET_PROPERTY:vg_lazperf,INTERFACE_INCLUDE_DIRECTORIES>)
+target_compile_definitions(vg_core_tests PRIVATE LAZPERF_VENDORED)
 vg_core_set_warnings(vg_core_tests)
 
 gtest_discover_tests(vg_core_tests)
