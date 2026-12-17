@@ -162,7 +162,7 @@ the source order, three tiers in the app).
 | --- | --- | --- | --- |
 | D1 | Source codes and `sources.json`; ENU-anchored site frame; `vg site seed` builds ground, buildings, house and canopy from files | waits on the decisions | yard10 seeded from its geodata matches experiments 9 and 10 |
 | D2 | Sun map over a seeded site; C API for the seed job and the public layer | | yard10's day-zero sun map compared with its walks' and the skyline station |
-| D3 | The app: fetch, seed, show the map, draw the boundary; attribution | needs fetch path and licences settled | A new site on the phone shows house, trees and sun from GPS alone |
+| D3 | The app: fetch (3DEP lidar, USA Structures), seed, show the map, draw the boundary; attribution | needs FEMA's service terms checked | A new site on the phone shows house, trees and sun from GPS alone |
 | D4 | First walk placed against the public layers; public -> walks transform; merge rules; `public_reviews.csv` | | yard10's walks land within experiment 7's numbers, merged without seams |
 | D5 | After site 2 (about 2026-12-23): fixes and fallbacks | | Both sites seed and merge |
 

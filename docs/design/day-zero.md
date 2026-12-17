@@ -6,8 +6,9 @@ Status: Proposed · Updated: 2026-12-16
 
 A new user should see their yard (house, ground, trees, sun) within a
 minute of opening the app, before walking anywhere. Public data can build
-that **day-zero site**: the USGS 3DEP lidar and a building footprint, placed
-by the phone's GPS. It only has to be good enough. The user then improves it
+that **day-zero site**: the USGS 3DEP lidar and a building footprint from
+FEMA's USA Structures, placed by the phone's GPS. Both are US government
+data: no share-alike, attribution only. It only has to be good enough. The user then improves it
 by drawing, editing and mapping.
 
 That means public data, walks and the user's edits all feed the same layers.
@@ -48,7 +49,8 @@ Experiments on yard10 (reports in vg_ws/reports, 2026-12-11 to 12-16):
 | Lidar ground vs our ground | About 5 cm median (p90 14-17 cm) once one height offset is removed; fetched in about a minute (experiment 1) |
 | Walk placed against lidar ground + footprint | About 1 m and 1-3°. Needs walls in view; the walks so far saw one face of the house (experiment 7) |
 | Skyline from lidar vs our station | Median 2.6° in the southern arc. Trees nearby are too low in the station's view (experiment 8) |
-| House from footprint + lidar roof | Gable roof at 18.4° and 18.8°, ridge 6.23 m (lidar 6.16), eaves 4.8 m. Our wall sits 1-1.5 m inside the footprint (experiment 9) |
+| House from footprint + lidar roof | Gable roof at 18.4° and 18.8°, ridge 6.23 m (lidar 6.16), eaves 4.8 m. Our wall sits 1-1.5 m inside Microsoft's footprint (experiment 9) |
+| Footprint sources | FEMA/ORNL USA Structures matched the lidar's roofs better than Microsoft's (overlap 0.81 vs 0.75, centroids 0.36 vs 0.73 m off) and our wall better (0.48 vs 0.86 m inside). One small query per site. The lidar's own outlines matched our wall to 3 cm and caught a low structure both footprints miss, but are ragged (experiment 11) |
 | Trees from lidar | The woods to the north mapped well: 24-26 m tops, about 5 m crown base. Single trees can't be told apart in a continuous canopy. Leaf-off, 38% of returns reach the ground. Our walks only see the lowest 2 m of trees (experiment 10) |
 
 What exists in vg_core:
@@ -146,8 +148,8 @@ With each source go:
   licence and attribution text, and the file's content hash.
 - **Its uncertainty,** as each layer reports it today. For public data, the
   dataset's own stated accuracy plus the placement's: for 3DEP QL2,
-  vertical about 10 cm and horizontal about 1 m; for footprints, about 1 m
-  (experiment 9: our wall is 1-1.5 m inside it).
+  vertical about 10 cm and horizontal about 1 m; for USA Structures'
+  footprints, about 0.5 m (experiment 11: our wall is 0.48 m inside it).
 - **Its age:** when the data was captured, not when it was fetched. For
   trees, the season: lidar leaf-off, a canopy station in leaf.
 
@@ -173,7 +175,7 @@ Exceptions, where a source is known to see poorly:
 | Layer | Public gives | Walks give | Rule |
 | --- | --- | --- | --- |
 | **Ground** | Lidar ground (1 m cells, re-gridded to the site's) | Measured cells | Measured wins where walks measured. In holes and outside walks' reach, lidar ground beats filled: it's measured, just older and coarser. Walks' ground is aligned vertically to the lidar (offset + tilt, like walks to each other), blended over a few cells at the seam |
-| **Structures** | The house from footprint + roof planes; every building nearby as a block (footprint and lidar height) | Walls from vertical surfaces, traced rooflines | A wall walks measured replaces the footprint edge it matches, so the house is rebuilt with that edge moved. Heights: lidar's eaves and ridge stand unless a station traced them or the user set them. Walks rarely see a roof |
+| **Structures** | The house from the USA Structures footprint + roof planes; every building nearby as a block (footprint and lidar height). Flat lidar roof points outside every footprint become a building of their own (public, inferred): sheds, garages, additions | Walls from vertical surfaces, traced rooflines | A wall walks measured replaces the footprint edge it matches, so the house is rebuilt with that edge moved. Heights: lidar's eaves and ridge stand unless a station traced them or the user set them. Walks rarely see a roof |
 | **Canopy** | Canopy surface: top, crown base, and the share of light through (leaf-off) | Sky evidence from below: the underside where seen | Lidar's top stands. Walks set the underside and add canopy the lidar lacks (new or under 2 m). A walk can't **remove** canopy by not seeing it, only by seeing sky through it (a canopy station). Then it's flagged, not dropped: the tree may have been cut since 2019 |
 | **Skyline / surroundings** | Lidar buildings and canopy beyond the boundary, used directly as occluders out to about 100 m | Skyline stations | Within 100 m, the lidar shades as 3D. A station's skyline wins only beyond 100 m, or where the user marks the lidar out of date. Stations see trees too low (experiment 8: 50° against 50-75°) |
 | **Boundary** | None (parcels deferred) | Boundary walk | The user's drawn boundary (an edit) wins. A later boundary walk inside it is shown for the user to accept, not applied |
@@ -196,7 +198,7 @@ garden-site/
     input/         the fetched files, cropped to the site's area (kept: rebuilds and re-fits read them)
     ground.asc     lidar ground (site frame, z as above)
     canopy_top.asc, canopy_base.asc, canopy_through.asc  1 m
-    buildings.csv  every footprint: id, outline, eaves, ridge, roof planes, source codes
+    buildings.csv  every building: id, outline, its source (USA Structures, or lidar), eaves, ridge, roof planes, source codes
     house.glb      the house model (also part of current/model.glb)
     trees.csv      standalone crowns: x, y, top, radius, base, through
     layer.json     how it was made: settings, vg_core version
@@ -221,6 +223,7 @@ Ported from the experiments' Python:
 | Ground grid | exp 7 | Ground class mean per cell, holes filled |
 | House | exp 9 | Footprint walls + RANSAC roof planes; roof = lowest plane per spot; flat roof fallback (footprint height) under 30 roof points |
 | Other buildings | exp 9, simplified | Footprint block, height = p95 of the lidar inside |
+| Footprint check and fill-in | exp 11 | Lidar roof points (flat, over 2 m) outside every footprint grouped into extra buildings; a footprint with few roof points inside flagged (gone, or under trees) |
 | Canopy | exp 10 | Highest non-building return over 2 m, closed; base p10; through share |
 | Standalone trees | exp 10 | Watershed crowns, kept only if isolated (crown under about 6 m radius and mostly bordered by open ground) |
 | Sun | sun.md | Already shades by surface, walls, canopy; gains the lidar occluders beyond the boundary, and a canopy-through share per season (a range until leaf-on is measured) |
@@ -296,15 +299,16 @@ D1 and D2 don't depend on site 2 and can start now. D3 needs open questions
 2. **No lidar, or old lidar.** 3DEP covers most of the US, but its age and
    density vary. The fallback could be the footprint's height and a flat
    ground, with no trees until mapped. Decide after site 2.
-3. **Fetch size and path.** EPT box queries for yard10 were small (about
-   60k points in the square). The Microsoft footprints come as 35 MB tiles,
-   too big for a phone per site. Overture Maps' buildings (Microsoft and OSM
-   combined, GeoParquet, fetched by range) or a small proxy would fix that.
-   To check.
-4. **Licences.** 3DEP is public domain. Microsoft footprints (and Overture's
-   buildings) are ODbL: attribution in the app, and share-alike for a
-   derived database if we ever publish one. A house model kept on the
-   user's phone is likely a produced work, but check before shipping.
+3. **Fetch.** Both are box queries: 3DEP's EPT tiles (about 60k points
+   for yard10's square) and USA Structures' ArcGIS service (a few kB;
+   request geometry and building fields only, not its address fields).
+   FEMA's service is a view whose availability and terms should be checked
+   before the app relies on it; the fallback is FEMA's state downloads,
+   re-hosted.
+4. **Licences.** 3DEP is public domain; USA Structures is listed as a US
+   government work (one mirror says CC BY 4.0, so attribute FEMA and ORNL
+   either way). Microsoft's footprints (ODbL) are not used.
+   **Outside the US** neither exists: a later question.
 5. **How far out the public data goes.** 110 m square was enough for
    yard10's shade (the tall trees are 10-30 m off). Taller surroundings or
    hills could need more: perhaps a coarse terrain horizon from the 3DEP
