@@ -1,6 +1,6 @@
 # Day zero: a site from public data, and where every value comes from
 
-Status: Proposed · Updated: 2026-12-16
+Status: Accepted (vg_core #74) · D1 built · Updated: 2026-12-16
 
 ## Summary
 
@@ -279,7 +279,18 @@ the site is the slowest part today.
 D1 and D2 don't depend on site 2 and can start now. D3 needs open questions
 3 and 4 answered.
 
-## Decisions for Jacob
+### D1, built (2026-12-16)
+
+`vg site seed` ([public_data.hpp](../../include/vg_core/public_data.hpp),
+[pipeline/sites.md](../pipeline/sites.md#seeding-from-public-data-day-zero)):
+`site.json`, `layers/public/` as in section 5 but for `placement.json`
+(D4) and `input/` (the app's, D3), and the source codes 5 and 6 added to
+`Provenance`. On yard10 it reproduced experiments 9 and 10 (the same roof
+planes; ridge 6.18 m against 6.23; crowns near the yard the same), in 0.6 s
+on the PC. Differences from section 6: lidar-only buildings (the deck) and
+the footprint check aren't built yet; a seeded site refuses walks until D4.
+
+## Decisions (accepted with #74)
 
 1. **The site frame for a seeded site is ENU at an anchor** (amends D9).
    Recommended.

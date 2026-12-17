@@ -61,6 +61,7 @@ add_library(vg_core
   src/ground_segmentation.cpp
   src/height_map.cpp
   src/height_map_io.cpp
+  src/json.cpp
   src/label_consistency.cpp
   src/live_guidance.cpp
   src/localizability.cpp
@@ -68,6 +69,7 @@ add_library(vg_core
   src/map_builder.cpp
   src/map_package.cpp
   src/pose_jumps.cpp
+  src/public_data.cpp
   src/segmentation.cpp
   src/semantics.cpp
   src/solar.cpp

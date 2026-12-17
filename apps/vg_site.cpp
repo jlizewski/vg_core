@@ -10,6 +10,17 @@
 //   vg_site edit <site_dir> ground|not_ground|boundary|not_structure "x y;x y;..." [note]
 //   vg_site edit <site_dir> structure_height "x y h;x y h;..." [note]
 //   vg_site list <site_dir>
+//   vg_site seed <site_dir> --anchor LAT LON --lidar FILE [--footprints FILE] [seed flags]
+//
+// seed makes a day-zero site from public data before any walk
+// (docs/design/day-zero.md, vg_core/public_data.hpp): the site's frame
+// becomes east-north-up at the anchor (site.json), and layers/public/ gets the
+// lidar's ground, the buildings (footprints with roofs fitted to the lidar)
+// and the trees. The lidar is a CSV (latitude, longitude, z, class, return,
+// returns) or vg_core's binary lidar file; the footprints GeoJSON (USA
+// Structures). Seed flags: --lidar-name, --lidar-captured,
+// --footprints-captured, --vertical-datum, --half-size M, --cell M,
+// --min-tree-top M.
 //
 // edit adds a correction (an area that is or isn't ground, a line the
 // boundary runs along instead, a line along a wall with its height h over the
@@ -40,11 +51,13 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "vg_core/config/jobs.hpp"
 #include "vg_core/config/mapping_config.hpp"
+#include "vg_core/public_data.hpp"
 #include "vg_core/site.hpp"
 
 namespace {
@@ -52,24 +65,75 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 
 int usage(const vg::config::ParamSet& params) {
-  std::cerr << "usage: vg_site add <site_dir> <package>... [--force] [settings]\n"
-               "       vg_site maps <site_dir>\n"
-               "       vg_site ground <site_dir>\n"
-               "       vg_site localizability <site_dir>\n"
-               "       vg_site structures <site_dir>\n"
-               "       vg_site skyline <site_dir>\n"
-               "       vg_site sun <site_dir>\n"
-               "       vg_site sun-check <site_dir>\n"
-               "       vg_site edit <site_dir> ground|not_ground|boundary|not_structure "
-               "\"x y;x y;...\" [note]\n"
-               "       vg_site edit <site_dir> structure_height \"x y h;x y h;...\" [note]\n"
-               "       vg_site delete-edit <site_dir> <edit_id>\n"
-               "       vg_site list <site_dir>\n"
-            << params.flags_help();
+  std::cerr
+      << "usage: vg_site add <site_dir> <package>... [--force] [settings]\n"
+         "       vg_site maps <site_dir>\n"
+         "       vg_site ground <site_dir>\n"
+         "       vg_site localizability <site_dir>\n"
+         "       vg_site structures <site_dir>\n"
+         "       vg_site skyline <site_dir>\n"
+         "       vg_site sun <site_dir>\n"
+         "       vg_site sun-check <site_dir>\n"
+         "       vg_site edit <site_dir> ground|not_ground|boundary|not_structure "
+         "\"x y;x y;...\" [note]\n"
+         "       vg_site edit <site_dir> structure_height \"x y h;x y h;...\" [note]\n"
+         "       vg_site delete-edit <site_dir> <edit_id>\n"
+         "       vg_site list <site_dir>\n"
+         "       vg_site seed <site_dir> --anchor LAT LON --lidar FILE [--footprints FILE]\n"
+         "             [--lidar-name NAME] [--lidar-captured WHEN] [--footprints-captured WHEN]\n"
+         "             [--vertical-datum NAME] [--half-size M] [--cell M] [--min-tree-top M]\n"
+      << params.flags_help();
   return 2;
 }
 
+int seed(const std::filesystem::path& site_dir, const std::vector<std::string>& args) {
+  vg::PublicSeedInput input;
+  vg::PublicSeedConfig config;
+  bool anchored = false;
+  for (std::size_t i = 2; i < args.size(); ++i) {
+    const std::string& a = args[i];
+    auto next = [&]() -> const std::string& {
+      if (i + 1 >= args.size()) throw std::invalid_argument(a + " needs a value");
+      return args[++i];
+    };
+    if (a == "--anchor") {
+      input.latitude = std::stod(next());
+      input.longitude = std::stod(next());
+      anchored = true;
+    } else if (a == "--lidar") {
+      input.lidar = next();
+    } else if (a == "--footprints") {
+      input.footprints = next();
+    } else if (a == "--lidar-name") {
+      input.lidar_dataset.name = next();
+    } else if (a == "--lidar-captured") {
+      input.lidar_dataset.captured = next();
+    } else if (a == "--footprints-captured") {
+      input.footprint_dataset.captured = next();
+    } else if (a == "--vertical-datum") {
+      input.vertical_datum = next();
+    } else if (a == "--half-size") {
+      config.half_size = std::stod(next());
+    } else if (a == "--cell") {
+      config.cell_size = std::stod(next());
+    } else if (a == "--min-tree-top") {
+      config.min_tree_top = std::stod(next());
+    } else {
+      throw std::invalid_argument("unknown seed flag " + a);
+    }
+  }
+  if (!anchored || input.lidar.empty()) {
+    throw std::invalid_argument("seed needs --anchor LAT LON and --lidar FILE");
+  }
+  vg::seed_site(site_dir, input, config, std::cout);
+  return 0;
+}
+
 void list(const vg::Site& site) {
+  if (const auto anchor = vg::load_site_anchor(site.dir())) {
+    std::cout << "seeded from public data: frame east-north-up at " << std::setprecision(10)
+              << anchor->latitude << ", " << anchor->longitude << std::setprecision(6) << "\n";
+  }
   std::cout << site.visits().size() << " visits, oldest first:\n";
   int n = 0;
   for (const vg::SiteVisit& v : site.visits()) {
@@ -134,6 +198,17 @@ int main(int argc, char** argv) {
       return 1;
     }
   }
+  if (command == "seed") {
+    try {
+      return seed(site_dir, args);
+    } catch (const std::invalid_argument& e) {
+      std::cerr << "vg_site: " << e.what() << "\n";
+      return usage(params);
+    } catch (const std::exception& e) {
+      std::cerr << "vg_site: " << e.what() << "\n";
+      return 1;
+    }
+  }
   std::vector<std::filesystem::path> packages;
   std::vector<std::string> settings;
   bool force = false;
@@ -149,8 +224,8 @@ int main(int argc, char** argv) {
   }
   if ((command == "add") == packages.empty() ||
       (command != "add" && command != "maps" && command != "ground" && command != "list" &&
-       command != "localizability" && command != "structures" &&
-       command != "skyline" && command != "sun" && command != "sun-check")) {
+       command != "localizability" && command != "structures" && command != "skyline" &&
+       command != "sun" && command != "sun-check")) {
     return usage(params);
   }
   try {

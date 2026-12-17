@@ -62,13 +62,20 @@ enum class GroundState : std::uint8_t {
   // around it.
 };
 
-// Where a cell's value came from.
+// Where a value came from: one list for every layer (docs/design/day-zero.md,
+// "What each value records"). The codes are what provenance.asc and the
+// public layers' source grids and columns hold.
 enum class Provenance : std::uint8_t {
   None = 0,       // No value.
   Measured = 1,   // From walks that saw it.
   Inferred = 2,   // Filled or carried over from around it.
   Edited = 3,     // Set by the user.
   Confirmed = 4,  // Shown to the user and accepted.
+  Public = 5,     // Read from a public dataset (public_data.hpp).
+  // Built from public data by a model rather than read from it: a wall
+  // dropped from a footprint, a roof plane, a hole in the lidar's ground
+  // filled from around it.
+  PublicInferred = 6,
 };
 
 // Something a walk saw on or over the ground (a row of objects.csv).

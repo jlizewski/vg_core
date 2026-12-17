@@ -205,6 +205,10 @@ SunScene build_scene(const std::filesystem::path& dir, const std::filesystem::pa
 
 std::optional<GeoReference> site_geo_reference(const std::filesystem::path& site_dir,
                                                const std::vector<SiteVisit>& visits) {
+  // A site seeded from public data is placed exactly by its anchor.
+  if (const auto anchor = load_site_anchor(site_dir)) {
+    return geo_reference_of(*anchor);
+  }
   std::optional<GeoReference> best;
   double best_sigma = 0.0;
   for (const SiteVisit& v : visits) {
