@@ -106,9 +106,10 @@ need one. See [pipeline/README.md](pipeline/README.md#stages).
 
 ## D9. The site frame is the first walk's frame
 
-**Decided** · before 2026-11 (recorded here 2026-11-14)
+**Decided** · before 2026-11 (recorded here 2026-11-14) · **Amended** 2026-12-16 by D19
 
-A site's frame is its first walk's world frame. Later walks are registered
+A site's frame is fixed when the site is created: east-north-up at an anchor
+for a site seeded from public data (D19), else its first walk's world frame. Later walks are registered
 into it from the maps themselves; GPS narrows the search but never overrules
 geometry. Doubtful fits are refused.
 
@@ -263,3 +264,28 @@ same map rather than separate sub-apps. vg_android is retired.
 *Why:* every feature imagined for the "constellation" of sub-apps refers to
 the map; one map, one place to see what's known and what's left. See
 [design/phone-app.md](design/phone-app.md).
+
+## D19. A site can start from public data; every value records its source
+
+**Decided** · 2026-12-16 ([design/day-zero.md](design/day-zero.md), merged as
+vg_core #74) · Built in part: D1 ([pipeline/sites.md](pipeline/sites.md#seeding-from-public-data-day-zero))
+
+1. A site seeded from public data (the USGS 3DEP lidar, FEMA/ORNL's USA
+   Structures) has an east-north-up frame at an anchor the user confirms
+   (amends D9).
+2. Public data and walks are tied by one transform; when they disagree on
+   where things are, the public layers move onto the walks, never the
+   reverse. Edits and places drawn on public layers move with them.
+3. Every value carries a source from one list: measured, inferred, edited,
+   confirmed, public, public inferred. They win in the order edited,
+   confirmed, measured, public, public inferred, inferred, with the per-layer
+   exceptions in the design (lidar canopy tops stand; lidar ground beats a
+   filled hole; lidar occluders within 100 m beat a station's skyline).
+4. The app shows three tiers: measured, estimated, yours.
+5. Footprints come from USA Structures (a US government work), not
+   Microsoft's (ODbL, share-alike).
+
+*Why:* a new user should see their yard in a minute, before walking; good
+enough is enough, and walks and edits improve it. Walks agree with each
+other to centimetres but with public data only to about 1 m, so the less
+precise side moves. See vg_ws/reports, experiments 7-11.

@@ -26,7 +26,9 @@
 //     boundary/         the site's edge, from its boundary walks (boundary.hpp)
 //     guidance/         where to go and look to finish the ground (guidance.hpp)
 //
-// The first visit defines the site frame. Each later one is registered
+// The first visit defines the site frame, unless the site was seeded from
+// public data (public_data.hpp): then it's east-north-up at the anchor in
+// site.json. Each later one is registered
 // against all the visits before it, combined. Packages stay where they are;
 // site.csv refers to them (relative to the site when it can).
 
@@ -44,6 +46,7 @@
 #include "vg_core/ground_layer.hpp"
 #include "vg_core/guidance.hpp"
 #include "vg_core/localizability.hpp"
+#include "vg_core/public_data.hpp"
 #include "vg_core/registration.hpp"
 #include "vg_core/sky.hpp"
 #include "vg_core/skyline.hpp"
@@ -83,9 +86,10 @@ struct SiteVisit {
   std::optional<RegistrationResult> fit;
 };
 
-// Where the site frame sits on the Earth: through the visit with the surest
-// GPS heading (its manifest's geo_reference), moved by its placement. Empty
-// without a visit with GPS.
+// Where the site frame sits on the Earth: a site seeded from public data by
+// its anchor (site.json, public_data.hpp), exactly; else through the visit
+// with the surest GPS heading (its manifest's geo_reference), moved by its
+// placement. Empty without either.
 std::optional<GeoReference> site_geo_reference(const std::filesystem::path& site_dir,
                                                const std::vector<SiteVisit>& visits);
 

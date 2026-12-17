@@ -33,6 +33,7 @@ add_executable(vg_core_tests
   live_guidance_test.cpp
   map_package_test.cpp
   pose_jumps_test.cpp
+  public_data_test.cpp
   registration_test.cpp
   relocalizer_test.cpp
   segmentation_test.cpp

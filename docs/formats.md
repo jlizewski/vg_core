@@ -178,6 +178,38 @@ The garden's places ([garden.hpp](../include/vg_core/garden.hpp),
 | `edits.csv` | CSV (quoted where needed) | The log, one change a line: `seq`, `time_utc`, `edit` (`add_place`, `set_place`, `end_place`), `place` (`p1`, ...), `name`, `kind`, `group`, `height_m`, `outline` (`x y;x y;...`, site frame, m), `note`. In `set_place` an empty field is unchanged, `none` clears a group, height or note |
 | `summaries.json` | JSON | `places`: per active place `id`, `name`, `kind`, `area_m2`, `status`, `sun_class`, `sun_year_hours`, `sun_month_hours` (12), `sky_view` (each `mean`, `min`, `max`, `p10`, `p50`, `p90`, `coverage`, or null), `ground` (shares), `raised_m`, `slope_deg`, `downhill_compass_deg`, `newest`, `oldest`, `sun_assumes` |
 
+### `site.json` and `layers/public/`
+
+A site seeded from public data ([public_data.hpp](../include/vg_core/public_data.hpp),
+`vg site seed`, [design/day-zero.md](design/day-zero.md)). `site.json` is the
+anchor its frame is east-north-up at: `{"frame": ..., "anchor":
+{"latitude", "longitude", "ground_height_m", "vertical_datum"}}`, z 0 at
+`ground_height_m` in the lidar's vertical datum. Grids are in the site frame
+on one grid (1 m cells by default) over the seeded square.
+
+| File | Format | Contents |
+| --- | --- | --- |
+| `sources.json` | JSON | `datasets`: each `id`, `role` (`lidar`, `footprints`), `name`, `captured`, `licence`, `attribution` (the line to show), `file`, `sha256` |
+| `ground.asc` | ASCII grid, m | The lidar's ground (mean of its ground returns per cell, holes filled), site z |
+| `ground_source.asc` | ASCII grid | Where each cell came from, in the codes every layer shares (`Provenance`): 5 public (ground returns in the cell), 6 public inferred (filled from around) |
+| `canopy_top.asc`, `canopy_base.asc` | ASCII grid, m | Trees' height over the ground (the highest return, gaps closed), and where crowns start (10th percentile of the returns within a cell); no data off the canopy |
+| `canopy_through.asc` | ASCII grid, 0-1 | The share of the lidar's returns around a canopy cell that reached the ground (leaf-off lidar: an upper bound for summer) |
+| `buildings.csv` | CSV | Per footprint: `id`, `house` (1 for the building at or nearest the anchor), `area_m2`, `roof_points`, `planes`, `roof_source` (5 planes fitted to the lidar, 6 a flat roof from few returns or the footprint's height), `flat_height_m`, `eaves_m` and `ridge_m` over the ground, `ground_z`, `outline` (`x y;x y;...`, counter-clockwise) |
+| `roof_planes.csv` | CSV | Per roof plane: `building`, `plane`, `points`, `slope_deg`, `facing_deg` (compass), `rms_m`, `center_x/y/z`, `normal_x/y/z`. The roof at a spot is the lowest of its building's planes |
+| `trees.csv` | CSV | Per crown: `tree`, the top's `x`, `y`, `height_m`, `radius_m` (of a circle its area), `area_m2`, `base_m`, `through`, `standalone` (1: a tree on its own, 0: part of a canopy, or cut by the square's edge) |
+| `model.glb` | glTF binary | Parts `ground` and `buildings` (walls from the outlines, roofs from the planes) |
+| `layer.json` | JSON | The vg_core version, the anchor, the settings and the counts |
+
+## Lidar points
+
+What `vg site seed` reads for the lidar: either a CSV with a header and
+columns `latitude`, `longitude` (WGS84 degrees), `z` (m, the source's
+vertical datum), `class` (ASPRS: 2 ground), and optionally `return` and
+`returns` (in any order); or a binary file: the 8 bytes `VGLIDAR1`, a
+little-endian uint64 count, then per return 24 bytes: float64 latitude,
+float64 longitude, float32 z, uint8 class, uint8 return number, uint8
+number of returns, one zero byte.
+
 ## Planned
 
 - **vg_data** release file (one JSON file, proposed): [design/plant-data.md](design/plant-data.md#build-and-release).

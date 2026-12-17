@@ -311,6 +311,13 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
   }
 
   RegistrationResult result;
+  if (visits_.empty() && load_site_anchor(dir_)) {
+    // Its frame is east-north-up at the anchor: a walk has to be placed in it
+    // against the public layers, which isn't built yet.
+    throw std::runtime_error("site: " + dir_.string() +
+                             " was seeded from public data; placing a walk in it comes with day "
+                             "zero's step D4 (docs/design/day-zero.md)");
+  }
   if (visits_.empty()) {
     result.accepted = true;
     log << "site: " << package.string() << " is the first visit: it sets the site's frame"

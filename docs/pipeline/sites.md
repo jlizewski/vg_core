@@ -460,10 +460,51 @@ own camera images, at its recorded poses, as the phone would show it: for
 checking on the PC. On the 12-04 yard (a boundary walk and a ground fill),
 the boundary ran along the fence and the edge of the lawn in every frame.
 
+## Seeding from public data (day zero)
+
+A site can start before anyone walks it ([design/day-zero.md](../design/day-zero.md),
+[public_data.hpp](../../include/vg_core/public_data.hpp)):
+
+```sh
+vg site seed yard-site --anchor 40.4984 -79.8222 --lidar lidar.csv \
+    --footprints usa_structures.geojson --lidar-captured 2019 --footprints-captured 2011
+```
+
+- **The frame** is east-north-up at the anchor, z 0 at the lidar's ground
+  under it, kept in `site.json`; the site is placed on the Earth exactly, so
+  the sun needs no walk's GPS. Seeding a site that already has walks is
+  refused (its frame is the first walk's), and adding a walk to a seeded
+  site is refused until it can be placed against the public layers (D4).
+- **The ground**: the mean of the lidar's ground returns per 1 m cell, holes
+  filled from around; each cell says which (`ground_source.asc`).
+- **Buildings**: each footprint, with the lidar's returns inside it (or 0.3
+  m outside) over 2 m up; roof planes by sequential RANSAC; the roof at a
+  spot is the lowest plane there (gables and hips). Under 30 returns, a flat
+  roof at their 95th percentile; with none, the footprint's own height. The
+  house is the building at or nearest the anchor.
+- **Trees**: the other returns over 2 m (not within 1 m of a footprint) make
+  the canopy: its top per cell (gaps closed), its base and how much of the
+  lidar got through. Tops are local maxima of 2.5 m or more; crowns are
+  flooded down from them; a crown 6 m or less across in radius, mostly
+  bordered by open ground, stands on its own.
+- **Sources**: `sources.json` lists each dataset with its date, licence,
+  attribution and the file's SHA-256.
+
+On yard10 (2026-12-16; 2019 lidar, USA Structures), seeding the 110 m square
+took 0.6 s on the PC. With Microsoft's footprint, the house came out as
+experiment 9 found it (vg_ws/reports): 114 m², the same two roof planes
+(18.4° facing 8°, 18.8° facing 189°), ridge 6.18 m (6.23). Its eaves are
+4.44 m, not 4.77, because they're measured from the lidar's ground at each
+spot rather than one plane fitted around the house; our wall walk's walls
+reached 4.23 m. The crowns near the yard matched experiment 10's (43
+crowns over 4 m against 41), and with tops from 2.5 m both small trees in the
+front yard (a dogwood and a Japanese maple, 3.9 and 4.8 m) are found. Not
+yet: buildings no footprint has (the raised deck at the house's corner).
+
 ## What sites don't do yet
 
 - Sun maps over the site's combined maps and canopy.
-- A site-wide geo-reference from every walk's GPS.
+- A site-wide geo-reference from every walk's GPS (a seeded site has an exact one).
 - Correcting each walk's internal drift (non-rigid alignment).
 - Growth per plant rather than per cell, which needs the garden model's
   plantings.

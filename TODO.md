@@ -151,16 +151,15 @@ Things only you can do, most pressing first.
       unaccepted licenses; the build doesn't need them yet, Play/release
       builds will.
 
-## Next: day zero, a site from public data (planning)
+## Active: day zero, a site from public data
 
-Design: [docs/design/day-zero.md](docs/design/day-zero.md) (Proposed,
-2026-12-16), from experiments 7-10 in vg_ws/reports. Waiting on Jacob's
-four decisions in it (ENU-anchored frame, public data moves onto walks,
-the source order, three tiers in the app).
+Design: [docs/design/day-zero.md](docs/design/day-zero.md) (Accepted,
+2026-12-16; accepted with #74, recorded as D19), from experiments 7-11 in
+vg_ws/reports. Next: D2, the sun over a seeded site.
 
 | # | Task | State | Done when |
 | --- | --- | --- | --- |
-| D1 | Source codes and `sources.json`; ENU-anchored site frame; `vg site seed` builds ground, buildings, house and canopy from files | waits on the decisions | yard10 seeded from its geodata matches experiments 9 and 10 |
+| D1 | Source codes and `sources.json`; ENU-anchored site frame; `vg site seed` builds ground, buildings, house and canopy from files | ✅ branch `dayzero/d1-seed`; yard10 matches experiments 9 and 10; lidar-only buildings (the deck) and the footprint check left for later | yard10 seeded from its geodata matches experiments 9 and 10 |
 | D2 | Sun map over a seeded site; C API for the seed job and the public layer | | yard10's day-zero sun map compared with its walks' and the skyline station |
 | D3 | The app: fetch (3DEP lidar, USA Structures), seed, show the map, draw the boundary; attribution | needs FEMA's service terms checked | A new site on the phone shows house, trees and sun from GPS alone |
 | D4 | First walk placed against the public layers; public -> walks transform; merge rules; `public_reviews.csv` | | yard10's walks land within experiment 7's numbers, merged without seams |

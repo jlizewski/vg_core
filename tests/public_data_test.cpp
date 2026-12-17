@@ -1,0 +1,294 @@
+#include "vg_core/public_data.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <vector>
+
+#include "vg_core/json.hpp"
+#include "vg_core/site.hpp"
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kLat0 = 40.5;
+constexpr double kLon0 = -79.8;
+
+// Meters per degree at the anchor, from enu_offset itself.
+Eigen::Vector2d meters_per_degree() {
+  const auto e = vg::enu_offset(kLat0 + 1e-3, kLon0 + 1e-3, 0.0, kLat0, kLon0, 0.0);
+  return {e.x() / 1e-3, e.y() / 1e-3};
+}
+
+vg::LidarPoint at(double x, double y, double z, int cls) {
+  const auto m = meters_per_degree();
+  vg::LidarPoint p;
+  p.longitude = kLon0 + x / m.x();
+  p.latitude = kLat0 + y / m.y();
+  p.z = static_cast<float>(z);
+  p.classification = static_cast<std::uint8_t>(cls);
+  return p;
+}
+
+// Ground at 300 m rising 2 cm a meter east; a gable-roofed house 10 x 8 m
+// centered 8 m south of the anchor (eaves 3 m, roofs 20 degrees facing north
+// and south); a 10 m tree 3 m across its crown, north-east of the anchor.
+struct Scene {
+  std::vector<vg::LidarPoint> lidar;
+  std::vector<vg::Footprint> footprints;
+};
+
+double ground_z(double x) { return 300.0 + 0.02 * x; }
+
+Scene scene() {
+  Scene s;
+  const double slope = std::tan(20.0 * kPi / 180.0);
+  for (double y = -30; y < 30; y += 0.5) {
+    for (double x = -30; x < 30; x += 0.5) {
+      const bool under_house = x > -5 && x < 5 && y > -12 && y < -4;
+      if (under_house) {
+        // The roof: 3 m at the eaves (y -12 and -4), rising to the ridge at -8.
+        const double z = ground_z(0.0) + 3.0 + (4.0 - std::abs(y + 8.0)) * slope;  // Level.
+        s.lidar.push_back(at(x + 0.25, y + 0.25, z, 1));
+        continue;
+      }
+      s.lidar.push_back(at(x, y, ground_z(x), 2));
+    }
+  }
+  // The tree: a cone, 10 m at (12, 10), crown 3 m in radius from 3 m up.
+  for (double r = 0.0; r <= 3.0; r += 0.4) {
+    for (int k = 0; k < std::max(1, static_cast<int>(r * 8)); ++k) {
+      const double a = 2 * kPi * k / std::max(1, static_cast<int>(r * 8));
+      const double x = 12 + r * std::cos(a), y = 10 + r * std::sin(a);
+      const double top = 10.0 - 2.0 * r;
+      s.lidar.push_back(at(x, y, ground_z(x) + top, 1));
+      s.lidar.push_back(at(x + 0.1, y, ground_z(x) + 3.0 + 0.5 * (top - 3.0), 1));
+    }
+  }
+  vg::Footprint f;
+  f.id = "42";
+  f.height = 5.0;
+  const auto m = meters_per_degree();
+  for (const auto& c : {Eigen::Vector2d(-5, -12), Eigen::Vector2d(5, -12), Eigen::Vector2d(5, -4),
+                        Eigen::Vector2d(-5, -4)}) {
+    f.ring.emplace_back(kLon0 + c.x() / m.x(), kLat0 + c.y() / m.y());
+  }
+  s.footprints.push_back(f);
+  return s;
+}
+
+fs::path temp_dir(const std::string& name) {
+  const auto dir = fs::temp_directory_path() / ("vg_public_data_" + name);
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  return dir;
+}
+
+}  // namespace
+
+TEST(Json, ParsesADocument) {
+  const auto v =
+      vg::JsonValue::parse(R"({"a": [1, -2.5e1, true, null], "b": {"c": "x\"yé"}, "d": false})");
+  ASSERT_TRUE(v.is_object());
+  const auto& a = v.find("a")->as_array();
+  ASSERT_EQ(a.size(), 4u);
+  EXPECT_DOUBLE_EQ(a[0].as_number(), 1.0);
+  EXPECT_DOUBLE_EQ(a[1].as_number(), -25.0);
+  EXPECT_TRUE(a[2].as_bool());
+  EXPECT_TRUE(a[3].is_null());
+  EXPECT_EQ(v.find("b")->string_or("c", ""), "x\"y\xc3\xa9");
+  EXPECT_EQ(v.find("missing"), nullptr);
+  EXPECT_DOUBLE_EQ(v.number_or("d", 7.0), 7.0);  // Not a number: the fallback.
+  EXPECT_THROW(vg::JsonValue::parse("{\"a\": }"), std::runtime_error);
+  EXPECT_THROW(vg::JsonValue::parse("[1, 2] 3"), std::runtime_error);
+  EXPECT_EQ(vg::json_quote("a\"b\n"), "\"a\\\"b\\n\"");
+}
+
+TEST(PublicData, Sha256MatchesTheStandardVectors) {
+  EXPECT_EQ(vg::sha256_hex_of(""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  EXPECT_EQ(vg::sha256_hex_of("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  EXPECT_EQ(vg::sha256_hex_of("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+}
+
+TEST(PublicData, LidarFilesRoundTrip) {
+  const auto dir = temp_dir("lidar");
+  std::vector<vg::LidarPoint> pts = {at(1, 2, 300.5, 2), at(-3, 4, 310.25, 1)};
+  pts[1].return_number = 1;
+  pts[1].returns = 2;
+  vg::save_lidar_points(dir / "a.vgl", pts);
+  const auto back = vg::load_lidar_points(dir / "a.vgl");
+  ASSERT_EQ(back.size(), 2u);
+  EXPECT_DOUBLE_EQ(back[1].latitude, pts[1].latitude);
+  EXPECT_FLOAT_EQ(back[1].z, 310.25f);
+  EXPECT_EQ(back[1].returns, 2);
+
+  std::ofstream(dir / "b.csv") << "z,latitude,longitude,class,return,returns\n"
+                               << "301.5,40.5,-79.8,2,1,1\r\n"
+                               << "305,40.50001,-79.80001,1,2,2\n";
+  const auto csv = vg::load_lidar_points(dir / "b.csv");
+  ASSERT_EQ(csv.size(), 2u);
+  EXPECT_DOUBLE_EQ(csv[1].latitude, 40.50001);
+  EXPECT_EQ(csv[1].classification, 1);
+  EXPECT_EQ(csv[1].return_number, 2);
+  std::ofstream(dir / "c.csv") << "x,y,z\n1,2,3\n";
+  EXPECT_THROW(vg::load_lidar_points(dir / "c.csv"), std::runtime_error);
+}
+
+TEST(PublicData, ReadsGeoJsonFootprints) {
+  const auto dir = temp_dir("geojson");
+  std::ofstream(dir / "f.geojson") << R"({"type": "FeatureCollection", "features": [
+  {"type": "Feature", "properties": {"BUILD_ID": 7553505, "HEIGHT": 6.03},
+   "geometry": {"type": "Polygon", "coordinates": [[[-79.8, 40.5], [-79.79, 40.5], [-79.79, 40.51], [-79.8, 40.5]]]}},
+  {"type": "Feature", "properties": {"id": "w1"},
+   "geometry": {"type": "MultiPolygon", "coordinates": [[[[0, 0], [1, 0], [1, 1]]], [[[2, 2], [3, 2], [3, 3]]]]}},
+  {"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [0, 0]}}]})";
+  const auto fps = vg::load_footprints_geojson(dir / "f.geojson");
+  ASSERT_EQ(fps.size(), 3u);
+  EXPECT_EQ(fps[0].id, "7553505");
+  EXPECT_DOUBLE_EQ(fps[0].height, 6.03);
+  EXPECT_EQ(fps[0].ring.size(), 3u);  // The closing point dropped.
+  EXPECT_EQ(fps[1].id, "w1-1");
+  EXPECT_EQ(fps[2].id, "w1-2");
+  EXPECT_TRUE(std::isnan(fps[1].height));
+}
+
+TEST(PublicData, BuildsTheGroundTheHouseAndTheTree) {
+  const Scene s = scene();
+  vg::SiteAnchor anchor;
+  anchor.latitude = kLat0;
+  anchor.longitude = kLon0;
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  std::ostringstream log;
+  const auto layers = vg::build_public_layers(s.lidar, s.footprints, anchor, config, log);
+
+  // z 0 is the ground under the anchor; it rises 2 cm a meter east.
+  EXPECT_NEAR(layers.anchor.ground_height, 300.0, 0.05);
+  EXPECT_NEAR(layers.ground_at(10.0, 0.0), 0.2, 0.05);
+  EXPECT_NEAR(layers.ground_at(0.0, -8.0), 0.0, 0.1);  // Under the house: filled.
+
+  ASSERT_EQ(layers.buildings.size(), 1u);
+  const auto& b = layers.buildings[0];
+  EXPECT_TRUE(b.house);
+  EXPECT_EQ(b.id, "42");
+  EXPECT_NEAR(b.area, 80.0, 1.0);
+  ASSERT_EQ(b.planes.size(), 2u);
+  for (const auto& p : b.planes) {
+    EXPECT_NEAR(p.slope_deg(), 20.0, 1.0);
+    const double f = p.facing_deg();
+    EXPECT_TRUE(std::abs(f - 180.0) < 3.0 || f < 3.0 || f > 357.0) << f;
+  }
+  EXPECT_EQ(b.roof_source, vg::Provenance::Public);
+  EXPECT_NEAR(b.eaves, 3.0, 0.3);
+  EXPECT_NEAR(b.ridge, 3.0 + 4.0 * std::tan(20.0 * kPi / 180.0), 0.2);
+
+  ASSERT_FALSE(layers.trees.empty());
+  const vg::PublicTree* tree = nullptr;
+  for (const auto& t : layers.trees) {
+    if ((t.top - Eigen::Vector2d(12, 10)).norm() < 1.5) tree = &t;
+  }
+  ASSERT_NE(tree, nullptr);
+  EXPECT_NEAR(tree->height, 10.0 + 0.02 * 12 - 0.24, 0.6);
+  EXPECT_TRUE(tree->standalone);
+  EXPECT_GT(tree->radius, 2.0);
+  EXPECT_LT(tree->radius, 4.5);
+  // The roof isn't canopy.
+  const long c = static_cast<long>(std::floor((0.0 + 25.0) / 1.0)) +
+                 static_cast<long>(std::floor((-8.0 + 25.0) / 1.0)) * layers.canopy_top.width;
+  EXPECT_TRUE(std::isnan(layers.canopy_top.heights[static_cast<std::size_t>(c)]));
+}
+
+TEST(PublicData, AFootprintWithoutRoofReturnsGetsItsOwnHeight) {
+  Scene s = scene();
+  // Move the footprint 20 m west, onto bare ground.
+  for (auto& p : s.footprints[0].ring) p.x() -= 20.0 / meters_per_degree().x();
+  vg::SiteAnchor anchor;
+  anchor.latitude = kLat0;
+  anchor.longitude = kLon0;
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  std::ostringstream log;
+  const auto layers = vg::build_public_layers(s.lidar, s.footprints, anchor, config, log);
+  ASSERT_EQ(layers.buildings.size(), 1u);
+  EXPECT_TRUE(layers.buildings[0].planes.empty());
+  EXPECT_EQ(layers.buildings[0].roof_source, vg::Provenance::PublicInferred);
+  EXPECT_DOUBLE_EQ(layers.buildings[0].flat_height, 5.0);
+}
+
+TEST(PublicData, SeedsASiteThatIsPlacedByItsAnchor) {
+  const auto dir = temp_dir("seed");
+  const Scene s = scene();
+  vg::save_lidar_points(dir / "lidar.vgl", s.lidar);
+  {
+    const auto m = meters_per_degree();
+    (void)m;
+    std::ofstream f(dir / "fp.geojson");
+    f << std::setprecision(12)
+      << R"({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"BUILD_ID": 42}, "geometry": {"type": "Polygon", "coordinates": [[)";
+    const auto& ring = s.footprints[0].ring;
+    for (std::size_t i = 0; i <= ring.size(); ++i) {
+      const auto& p = ring[i % ring.size()];
+      f << (i ? "," : "") << "[" << p.x() << "," << p.y() << "]";
+    }
+    f << "]]}}]}";
+  }
+  vg::PublicSeedInput input;
+  input.latitude = kLat0;
+  input.longitude = kLon0;
+  input.lidar = dir / "lidar.vgl";
+  input.footprints = dir / "fp.geojson";
+  input.lidar_dataset.captured = "2019";
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  const auto site = dir / "site";
+  std::ostringstream log;
+  vg::seed_site(site, input, config, log);
+
+  for (const char* f :
+       {vg::public_file::kSources, vg::public_file::kGround, vg::public_file::kGroundSource,
+        vg::public_file::kCanopyTop, vg::public_file::kCanopyBase, vg::public_file::kCanopyThrough,
+        vg::public_file::kBuildings, vg::public_file::kRoofPlanes, vg::public_file::kTrees,
+        vg::public_file::kModel, vg::public_file::kLayer}) {
+    EXPECT_TRUE(fs::is_regular_file(site / vg::site_file::kPublic / f)) << f;
+  }
+  const auto anchor = vg::load_site_anchor(site);
+  ASSERT_TRUE(anchor.has_value());
+  EXPECT_DOUBLE_EQ(anchor->latitude, kLat0);
+  EXPECT_NEAR(anchor->ground_height, 300.0, 0.05);
+  EXPECT_EQ(anchor->vertical_datum, "NAVD88");
+
+  const auto sources = vg::JsonValue::parse([&] {
+    std::ifstream in(site / vg::site_file::kPublic / vg::public_file::kSources);
+    std::stringstream t;
+    t << in.rdbuf();
+    return t.str();
+  }());
+  const auto& sets = sources.find("datasets")->as_array();
+  ASSERT_EQ(sets.size(), 2u);
+  EXPECT_EQ(sets[0].string_or("role", ""), "lidar");
+  EXPECT_EQ(sets[0].string_or("captured", ""), "2019");
+  EXPECT_EQ(sets[0].string_or("sha256", ""), vg::sha256_hex(dir / "lidar.vgl"));
+  EXPECT_EQ(sets[1].string_or("licence", ""), "US government work");
+
+  // The site is placed on the Earth by its anchor, exactly, with no walk.
+  const auto geo = vg::site_geo_reference(site, {});
+  ASSERT_TRUE(geo.has_value());
+  EXPECT_DOUBLE_EQ(geo->latitude, kLat0);
+  EXPECT_DOUBLE_EQ(geo->heading, 0.0);
+  EXPECT_DOUBLE_EQ(geo->heading_sigma, 0.0);
+
+  // A site with walks can't be seeded: its frame is the first walk's.
+  const auto walked = dir / "walked";
+  fs::create_directories(walked);
+  std::ofstream(walked / "site.csv") << "package,recorded\nwalk,20261216-120000\n";
+  EXPECT_THROW(vg::seed_site(walked, input, config, log), std::runtime_error);
+}
