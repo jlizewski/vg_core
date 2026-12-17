@@ -61,3 +61,4 @@ Phases, each useful on its own.
 | [The phone app, organized around the site](phone-app.md) | Built, but for Jacob's graphics (2.5f) and the 3D model over the camera (stretch) |
 | [Structures: facades and footprints (stage 3)](structures.md) | Accepted; 3.1-3.4 built; part 2 (wall walk, walls from vertical surfaces, carving) Accepted, S1-S4 built |
 | [Sun over the whole site (stage 4)](sun.md) | Draft |
+| [Day zero: a site from public data, and where every value comes from](day-zero.md) | Proposed |
