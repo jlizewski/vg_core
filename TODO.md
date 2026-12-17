@@ -5,7 +5,7 @@ plan. Kept current as work lands; the long view is in
 [docs/roadmap.md](docs/roadmap.md), the plan behind it in
 [docs/design/guided-mapping.md](docs/design/guided-mapping.md#rollout).
 
-Updated: 2026-12-15
+Updated: 2026-12-16
 
 ## For Jacob
 
@@ -150,6 +150,21 @@ Things only you can do, most pressing first.
 - [ ] *Optional:* `flutter doctor` reports missing Android cmdline-tools and
       unaccepted licenses; the build doesn't need them yet, Play/release
       builds will.
+
+## Next: day zero, a site from public data (planning)
+
+Design: [docs/design/day-zero.md](docs/design/day-zero.md) (Proposed,
+2026-12-16), from experiments 7-10 in vg_ws/reports. Waiting on Jacob's
+four decisions in it (ENU-anchored frame, public data moves onto walks,
+the source order, three tiers in the app).
+
+| # | Task | State | Done when |
+| --- | --- | --- | --- |
+| D1 | Source codes and `sources.json`; ENU-anchored site frame; `vg site seed` builds ground, buildings, house and canopy from files | waits on the decisions | yard10 seeded from its geodata matches experiments 9 and 10 |
+| D2 | Sun map over a seeded site; C API for the seed job and the public layer | | yard10's day-zero sun map compared with its walks' and the skyline station |
+| D3 | The app: fetch, seed, show the map, draw the boundary; attribution | needs fetch path and licences settled | A new site on the phone shows house, trees and sun from GPS alone |
+| D4 | First walk placed against the public layers; public -> walks transform; merge rules; `public_reviews.csv` | | yard10's walks land within experiment 7's numbers, merged without seams |
+| D5 | After site 2 (about 2026-12-23): fixes and fallbacks | | Both sites seed and merge |
 
 ## Active plan: stage 2, guided capture on the phone
 
