@@ -15,6 +15,7 @@
 
 #include "vg_core/config/mapping_config.hpp"
 #include "vg_core/io/map_build.hpp"
+#include "vg_core/io/public_views_io.hpp"
 #include "vg_core/map_package.hpp"
 #include "vg_core/site.hpp"
 
@@ -415,6 +416,16 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
     throw ConfigError("seed: --imagery needs --imagery-bounds");
   }
   vg::seed_site(site_dir, input, config, log);
+  if (!input.imagery.empty()) {
+    // The lidar's views of the image's bounds, beside it: from the inputs the
+    // seed kept (the lidar cropped to the square; past it, transparent).
+    const auto dir = site_dir / site_file::kPublic;
+    const auto kept = dir / public_file::kInput;
+    io::write_public_views(kept / public_file::kInputLidar,
+                           input.footprints.empty() ? std::filesystem::path()
+                                                    : kept / public_file::kInputFootprints,
+                           input.imagery_bounds, dir, log);
+  }
   make_public_sun_layer(site_dir, sun, log);
 }
 

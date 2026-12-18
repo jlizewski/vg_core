@@ -81,4 +81,15 @@ std::vector<std::uint8_t> encode_jpeg(const ImageView& image, int quality) {
   return out;
 }
 
+std::vector<std::uint8_t> encode_png(const std::uint8_t* pixels, int width, int height,
+                                     int channels) {
+  std::vector<std::uint8_t> out;
+  if (pixels == nullptr || width <= 0 || height <= 0 || channels < 1 || channels > 4) return out;
+  if (stbi_write_png_to_func(append, &out, width, height, channels, pixels, width * channels) ==
+      0) {
+    out.clear();
+  }
+  return out;
+}
+
 }  // namespace vg::io

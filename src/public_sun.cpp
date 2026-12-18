@@ -18,6 +18,7 @@
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/public_data.hpp"
+#include "vg_core/public_views.hpp"
 #include "vg_core/solar.hpp"
 #include "vg_core/version.hpp"
 
@@ -230,6 +231,12 @@ std::optional<PublicImagery> load_public_imagery(const std::filesystem::path& si
   im.x1 = doc.number_or("x1", 0.0);
   im.y1 = doc.number_or("y1", 0.0);
   if (!std::filesystem::is_regular_file(im.file)) return std::nullopt;
+  if (std::filesystem::is_regular_file(dir / public_file::kViewCrowns)) {
+    im.crowns = dir / public_file::kViewCrowns;
+  }
+  if (std::filesystem::is_regular_file(dir / public_file::kViewBare)) {
+    im.bare = dir / public_file::kViewBare;
+  }
   return im;
 }
 

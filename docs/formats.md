@@ -204,6 +204,7 @@ on one grid (1 m cells by default) over the seeded square.
 | `input/boundary.csv` | CSV | With a drawn boundary: `latitude,longitude` per corner, as drawn |
 | `input/imagery.png`, `.jpg` | Image | With an aerial image: as given, north up in Web Mercator |
 | `imagery.json` | JSON | With an aerial image: `file`, its `south`, `west`, `north`, `east` (degrees) and `x0`, `y0`, `x1`, `y1` (its left, bottom, right and top in the site frame, m) |
+| `lidar_crowns.png`, `lidar_bare.png` | PNG | With an aerial image: the lidar's views of its bounds, with the tree crowns and without (RGBA, north up in Web Mercator, transparent where there's no lidar; `vg_core/public_views.hpp`) |
 
 `sources.json`'s `file` and `sha256` name these kept inputs. A drawn
 boundary also becomes the site's boundary, `layers/boundary/boundary.csv`

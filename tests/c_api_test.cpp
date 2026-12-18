@@ -1400,6 +1400,8 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   vg_public_imagery imagery{};
   ASSERT_EQ(vg_public_layers_imagery(layers, &imagery), VG_OK);
   EXPECT_STREQ(imagery.file, "");  // Seeded without one.
+  EXPECT_STREQ(imagery.lidar_crowns, "");
+  EXPECT_STREQ(imagery.lidar_bare, "");
   vg_public_layers_free(layers);
 
   // With a boundary drawn over an image: the site's boundary, the image kept.
@@ -1426,6 +1428,9 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   EXPECT_NE(std::string(imagery.file).find("imagery.jpg"), std::string::npos);
   EXPECT_NEAR(imagery.x0, -15.0, 0.2);
   EXPECT_NEAR(imagery.y1, 15.0, 0.2);
+  // The lidar's views of the image's bounds, beside it.
+  EXPECT_TRUE(std::filesystem::is_regular_file(std::filesystem::u8path(imagery.lidar_crowns))) << imagery.lidar_crowns;
+  EXPECT_TRUE(std::filesystem::is_regular_file(std::filesystem::u8path(imagery.lidar_bare))) << imagery.lidar_bare;
   ASSERT_EQ(vg_public_layers_datasets(layers, &sets, &n), VG_OK);
   ASSERT_EQ(n, 2u);
   EXPECT_STREQ(sets[1].role, "imagery");
@@ -1437,6 +1442,27 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   EXPECT_EQ(n, 3u);
   EXPECT_EQ(vertices[0].edge, VG_EDGE_EDITED);
   vg_site_layers_free(site_layers);
+  // The views on their own, before a seed, as the app draws over them.
+  const auto views = dir.path() / "views";
+  EXPECT_EQ(vg_public_views(utf8(dir.path() / "lidar.csv").c_str(), nullptr, lat0 - 1e-4,
+                            lon0 - 1e-4, lat0 + 1e-4, lon0 + 1e-4, utf8(views).c_str(), nullptr,
+                            nullptr),
+            VG_OK)
+      << vg_last_error();
+  EXPECT_GT(std::filesystem::file_size(views / "lidar_crowns.png"), 100u);
+  EXPECT_GT(std::filesystem::file_size(views / "lidar_bare.png"), 100u);
+  EXPECT_EQ(vg_public_views(utf8(dir.path() / "lidar.csv").c_str(), nullptr, lat0 + 1e-4,
+                            lon0 - 1e-4, lat0 - 1e-4, lon0 + 1e-4, utf8(views).c_str(), nullptr,
+                            nullptr),
+            VG_ERROR_INVALID_ARGUMENT);
+  EXPECT_EQ(vg_public_views(nullptr, nullptr, lat0 - 1e-4, lon0 - 1e-4, lat0 + 1e-4, lon0 + 1e-4,
+                            utf8(views).c_str(), nullptr, nullptr),
+            VG_ERROR_INVALID_ARGUMENT);
+  EXPECT_EQ(vg_public_views(utf8(dir.path() / "missing.csv").c_str(), nullptr, lat0 - 1e-4,
+                            lon0 - 1e-4, lat0 + 1e-4, lon0 + 1e-4, utf8(views).c_str(), nullptr,
+                            nullptr),
+            VG_ERROR_FAILED);
+
   const char* crossing[] = {"--boundary",
                             "40.5,-79.8;40.5001,-79.8;40.5,-79.7999;40.5001,-79.7999"};
   EXPECT_EQ(

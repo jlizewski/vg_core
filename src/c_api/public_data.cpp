@@ -14,6 +14,7 @@
 #include "common.hpp"
 #include "vg_core/config/jobs.hpp"
 #include "vg_core/height_map_io.hpp"
+#include "vg_core/io/public_views_io.hpp"
 
 using vg::c_api::guard;
 using vg::c_api::require;
@@ -28,6 +29,7 @@ struct vg_public_layers {
   std::vector<vg_public_tree> trees;
   std::optional<vg::PublicImagery> imagery;
   std::string imagery_file;  // UTF-8.
+  std::string crowns_file, bare_file;
 };
 
 vg_status vg_site_seed(const char* site_dir, double latitude, double longitude,
@@ -45,6 +47,19 @@ vg_status vg_site_seed(const char* site_dir, double latitude, double longitude,
   });
 }
 
+vg_status vg_public_views(const char* lidar_path, const char* footprints_path, double south,
+                          double west, double north, double east, const char* out_dir,
+                          vg_log_fn log, void* user_data) {
+  return guard([&] {
+    const auto lidar = vg::c_api::path_of(lidar_path, "lidar_path");
+    const auto dir = vg::c_api::path_of(out_dir, "out_dir");
+    const std::filesystem::path footprints =
+        footprints_path ? std::filesystem::u8path(footprints_path) : std::filesystem::path();
+    vg::c_api::Log out(log, user_data);
+    vg::io::write_public_views(lidar, footprints, {south, west, north, east}, dir, out.stream());
+  });
+}
+
 vg_status vg_public_layers_open(const char* site_dir, vg_public_layers** out) {
   return guard([&] {
     const auto site = vg::c_api::path_of(site_dir, "site_dir");
@@ -54,7 +69,11 @@ vg_status vg_public_layers_open(const char* site_dir, vg_public_layers** out) {
     h->layers = vg::load_public_layers(site);
     h->sets = vg::load_public_datasets(site);
     h->imagery = vg::load_public_imagery(site);
-    if (h->imagery) h->imagery_file = h->imagery->file.u8string();
+    if (h->imagery) {
+      h->imagery_file = h->imagery->file.u8string();
+      if (!h->imagery->crowns.empty()) h->crowns_file = h->imagery->crowns.u8string();
+      if (!h->imagery->bare.empty()) h->bare_file = h->imagery->bare.u8string();
+    }
     for (const auto& d : h->sets) {
       h->datasets.push_back({d.role.c_str(), d.name.c_str(), d.captured.c_str(), d.licence.c_str(),
                              d.attribution.c_str(), d.file.c_str(), d.sha256.c_str()});
@@ -176,6 +195,8 @@ vg_status vg_public_layers_imagery(const vg_public_layers* layers, vg_public_ima
     require(out, "out");
     vg_public_imagery c{};
     c.file = layers->imagery_file.c_str();
+    c.lidar_crowns = layers->crowns_file.c_str();
+    c.lidar_bare = layers->bare_file.c_str();
     if (const auto& im = layers->imagery) {
       c.south = im->south;
       c.west = im->west;

@@ -388,10 +388,39 @@ boundary on it, then fetch and seed around that boundary.
   (`input/imagery.png|jpg`, `imagery.json` with its site-frame extent, a
   `sources.json` dataset with role `imagery`); `vg_public_layers_imagery`
   reads it (C API 17).
-- **The app (next).** The GPS fix; the image around it; the user draws the
-  yard; the anchor is the boundary's middle and the square its reach plus a
-  margin for what shades it (30 m, at least the 55 m default); then the
-  fetch and the seed as before, with the boundary and the image.
+- **The app (next).** The GPS fix; the image and the lidar around it; the
+  user draws the yard, switching between the views below; the anchor is the
+  boundary's middle and the square its reach plus a margin for what shades
+  it (30 m, at least the 55 m default); then the seed, from what's fetched
+  (more only if the drawing reaches past it), with the boundary and the
+  image.
+
+### D3, the views to draw over (2026-12-18)
+
+The aerial image is leaf-on, and the crowns hide much of a yard and the
+landmarks its boundary follows. Jacob's call: let the user switch between
+the image and the lidar, with and without the crowns (experiment 16).
+
+- **The views.** `render_public_views` (`vg_core/public_views.hpp`) grids the
+  lidar at 0.5 m and hillshades it (light from the northwest, heights
+  doubled), tinted: the ground pale, buildings terracotta, what's low grey,
+  crowns green by height. `lidar_crowns.png` is the top surface;
+  `lidar_bare.png` keeps the ground, the buildings and what's under 2.5 m
+  over the ground (hedges, fences, sheds; a low return needs 3 low
+  neighbours, so a lone branch doesn't count). Both are RGBA, north up in Web
+  Mercator over the image's bounds, so the app swaps one for another;
+  transparent over 3 m from any return.
+- **Buildings.** Lidar classed building (6) or vegetation (3-5) is taken as
+  classed. yard10's collection has only ground (2) and unclassified (1), so
+  the returns within 1 m of a footprint are the building's; a shed that's
+  missing from the footprints and is over 2.5 m goes with the crowns.
+- **Where.** `vg_public_views` (C API 18) renders them from the fetched lidar
+  and footprints before the seed, for drawing; a seed with an image keeps
+  them beside it in `layers/public/` (from the lidar it kept, so transparent
+  past the seeded square), read with `vg_public_layers_imagery`. The PNGs are
+  written by vg_core_io (`vg_core/io/public_views_io.hpp`); vg_core has no
+  image library. yard10: 668 x 665 px over 200 m from 157,000 returns, under
+  1 s.
 - **Later.** Line the image up with the footprints (shift it by how its
   roofs sit against them) so a boundary drawn on it lands where it should;
   D4 decides how a drawn boundary and a boundary walk merge.
