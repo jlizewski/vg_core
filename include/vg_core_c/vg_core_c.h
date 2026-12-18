@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 16
+#define VG_C_API_VERSION 17
 
 typedef int32_t vg_status;
 enum {
@@ -581,9 +581,16 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * flags are pairs: "--lidar-name", "--lidar-captured", "--footprints-name",
  * "--footprints-captured", "--vertical-datum" (text),
  * "--half-size", "--cell", "--min-tree-top", "--sample-radius",
- * "--sample-height" (m); may be NULL when flag_count is 0. VG_ERROR_CONFIG on
- * a bad flag or anchor; VG_ERROR_FAILED if a file can't be read, there's no
- * lidar ground near the anchor, or the site has walks. */
+ * "--sample-height" (m); "--boundary" "LAT,LON;LAT,LON;..." (the user's,
+ * drawn: it becomes the site's boundary, read with vg_site_layers_boundary,
+ * and the sun is sampled inside it; it must lie inside the seeded square);
+ * "--imagery" FILE (PNG or JPEG, north up in Web Mercator) with
+ * "--imagery-bounds" "S,W,N,E" (degrees), "--imagery-name",
+ * "--imagery-captured" (an aerial image, kept for the map: see
+ * vg_public_layers_imagery; since 17). flags may be NULL when flag_count is
+ * 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
+ * can't be read, the boundary is bad (crosses itself, past the square),
+ * there's no lidar ground near the anchor, or the site has walks. */
 VG_API vg_status vg_site_seed(const char* site_dir, double latitude, double longitude,
                               const char* lidar_path, const char* footprints_path,
                               const char* const* flags, size_t flag_count, vg_log_fn log,
@@ -603,7 +610,7 @@ typedef struct vg_public_info {
 
 /* A dataset the site was made from: show its attribution with anything from it. */
 typedef struct vg_public_dataset {
-  const char* role; /* "lidar" or "footprints" */
+  const char* role; /* "lidar", "footprints" or "imagery" (since 17) */
   const char* name;
   const char* captured; /* when the data was captured, as known; may be "" */
   const char* licence;
@@ -657,6 +664,15 @@ VG_API vg_status vg_public_layers_trees(const vg_public_layers* layers,
 /* One of the grids (VG_PUBLIC_GRID_*), as a new grid: free it with vg_grid_free. */
 VG_API vg_status vg_public_layers_grid(const vg_public_layers* layers, int32_t which,
                                        vg_grid** out);
+
+/* The aerial image the site was seeded with: its file and where it lies,
+ * to draw it under the map. file is "" without one. Since 17. */
+typedef struct vg_public_imagery {
+  const char* file;                /* PNG or JPEG; belongs to the handle */
+  double south, west, north, east; /* WGS84 degrees */
+  double x0, y0, x1, y1;           /* the image's left, bottom, right, top, site frame, m */
+} vg_public_imagery;
+VG_API vg_status vg_public_layers_imagery(const vg_public_layers* layers, vg_public_imagery* out);
 
 /* ===== Live guidance (include/vg_core/live_guidance.hpp) =============== */
 

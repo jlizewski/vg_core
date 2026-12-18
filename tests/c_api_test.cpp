@@ -1397,7 +1397,71 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   EXPECT_EQ(hi, VG_PROVENANCE_PUBLIC_INFERRED);  // Under the building: filled.
   vg_grid_free(grid);
   EXPECT_EQ(vg_public_layers_grid(layers, 99, &grid), VG_ERROR_INVALID_ARGUMENT);
+  vg_public_imagery imagery{};
+  ASSERT_EQ(vg_public_layers_imagery(layers, &imagery), VG_OK);
+  EXPECT_STREQ(imagery.file, "");  // Seeded without one.
   vg_public_layers_free(layers);
+
+  // With a boundary drawn over an image: the site's boundary, the image kept.
+  std::ofstream(dir.path() / "naip.jpg", std::ios::binary) << "jpeg bytes";
+  const std::string corners =
+      std::to_string(lat0 - 10 / m_lat) + "," + std::to_string(lon0 - 10 / m_lon) + ";" +
+      std::to_string(lat0 - 10 / m_lat) + "," + std::to_string(lon0 + 10 / m_lon) + ";" +
+      std::to_string(lat0 + 10 / m_lat) + "," + std::to_string(lon0);
+  const std::string bounds =
+      std::to_string(lat0 - 15 / m_lat) + "," + std::to_string(lon0 - 15 / m_lon) + "," +
+      std::to_string(lat0 + 15 / m_lat) + "," + std::to_string(lon0 + 15 / m_lon);
+  const std::string image = utf8(dir.path() / "naip.jpg");
+  const char* drawn[] = {"--half-size",        "20",          "--boundary",       corners.c_str(),
+                         "--imagery",          image.c_str(), "--imagery-bounds", bounds.c_str(),
+                         "--imagery-captured", "2022"};
+  const auto drawn_site = dir.path() / "drawn";
+  ASSERT_EQ(
+      vg_site_seed(utf8(drawn_site).c_str(), lat0, lon0, utf8(dir.path() / "lidar.csv").c_str(),
+                   nullptr, drawn, 10, nullptr, nullptr),
+      VG_OK)
+      << vg_last_error();
+  ASSERT_EQ(vg_public_layers_open(utf8(drawn_site).c_str(), &layers), VG_OK) << vg_last_error();
+  ASSERT_EQ(vg_public_layers_imagery(layers, &imagery), VG_OK);
+  EXPECT_NE(std::string(imagery.file).find("imagery.jpg"), std::string::npos);
+  EXPECT_NEAR(imagery.x0, -15.0, 0.2);
+  EXPECT_NEAR(imagery.y1, 15.0, 0.2);
+  ASSERT_EQ(vg_public_layers_datasets(layers, &sets, &n), VG_OK);
+  ASSERT_EQ(n, 2u);
+  EXPECT_STREQ(sets[1].role, "imagery");
+  vg_public_layers_free(layers);
+  vg_site_layers* site_layers = nullptr;
+  ASSERT_EQ(vg_site_layers_open(utf8(drawn_site).c_str(), &site_layers), VG_OK) << vg_last_error();
+  const vg_boundary_vertex* vertices = nullptr;
+  ASSERT_EQ(vg_site_layers_boundary(site_layers, &vertices, &n), VG_OK);
+  EXPECT_EQ(n, 3u);
+  EXPECT_EQ(vertices[0].edge, VG_EDGE_EDITED);
+  vg_site_layers_free(site_layers);
+  const char* crossing[] = {"--boundary",
+                            "40.5,-79.8;40.5001,-79.8;40.5,-79.7999;40.5001,-79.7999"};
+  EXPECT_EQ(
+      vg_site_seed(utf8(dir.path() / "bow").c_str(), lat0, lon0,
+                   utf8(dir.path() / "lidar.csv").c_str(), nullptr, crossing, 2, nullptr, nullptr),
+      VG_ERROR_FAILED);
+  // The flags: latitude,longitude pairs; an image needs its bounds, and is a PNG or JPEG.
+  const std::string lidar_csv = utf8(dir.path() / "lidar.csv");
+  const std::string gif = utf8(dir.path() / "x.gif");
+  const std::vector<std::vector<const char*>> refused = {
+      {"--boundary", "40.5,-79.8;40.5"},
+      {"--boundary", "north,south;1,2;3,4"},
+      {"--imagery", image.c_str()},
+      {"--imagery-bounds", "1,2,3"},
+  };
+  for (const auto& f : refused) {
+    EXPECT_EQ(vg_site_seed(utf8(dir.path() / "refused").c_str(), lat0, lon0, lidar_csv.c_str(),
+                           nullptr, f.data(), f.size(), nullptr, nullptr),
+              VG_ERROR_CONFIG)
+        << f[0] << " " << f[1];
+  }
+  const char* not_an_image[] = {"--imagery", gif.c_str(), "--imagery-bounds", bounds.c_str()};
+  EXPECT_EQ(vg_site_seed(utf8(dir.path() / "refused").c_str(), lat0, lon0, lidar_csv.c_str(),
+                         nullptr, not_an_image, 4, nullptr, nullptr),
+            VG_ERROR_FAILED);
 
   // The sun landed where a walked site's does, with the leaf-off range beside it.
   for (const char* f : {"hours_06.asc", "hours_year.asc", "hours_year_leaf_off.asc", "sky_view.asc"}) {

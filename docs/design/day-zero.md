@@ -359,6 +359,43 @@ and trees), in 1.3 s with the sun.
 Done when a new site on the phone shows its house, trees and sun from GPS
 alone (yard10, from the yard).
 
+The app part is vg_flutter #34 and #35: it seeded yard10 on the phone
+(2026-12-18).
+
+### D3, the boundary over an aerial image (2026-12-18)
+
+On the phone the seeded square, centred where the user stood, didn't match
+the yard. Jacob's call: show an aerial image first, draw the yard's
+boundary on it, then fetch and seed around that boundary.
+
+- **Imagery.** USGS's National Map: "Map services and data downloaded from
+  The National Map are free and in the public domain. There are no
+  restrictions", with a credit line asked for. Its basemap tiles stop at
+  zoom 16 (2.4 m a pixel); the NAIP image service
+  (`imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer`,
+  `exportImage`) cuts any box at 0.3 m a pixel from 0.6 m NAIP, in Web
+  Mercator. One image a site: yard10's is NAIP 2022-05-09, 200 m square,
+  about 200 kB as PNG. Its placement is NAIP's, a metre or two (roofs lean
+  too): on yard10 it sits about 1.5-2 m west and north of the footprints and
+  the lidar (experiment 15).
+- **vg_core (this part).** `vg_site_seed` takes `--boundary
+  "LAT,LON;..."`: checked (3 corners or more, no crossing, at least 1 m², inside
+  the seeded square), it becomes the site's boundary
+  (`layers/boundary/boundary.csv`, every vertex `edited`), kept as drawn in
+  `input/boundary.csv`, and the sun is sampled inside it instead of within
+  30 m of the anchor. `--imagery FILE --imagery-bounds S,W,N,E` (with
+  `--imagery-name`, `--imagery-captured`) keeps the image
+  (`input/imagery.png|jpg`, `imagery.json` with its site-frame extent, a
+  `sources.json` dataset with role `imagery`); `vg_public_layers_imagery`
+  reads it (C API 17).
+- **The app (next).** The GPS fix; the image around it; the user draws the
+  yard; the anchor is the boundary's middle and the square its reach plus a
+  margin for what shades it (30 m, at least the 55 m default); then the
+  fetch and the seed as before, with the boundary and the image.
+- **Later.** Line the image up with the footprints (shift it by how its
+  roofs sit against them) so a boundary drawn on it lands where it should;
+  D4 decides how a drawn boundary and a boundary walk merge.
+
 ## Decisions (accepted with #74)
 
 1. **The site frame for a seeded site is ENU at an anchor** (amends D9).

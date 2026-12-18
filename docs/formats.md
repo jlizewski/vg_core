@@ -189,7 +189,7 @@ on one grid (1 m cells by default) over the seeded square.
 
 | File | Format | Contents |
 | --- | --- | --- |
-| `sources.json` | JSON | `datasets`: each `id`, `role` (`lidar`, `footprints`), `name`, `captured`, `licence`, `attribution` (the line to show), `file`, `sha256` |
+| `sources.json` | JSON | `datasets`: each `id`, `role` (`lidar`, `footprints`, `imagery`), `name`, `captured`, `licence`, `attribution` (the line to show), `file`, `sha256` |
 | `ground.asc` | ASCII grid, m | The lidar's ground (mean of its ground returns per cell, holes filled), site z |
 | `ground_source.asc` | ASCII grid | Where each cell came from, in the codes every layer shares (`Provenance`): 5 public (ground returns in the cell), 6 public inferred (filled from around) |
 | `canopy_top.asc`, `canopy_base.asc` | ASCII grid, m | Trees' height over the ground (the highest return, gaps closed), and where crowns start (10th percentile of the returns within a cell); no data off the canopy |
@@ -201,8 +201,13 @@ on one grid (1 m cells by default) over the seeded square.
 | `layer.json` | JSON | The vg_core version, the anchor, the settings and the counts |
 | `input/lidar.vgl` | Binary lidar (below) | The lidar returns the seed used: within the seeded square (and a meter), noise and withheld returns dropped |
 | `input/footprints.geojson` | GeoJSON | The footprints the seed was given, as given |
+| `input/boundary.csv` | CSV | With a drawn boundary: `latitude,longitude` per corner, as drawn |
+| `input/imagery.png`, `.jpg` | Image | With an aerial image: as given, north up in Web Mercator |
+| `imagery.json` | JSON | With an aerial image: `file`, its `south`, `west`, `north`, `east` (degrees) and `x0`, `y0`, `x1`, `y1` (its left, bottom, right and top in the site frame, m) |
 
-`sources.json`'s `file` and `sha256` name these kept inputs.
+`sources.json`'s `file` and `sha256` name these kept inputs. A drawn
+boundary also becomes the site's boundary, `layers/boundary/boundary.csv`
+(every vertex `edited`).
 
 A seeded site's `layers/sun/` has the files a walked site's has
 (`hours_MM.asc`, `hours_year.asc`, `sky_view.asc`, `layer.json`), with the

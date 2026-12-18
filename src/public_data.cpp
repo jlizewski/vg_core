@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include "vg_core/boundary.hpp"
 #include "vg_core/ept.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
@@ -176,6 +177,61 @@ double edge_distance(const std::vector<Eigen::Vector2d>& ring, const Eigen::Vect
     best = std::min(best, (a + t * ab - p).norm());
   }
   return best;
+}
+
+// Whether segments ab and cd cross or touch (collinear overlaps too).
+bool segments_meet(const Eigen::Vector2d& a, const Eigen::Vector2d& b, const Eigen::Vector2d& c,
+                   const Eigen::Vector2d& d) {
+  auto cross = [](const Eigen::Vector2d& o, const Eigen::Vector2d& p, const Eigen::Vector2d& q) {
+    return (p.x() - o.x()) * (q.y() - o.y()) - (p.y() - o.y()) * (q.x() - o.x());
+  };
+  auto on = [](const Eigen::Vector2d& p, const Eigen::Vector2d& q, const Eigen::Vector2d& r) {
+    return std::min(p.x(), q.x()) <= r.x() && r.x() <= std::max(p.x(), q.x()) &&
+           std::min(p.y(), q.y()) <= r.y() && r.y() <= std::max(p.y(), q.y());
+  };
+  const double d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return true;
+  }
+  return (d1 == 0 && on(c, d, a)) || (d2 == 0 && on(c, d, b)) || (d3 == 0 && on(a, b, c)) ||
+         (d4 == 0 && on(a, b, d));
+}
+
+// A drawn boundary in the site frame, checked: a closing vertex equal to the
+// first is dropped, as are repeats; then 3 vertices or more, no edge crossing
+// another, at least 1 m^2, inside the seeded square. Counter-clockwise.
+std::vector<Eigen::Vector2d> checked_boundary(std::vector<Eigen::Vector2d> ring, double half) {
+  std::vector<Eigen::Vector2d> r;
+  for (const auto& p : ring) {
+    if (!p.allFinite())
+      throw std::runtime_error("seed: the boundary has a vertex that isn't a number");
+    if (r.empty() || (p - r.back()).norm() > 1e-3) r.push_back(p);
+  }
+  if (r.size() > 1 && (r.front() - r.back()).norm() <= 1e-3) r.pop_back();
+  if (r.size() < 3) throw std::runtime_error("seed: the boundary needs 3 corners or more");
+  const std::size_t n = r.size();
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = i + 1; j < n; ++j) {
+      // Neighbouring edges share a corner; that's no crossing.
+      if (j == i + 1 || (i == 0 && j == n - 1)) continue;
+      if (segments_meet(r[i], r[(i + 1) % n], r[j], r[(j + 1) % n])) {
+        throw std::runtime_error("seed: the boundary crosses itself");
+      }
+    }
+  }
+  const double area = signed_area(r);
+  if (std::abs(area) < 1.0) throw std::runtime_error("seed: the boundary encloses under 1 m^2");
+  if (area < 0) std::reverse(r.begin(), r.end());
+  for (const auto& p : r) {
+    if (std::abs(p.x()) > half || std::abs(p.y()) > half) {
+      std::ostringstream m;
+      m << "seed: the boundary reaches " << fmt(std::max(std::abs(p.x()), std::abs(p.y())), 1)
+        << " m from the anchor, past the seeded square (half size " << fmt(half, 1)
+        << " m): seed a larger square";
+      throw std::runtime_error(m.str());
+    }
+  }
+  return r;
 }
 
 double percentile(std::vector<double> v, double pct) {
@@ -598,6 +654,15 @@ PublicDataset usgs_3dep_dataset() {
   d.name = "USGS 3D Elevation Program (3DEP) lidar";
   d.licence = "public domain";
   d.attribution = "Lidar: U.S. Geological Survey, 3D Elevation Program";
+  return d;
+}
+
+PublicDataset usgs_naip_dataset() {
+  PublicDataset d;
+  d.role = "imagery";
+  d.name = "USDA NAIP orthoimagery (USGS The National Map)";
+  d.licence = "public domain";
+  d.attribution = "Imagery: USDA, USGS The National Map: Orthoimagery";
   return d;
 }
 
@@ -1060,6 +1125,49 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
                                " already has walks, which set its frame; seed a new site");
     }
   }
+  // The boundary and the image are checked before the lidar is read: they
+  // fail fast.
+  const double lat0 = input.latitude, lon0 = input.longitude;
+  auto to_site = [lat0, lon0](double lat, double lon) {
+    const Eigen::Vector3d e = enu_offset(lat, lon, 0.0, lat0, lon0, 0.0);
+    return Eigen::Vector2d(e.x(), e.y());
+  };
+  std::vector<Eigen::Vector2d> boundary;
+  if (!input.boundary.empty()) {
+    std::vector<Eigen::Vector2d> ring;
+    for (const auto& ll : input.boundary) ring.push_back(to_site(ll.x(), ll.y()));
+    boundary = checked_boundary(ring, config.half_size);
+  }
+  std::string imagery_ext;
+  PublicImagery imagery;
+  if (!input.imagery.empty()) {
+    imagery_ext = input.imagery.extension().string();
+    std::transform(imagery_ext.begin(), imagery_ext.end(), imagery_ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (imagery_ext == ".jpeg") imagery_ext = ".jpg";
+    if (imagery_ext != ".png" && imagery_ext != ".jpg") {
+      throw std::runtime_error("seed: the imagery must be a .png or .jpg file, not " +
+                               input.imagery.filename().string());
+    }
+    if (!std::filesystem::is_regular_file(input.imagery)) {
+      throw std::runtime_error("seed: no imagery file " + input.imagery.string());
+    }
+    const auto& b = input.imagery_bounds;
+    imagery.south = b[0];
+    imagery.west = b[1];
+    imagery.north = b[2];
+    imagery.east = b[3];
+    if (!(std::isfinite(b[0]) && std::isfinite(b[1]) && std::isfinite(b[2]) &&
+          std::isfinite(b[3]) && b[0] < b[2] && b[1] < b[3] && b[0] >= -90 && b[2] <= 90 &&
+          b[1] >= -180 && b[3] <= 180)) {
+      throw std::runtime_error("seed: the imagery's bounds need south < north and west < east");
+    }
+    imagery.x0 = to_site(lat0, imagery.west).x();
+    imagery.x1 = to_site(lat0, imagery.east).x();
+    imagery.y0 = to_site(imagery.south, lon0).y();
+    imagery.y1 = to_site(imagery.north, lon0).y();
+  }
+
   // The lidar: a file, or a fetched EPT dataset's folder (its nodes cropped
   // to the square).
   const bool ept = std::filesystem::is_directory(input.lidar);
@@ -1068,9 +1176,8 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
           : load_lidar_points(input.lidar);
   std::vector<Footprint> footprints;
   if (!input.footprints.empty()) footprints = load_footprints_geojson(input.footprints);
-  log << "seed: " << lidar.size() << " lidar returns from "
-      << (ept ? "EPT " : "") << input.lidar.filename().string()
-      << ", " << footprints.size() << " footprints"
+  log << "seed: " << lidar.size() << " lidar returns from " << (ept ? "EPT " : "")
+      << input.lidar.filename().string() << ", " << footprints.size() << " footprints"
       << (input.footprints.empty() ? "" : " from " + input.footprints.filename().string())
       << std::endl;
 
@@ -1096,6 +1203,49 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     std::filesystem::copy_file(input.footprints, input_dir / public_file::kInputFootprints,
                                std::filesystem::copy_options::overwrite_existing);
   }
+  // A seed before this one may have left a boundary and an image: the site
+  // has no walks, so they were the seed's.
+  std::error_code ignored;
+  std::filesystem::remove(input_dir / public_file::kInputBoundary, ignored);
+  std::filesystem::remove(input_dir / (std::string(public_file::kInputImagery) + ".png"), ignored);
+  std::filesystem::remove(input_dir / (std::string(public_file::kInputImagery) + ".jpg"), ignored);
+  std::filesystem::remove(dir / public_file::kImagery, ignored);
+  const auto boundary_file = site_dir / boundary_layer_file::kDir / boundary_layer_file::kBoundary;
+  std::filesystem::remove(boundary_file, ignored);
+  if (!boundary.empty()) {
+    {
+      std::ofstream out(input_dir / public_file::kInputBoundary, std::ios::binary);
+      out << "latitude,longitude\n";
+      for (const auto& ll : input.boundary) {
+        out << json_num(ll.x(), 12) << ',' << json_num(ll.y(), 12) << '\n';
+      }
+    }
+    std::filesystem::create_directories(boundary_file.parent_path());
+    std::ofstream out(boundary_file, std::ios::binary);
+    out << "x,y,edge,push_m\n";
+    for (const auto& p : boundary) {
+      out << fmt(p.x(), 3) << ',' << fmt(p.y(), 3) << ','
+          << boundary_edge_name(BoundaryEdge::Edited) << ",0\n";
+    }
+    log << "seed: the boundary as drawn, " << boundary.size() << " corners, "
+        << fmt(signed_area(boundary), 0) << " m^2" << std::endl;
+  }
+  const auto imagery_file = input_dir / (std::string(public_file::kInputImagery) + imagery_ext);
+  if (!input.imagery.empty()) {
+    if (!std::filesystem::equivalent(input.imagery, imagery_file, same)) {
+      std::filesystem::copy_file(input.imagery, imagery_file,
+                                 std::filesystem::copy_options::overwrite_existing);
+    }
+    std::ofstream out(dir / public_file::kImagery, std::ios::binary);
+    out << "{\n  \"file\": "
+        << json_quote(std::string(public_file::kInput) + "/" + imagery_file.filename().string())
+        << ",\n  \"south\": " << json_num(imagery.south, 12)
+        << ", \"west\": " << json_num(imagery.west, 12)
+        << ", \"north\": " << json_num(imagery.north, 12)
+        << ", \"east\": " << json_num(imagery.east, 12) << ",\n  \"x0\": " << json_num(imagery.x0)
+        << ", \"y0\": " << json_num(imagery.y0) << ", \"x1\": " << json_num(imagery.x1)
+        << ", \"y1\": " << json_num(imagery.y1) << "\n}\n";
+  }
 
   // Sources.
   std::vector<PublicDataset> sets;
@@ -1108,6 +1258,12 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     f.file = std::string(public_file::kInput) + "/" + public_file::kInputFootprints;
     f.sha256 = sha256_hex(input_dir / public_file::kInputFootprints);
     sets.push_back(f);
+  }
+  if (!input.imagery.empty()) {
+    PublicDataset im = input.imagery_dataset;
+    im.file = std::string(public_file::kInput) + "/" + imagery_file.filename().string();
+    im.sha256 = sha256_hex(imagery_file);
+    sets.push_back(im);
   }
   {
     std::ofstream out(dir / public_file::kSources, std::ios::binary);
