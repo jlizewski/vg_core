@@ -19,6 +19,7 @@
 #include "vg_core/ept.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
+#include "vg_core/public_views.hpp"
 #include "vg_core/version.hpp"
 
 namespace vg {
@@ -1203,13 +1204,15 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     std::filesystem::copy_file(input.footprints, input_dir / public_file::kInputFootprints,
                                std::filesystem::copy_options::overwrite_existing);
   }
-  // A seed before this one may have left a boundary and an image: the site
-  // has no walks, so they were the seed's.
+  // A seed before this one may have left a boundary, an image and its views:
+  // the site has no walks, so they were the seed's.
   std::error_code ignored;
   std::filesystem::remove(input_dir / public_file::kInputBoundary, ignored);
   std::filesystem::remove(input_dir / (std::string(public_file::kInputImagery) + ".png"), ignored);
   std::filesystem::remove(input_dir / (std::string(public_file::kInputImagery) + ".jpg"), ignored);
   std::filesystem::remove(dir / public_file::kImagery, ignored);
+  std::filesystem::remove(dir / public_file::kViewCrowns, ignored);
+  std::filesystem::remove(dir / public_file::kViewBare, ignored);
   const auto boundary_file = site_dir / boundary_layer_file::kDir / boundary_layer_file::kBoundary;
   std::filesystem::remove(boundary_file, ignored);
   if (!boundary.empty()) {

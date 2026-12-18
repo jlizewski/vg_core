@@ -71,6 +71,7 @@ add_library(vg_core
   src/pose_jumps.cpp
   src/public_data.cpp
   src/public_sun.cpp
+  src/public_views.cpp
   src/ept.cpp
   src/segmentation.cpp
   src/semantics.cpp
@@ -127,6 +128,7 @@ if(VG_CORE_BUILD_IO)
     src/io/map_build.cpp
     src/io/mcap_impl.cpp
     src/io/mcap_repair.cpp
+    src/io/public_views_io.cpp
     src/io/messages.cpp
     src/io/protobuf.cpp
     src/io/schema_descriptors.cpp

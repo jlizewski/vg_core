@@ -277,7 +277,9 @@ struct PublicSeedInput {
   std::vector<Eigen::Vector2d> boundary;
   // An aerial image of the site (PNG or JPEG; may be empty: none), north up
   // in Web Mercator, covering imagery_bounds: south, west, north, east
-  // (WGS84 degrees). Kept as layers/public/input/imagery.<ext>, for the map.
+  // (WGS84 degrees). Kept as layers/public/input/imagery.<ext>, for the map,
+  // with the lidar's views of the same bounds beside it (public_views.hpp;
+  // config::seed_site writes them).
   std::filesystem::path imagery;
   std::array<double, 4> imagery_bounds{};
   PublicDataset imagery_dataset = usgs_naip_dataset();
@@ -291,6 +293,9 @@ struct PublicImagery {
   // Web Mercator's scale differs from the site frame's by under 0.01% over a
   // site, so the image is drawn straight onto these.
   double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+  // The lidar's views of the same bounds, with and without the tree crowns
+  // (vg_core/public_views.hpp), beside imagery.json; empty if there are none.
+  std::filesystem::path crowns, bare;
 };
 
 // The image seed_site() kept, if any.

@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 17
+#define VG_C_API_VERSION 18
 
 typedef int32_t vg_status;
 enum {
@@ -587,7 +587,8 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * "--imagery" FILE (PNG or JPEG, north up in Web Mercator) with
  * "--imagery-bounds" "S,W,N,E" (degrees), "--imagery-name",
  * "--imagery-captured" (an aerial image, kept for the map: see
- * vg_public_layers_imagery; since 17). flags may be NULL when flag_count is
+ * vg_public_layers_imagery; since 17; with the lidar's views of its
+ * bounds, as vg_public_views makes, since 18). flags may be NULL when flag_count is
  * 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
  * can't be read, the boundary is bad (crosses itself, past the square),
  * there's no lidar ground near the anchor, or the site has walks. */
@@ -666,13 +667,30 @@ VG_API vg_status vg_public_layers_grid(const vg_public_layers* layers, int32_t w
                                        vg_grid** out);
 
 /* The aerial image the site was seeded with: its file and where it lies,
- * to draw it under the map. file is "" without one. Since 17. */
+ * to draw it under the map. file is "" without one. Since 17; the lidar's
+ * views of the same bounds (vg_public_views) since 18, "" without them. */
 typedef struct vg_public_imagery {
   const char* file;                /* PNG or JPEG; belongs to the handle */
   double south, west, north, east; /* WGS84 degrees */
   double x0, y0, x1, y1;           /* the image's left, bottom, right, top, site frame, m */
+  const char* lidar_crowns;        /* PNG, the surface with the tree crowns */
+  const char* lidar_bare;          /* PNG, without them */
 } vg_public_imagery;
 VG_API vg_status vg_public_layers_imagery(const vg_public_layers* layers, vg_public_imagery* out);
+
+/* Renders views of the lidar to draw a boundary over, beside an aerial
+ * image of the same bounds (south, west, north, east; WGS84 degrees), and
+ * writes them into out_dir (made if need be): lidar_crowns.png, the surface
+ * with the tree crowns, and lidar_bare.png, without them (the ground, the
+ * buildings, and what's under 2.5 m: hedges, fences, sheds). Hillshaded and
+ * tinted, RGBA, north up in Web Mercator over the bounds, so either draws in
+ * the image's place; transparent where there's no lidar. lidar_path and
+ * footprints_path (may be NULL) as vg_site_seed's. VG_ERROR_INVALID_ARGUMENT
+ * for bounds that aren't a box or are over 2 km across; VG_ERROR_FAILED if a
+ * file can't be read or written. Since 18. */
+VG_API vg_status vg_public_views(const char* lidar_path, const char* footprints_path,
+                                 double south, double west, double north, double east,
+                                 const char* out_dir, vg_log_fn log, void* user_data);
 
 /* ===== Live guidance (include/vg_core/live_guidance.hpp) =============== */
 

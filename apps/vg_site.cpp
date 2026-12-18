@@ -11,6 +11,11 @@
 //   vg_site edit <site_dir> structure_height "x y h;x y h;..." [note]
 //   vg_site list <site_dir>
 //   vg_site seed <site_dir> --anchor LAT LON --lidar FILE|EPT_DIR [--footprints FILE] [seed flags]
+//   vg_site views <out_dir> --bounds S,W,N,E --lidar FILE|EPT_DIR [--footprints FILE]
+//
+// views renders the lidar to draw a boundary over, beside an aerial image of
+// the same bounds (vg_core/public_views.hpp): lidar_crowns.png and
+// lidar_bare.png in out_dir.
 //
 // seed makes a day-zero site from public data before any walk
 // (docs/design/day-zero.md, vg_core/public_data.hpp): the site's frame
@@ -51,17 +56,20 @@
 //
 //   vg_site add garden-site garden-2026-11-09 --set site.min_inliers=0.5
 
+#include <array>
 #include <cmath>
 #include <exception>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "vg_core/config/jobs.hpp"
 #include "vg_core/config/mapping_config.hpp"
+#include "vg_core/io/public_views_io.hpp"
 #include "vg_core/public_data.hpp"
 #include "vg_core/site.hpp"
 
@@ -92,6 +100,7 @@ int usage(const vg::config::ParamSet& params) {
          "             [--boundary \"LAT,LON;LAT,LON;...\"]\n"
          "             [--imagery FILE --imagery-bounds S,W,N,E] [--imagery-name NAME]\n"
          "             [--imagery-captured WHEN]\n"
+         "       vg_site views <out_dir> --bounds S,W,N,E --lidar FILE|EPT_DIR [--footprints FILE]\n"
       << params.flags_help();
   return 2;
 }
@@ -122,6 +131,39 @@ int seed(const std::filesystem::path& site_dir, const std::vector<std::string>& 
     throw std::invalid_argument("seed needs --anchor LAT LON and --lidar FILE|EPT_DIR");
   }
   vg::config::seed_site(site_dir, latitude, longitude, lidar, footprints, flags, std::cout);
+  return 0;
+}
+
+int views(const std::filesystem::path& out_dir, const std::vector<std::string>& args) {
+  std::array<double, 4> bounds{};
+  bool have_bounds = false;
+  std::filesystem::path lidar, footprints;
+  for (std::size_t i = 2; i < args.size(); ++i) {
+    const std::string& a = args[i];
+    if (i + 1 >= args.size()) throw std::invalid_argument(a + " needs a value");
+    const std::string& v = args[++i];
+    if (a == "--bounds") {
+      std::stringstream in(v);
+      std::string part;
+      std::size_t n = 0;
+      while (std::getline(in, part, ',')) {
+        if (n == 4) throw std::invalid_argument("--bounds needs S,W,N,E");
+        bounds[n++] = std::stod(part);
+      }
+      if (n != 4) throw std::invalid_argument("--bounds needs S,W,N,E");
+      have_bounds = true;
+    } else if (a == "--lidar") {
+      lidar = v;
+    } else if (a == "--footprints") {
+      footprints = v;
+    } else {
+      throw std::invalid_argument("views: unknown flag " + a);
+    }
+  }
+  if (!have_bounds || lidar.empty()) {
+    throw std::invalid_argument("views needs --bounds S,W,N,E and --lidar FILE|EPT_DIR");
+  }
+  vg::io::write_public_views(lidar, footprints, bounds, out_dir, std::cout);
   return 0;
 }
 
@@ -189,6 +231,17 @@ int main(int argc, char** argv) {
     } catch (const vg::config::ConfigError& e) {
       std::cerr << "vg_site: " << e.what() << "\n";
       return 2;
+    } catch (const std::exception& e) {
+      std::cerr << "vg_site: " << e.what() << "\n";
+      return 1;
+    }
+  }
+  if (command == "views") {
+    try {
+      return views(site_dir, args);
+    } catch (const std::invalid_argument& e) {
+      std::cerr << "vg_site: " << e.what() << "\n";
+      return usage(params);
     } catch (const std::exception& e) {
       std::cerr << "vg_site: " << e.what() << "\n";
       return 1;
