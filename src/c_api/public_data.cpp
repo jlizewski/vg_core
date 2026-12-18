@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -25,6 +26,8 @@ struct vg_public_layers {
   std::vector<std::vector<double>> outlines;
   std::vector<vg_public_building> buildings;
   std::vector<vg_public_tree> trees;
+  std::optional<vg::PublicImagery> imagery;
+  std::string imagery_file;  // UTF-8.
 };
 
 vg_status vg_site_seed(const char* site_dir, double latitude, double longitude,
@@ -50,6 +53,8 @@ vg_status vg_public_layers_open(const char* site_dir, vg_public_layers** out) {
     h->dir = site;
     h->layers = vg::load_public_layers(site);
     h->sets = vg::load_public_datasets(site);
+    h->imagery = vg::load_public_imagery(site);
+    if (h->imagery) h->imagery_file = h->imagery->file.u8string();
     for (const auto& d : h->sets) {
       h->datasets.push_back({d.role.c_str(), d.name.c_str(), d.captured.c_str(), d.licence.c_str(),
                              d.attribution.c_str(), d.file.c_str(), d.sha256.c_str()});
@@ -162,5 +167,25 @@ vg_status vg_public_layers_grid(const vg_public_layers* layers, int32_t which, v
         throw std::invalid_argument("which: not a VG_PUBLIC_GRID_* value");
     }
     *out = grid.release();
+  });
+}
+
+vg_status vg_public_layers_imagery(const vg_public_layers* layers, vg_public_imagery* out) {
+  return guard([&] {
+    require(layers, "layers");
+    require(out, "out");
+    vg_public_imagery c{};
+    c.file = layers->imagery_file.c_str();
+    if (const auto& im = layers->imagery) {
+      c.south = im->south;
+      c.west = im->west;
+      c.north = im->north;
+      c.east = im->east;
+      c.x0 = im->x0;
+      c.y0 = im->y0;
+      c.x1 = im->x1;
+      c.y1 = im->y1;
+    }
+    *out = c;
   });
 }

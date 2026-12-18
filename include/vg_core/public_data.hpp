@@ -27,6 +27,12 @@
 //     trees.csv         crowns, and whether each stands on its own
 //     model.glb         the ground and the buildings in 3D, for viewing
 //     layer.json        how it was made: settings, counts, vg_core version
+//     imagery.json      with an aerial image: its extent (PublicImagery)
+//     input/            what it was made from: lidar.vgl (cropped),
+//                       footprints.geojson, boundary.csv (as drawn),
+//                       imagery.png or .jpg
+//   layers/boundary/boundary.csv  with a drawn boundary: the site's boundary
+//                       (boundary.hpp's format, every vertex "edited")
 //
 // vg_core reads files the app fetched; it never fetches (architecture.md).
 
@@ -69,6 +75,12 @@ inline constexpr const char* kLayer = "layer.json";
 inline constexpr const char* kInput = "input";
 inline constexpr const char* kInputLidar = "lidar.vgl";
 inline constexpr const char* kInputFootprints = "footprints.geojson";
+// The boundary as the user drew it (latitude,longitude per line), and the
+// image they drew it over ("imagery" and the image's own extension).
+inline constexpr const char* kInputBoundary = "boundary.csv";
+inline constexpr const char* kInputImagery = "imagery";
+// The image's extent (imagery.json): geographic and in the site frame.
+inline constexpr const char* kImagery = "imagery.json";
 }  // namespace public_file
 
 // Where a seeded site's frame is on the Earth.
@@ -118,7 +130,7 @@ std::vector<Footprint> load_footprints_geojson(const std::filesystem::path& path
 
 // What a dataset is, for sources.json and the attribution the app shows.
 struct PublicDataset {
-  std::string role;         // "lidar" or "footprints".
+  std::string role;         // "lidar", "footprints" or "imagery".
   std::string name;         // e.g. "USGS 3DEP PA_WesternPA_1_2019".
   std::string captured;     // When the data was captured (a year or date), as known.
   std::string licence;      // e.g. "public domain", "CC BY 4.0".
@@ -131,6 +143,8 @@ struct PublicDataset {
 // captured left for the caller).
 PublicDataset usgs_3dep_dataset();
 PublicDataset usa_structures_dataset();
+// USDA NAIP aerial imagery as USGS's National Map serves it (public domain).
+PublicDataset usgs_naip_dataset();
 
 // A file's SHA-256, as lower-case hex. Throws std::runtime_error if it can't
 // read it.
@@ -256,7 +270,31 @@ struct PublicSeedInput {
   std::filesystem::path footprints;  // GeoJSON; may be empty: no buildings.
   PublicDataset lidar_dataset = usgs_3dep_dataset();
   PublicDataset footprint_dataset = usa_structures_dataset();
+  // The site's boundary as the user drew it, (latitude, longitude) per
+  // vertex; empty: none. It must be a simple polygon inside the seeded
+  // square; it becomes the site's boundary (layers/boundary/boundary.csv,
+  // every vertex "edited") and the sun is sampled inside it.
+  std::vector<Eigen::Vector2d> boundary;
+  // An aerial image of the site (PNG or JPEG; may be empty: none), north up
+  // in Web Mercator, covering imagery_bounds: south, west, north, east
+  // (WGS84 degrees). Kept as layers/public/input/imagery.<ext>, for the map.
+  std::filesystem::path imagery;
+  std::array<double, 4> imagery_bounds{};
+  PublicDataset imagery_dataset = usgs_naip_dataset();
 };
+
+// A seeded site's aerial image: its file and where it lies.
+struct PublicImagery {
+  std::filesystem::path file;
+  double south = 0.0, west = 0.0, north = 0.0, east = 0.0;  // WGS84 degrees.
+  // The same in the site frame: the image's left, bottom, right, top (m).
+  // Web Mercator's scale differs from the site frame's by under 0.01% over a
+  // site, so the image is drawn straight onto these.
+  double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+};
+
+// The image seed_site() kept, if any.
+std::optional<PublicImagery> load_public_imagery(const std::filesystem::path& site_dir);
 
 // Seeds site_dir from public data: builds the layers and writes site.json
 // and layers/public/ (above). The site must have no walks yet (its frame

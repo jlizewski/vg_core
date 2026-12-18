@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <thread>
 
+#include "vg_core/boundary.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/public_data.hpp"
@@ -211,6 +212,73 @@ std::vector<PublicDataset> load_public_datasets(const std::filesystem::path& sit
   return out;
 }
 
+std::optional<PublicImagery> load_public_imagery(const std::filesystem::path& site_dir) {
+  const auto dir = site_dir / site_file::kPublic;
+  std::ifstream in(dir / public_file::kImagery, std::ios::binary);
+  if (!in) return std::nullopt;
+  std::ostringstream text;
+  text << in.rdbuf();
+  const JsonValue doc = JsonValue::parse(text.str());
+  PublicImagery im;
+  im.file = dir / doc.string_or("file", "");
+  im.south = doc.number_or("south", 0.0);
+  im.west = doc.number_or("west", 0.0);
+  im.north = doc.number_or("north", 0.0);
+  im.east = doc.number_or("east", 0.0);
+  im.x0 = doc.number_or("x0", 0.0);
+  im.y0 = doc.number_or("y0", 0.0);
+  im.x1 = doc.number_or("x1", 0.0);
+  im.y1 = doc.number_or("y1", 0.0);
+  if (!std::filesystem::is_regular_file(im.file)) return std::nullopt;
+  return im;
+}
+
+namespace {
+
+// The site's boundary (layers/boundary/boundary.csv: x,y,... per vertex), if
+// it has one: a seeded site's is the one drawn.
+std::vector<Eigen::Vector2d> read_boundary(const std::filesystem::path& site_dir) {
+  std::vector<Eigen::Vector2d> ring;
+  std::ifstream in(site_dir / boundary_layer_file::kDir / boundary_layer_file::kBoundary);
+  std::string line;
+  std::getline(in, line);  // Header.
+  while (std::getline(in, line)) {
+    std::istringstream row(line);
+    row.imbue(std::locale::classic());
+    double x = 0.0, y = 0.0;
+    char comma = 0;
+    if (row >> x >> comma >> y) ring.emplace_back(x, y);
+  }
+  return ring.size() >= 3 ? ring : std::vector<Eigen::Vector2d>{};
+}
+
+bool in_ring(const std::vector<Eigen::Vector2d>& ring, const Eigen::Vector2d& p) {
+  bool in = false;
+  for (std::size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++) {
+    const auto& a = ring[i];
+    const auto& b = ring[j];
+    if ((a.y() > p.y()) != (b.y() > p.y()) &&
+        p.x() < (b.x() - a.x()) * (p.y() - a.y()) / (b.y() - a.y()) + a.x()) {
+      in = !in;
+    }
+  }
+  return in;
+}
+
+double ring_distance(const std::vector<Eigen::Vector2d>& ring, const Eigen::Vector2d& p) {
+  double best = std::numeric_limits<double>::infinity();
+  for (std::size_t i = 0; i < ring.size(); ++i) {
+    const Eigen::Vector2d a = ring[i];
+    const Eigen::Vector2d ab = ring[(i + 1) % ring.size()] - a;
+    const double len2 = ab.squaredNorm();
+    const double t = len2 > 0.0 ? std::clamp((p - a).dot(ab) / len2, 0.0, 1.0) : 0.0;
+    best = std::min(best, (a + t * ab - p).norm());
+  }
+  return best;
+}
+
+}  // namespace
+
 PublicScene::PublicScene(const PublicLayers& layers) : layers_(&layers) {
   const HeightMap& g = layers.ground;
   // Roofs on 0.25 m cells.
@@ -307,7 +375,13 @@ PublicSun make_public_sun_layer(const std::filesystem::path& site_dir,
   const GeoReference geo = geo_reference_of(layers.anchor);
   const HeightMap& g = layers.ground;
 
-  // Where the sun is sampled.
+  // Where the sun is sampled: inside the site's boundary (and the cells its
+  // edge runs through), or without one within sample_radius of the anchor.
+  const std::vector<Eigen::Vector2d> boundary = read_boundary(site_dir);
+  auto sampled = [&](const Eigen::Vector2d& c) {
+    if (boundary.empty()) return c.norm() <= config.sample_radius;
+    return in_ring(boundary, c) || ring_distance(boundary, c) <= 0.75 * g.cell_size;
+  };
   HeightMap sample = g;
   std::size_t cells = 0;
   for (int y = 0; y < g.height; ++y) {
@@ -315,7 +389,7 @@ PublicSun make_public_sun_layer(const std::filesystem::path& site_dir,
       const Eigen::Vector2d c =
           g.origin + (Eigen::Vector2d(x, y) + Eigen::Vector2d::Constant(0.5)) * g.cell_size;
       float& s = sample.heights[static_cast<std::size_t>(y * g.width + x)];
-      if (c.norm() > config.sample_radius || scene.in_building(c.x(), c.y())) {
+      if (!sampled(c) || scene.in_building(c.x(), c.y())) {
         s = kNaNf;
       } else {
         ++cells;
@@ -439,8 +513,10 @@ PublicSun make_public_sun_layer(const std::filesystem::path& site_dir,
          << ",\n  \"time_step_s\": " << config.time_step
          << ",\n  \"geo_reference\": {\"latitude\": " << geo.latitude
          << ", \"longitude\": " << geo.longitude
-         << ", \"x_axis_bearing_deg\": 90, \"bearing_sigma_deg\": 0},\n  \"sample_radius_m\": "
-         << config.sample_radius << ",\n  \"cells\": " << sun.cells
+         << ", \"x_axis_bearing_deg\": 90, \"bearing_sigma_deg\": 0},\n  \"sampled\": "
+         << (boundary.empty() ? "\"within sample_radius_m of the anchor\""
+                              : "\"inside the site's boundary\"")
+         << ",\n  \"sample_radius_m\": " << config.sample_radius << ",\n  \"cells\": " << sun.cells
          << ",\n  \"mean_year_hours\": {\"open\": " << sun.open
          << ", \"terrain_and_buildings\": " << sun.terrain_and_buildings
          << ", \"canopy\": " << sun.solid << ", \"canopy_leaf_off\": " << sun.leaf_off
@@ -448,8 +524,11 @@ PublicSun make_public_sun_layer(const std::filesystem::path& site_dir,
             "(hours_*.asc) or letting light through as the leaf-off lidar did "
             "(hours_*_leaf_off.asc); past the seeded square, open\"\n}\n";
   }
-  log << "sun: " << sun.cells << " cells within " << config.sample_radius
-      << " m of the anchor; mean hours a year " << std::fixed << std::setprecision(0) << sun.solid
+  log << "sun: " << sun.cells << " cells "
+      << (boundary.empty() ? "within " + std::to_string(static_cast<int>(config.sample_radius)) +
+                                 " m of the anchor"
+                           : std::string("inside the boundary"))
+      << "; mean hours a year " << std::fixed << std::setprecision(0) << sun.solid
       << " with crowns solid, " << sun.leaf_off << " leaf-off, of " << sun.open
       << " open (the ground and buildings take " << sun.open - sun.terrain_and_buildings
       << ", the crowns " << sun.terrain_and_buildings - sun.solid << " solid, "

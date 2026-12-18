@@ -337,6 +337,26 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
     }
     return v;
   };
+  // "a,b;c,d;..." or "a,b,c,d": numbers, any sign.
+  auto numbers = [](const std::string& flag, const std::string& value) {
+    std::vector<double> out;
+    std::string item;
+    for (std::size_t k = 0; k <= value.size(); ++k) {
+      if (k == value.size() || value[k] == ',' || value[k] == ';') {
+        std::istringstream in(item);
+        in.imbue(std::locale::classic());
+        double v = 0.0;
+        if (!(in >> v) || !std::isfinite(v) || !(in >> std::ws).eof()) {
+          throw ConfigError("seed: " + flag + " needs numbers, not '" + value + "'");
+        }
+        out.push_back(v);
+        item.clear();
+      } else {
+        item += value[k];
+      }
+    }
+    return out;
+  };
   for (std::size_t i = 0; i < flags.size(); i += 2) {
     const std::string& flag = flags[i];
     if (i + 1 >= flags.size()) throw ConfigError("seed: " + flag + " needs a value");
@@ -349,6 +369,32 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
       input.footprint_dataset.name = value;
     } else if (flag == "--footprints-captured") {
       input.footprint_dataset.captured = value;
+    } else if (flag == "--boundary") {
+      const std::vector<double> v = numbers(flag, value);
+      if (v.size() < 6 || v.size() % 2 != 0) {
+        throw ConfigError(
+            "seed: --boundary needs 3 or more latitude,longitude pairs, "
+            "separated by ';'");
+      }
+      input.boundary.clear();
+      for (std::size_t k = 0; k < v.size(); k += 2) {
+        if (std::abs(v[k]) > 90.0 || std::abs(v[k + 1]) > 180.0) {
+          throw ConfigError("seed: --boundary has a latitude or longitude out of range");
+        }
+        input.boundary.emplace_back(v[k], v[k + 1]);
+      }
+    } else if (flag == "--imagery") {
+      input.imagery = value;
+    } else if (flag == "--imagery-bounds") {
+      const std::vector<double> v = numbers(flag, value);
+      if (v.size() != 4) {
+        throw ConfigError("seed: --imagery-bounds needs south,west,north,east");
+      }
+      input.imagery_bounds = {v[0], v[1], v[2], v[3]};
+    } else if (flag == "--imagery-name") {
+      input.imagery_dataset.name = value;
+    } else if (flag == "--imagery-captured") {
+      input.imagery_dataset.captured = value;
     } else if (flag == "--vertical-datum") {
       input.vertical_datum = value;
     } else if (flag == "--half-size") {
@@ -364,6 +410,9 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
     } else {
       throw ConfigError("seed: unknown flag " + flag);
     }
+  }
+  if (!input.imagery.empty() && input.imagery_bounds == std::array<double, 4>{}) {
+    throw ConfigError("seed: --imagery needs --imagery-bounds");
   }
   vg::seed_site(site_dir, input, config, log);
   make_public_sun_layer(site_dir, sun, log);

@@ -50,10 +50,16 @@ Things only you can do, most pressing first.
         neighbours' houses and tall trees in view. Tests: does done come at
         sensible coverage, do the spots agree on the far horizon, are near
         things placed believably?
+        12-17 (experiment 14): one station, under a 21 m crown, so not a
+        skyline check. Redo in the open, away from the woods' edge.
   - [ ] **Canopy** (4.4): a canopy station under each big tree, three spots
         round the trunk, looking up and turning. Note each tree's rough
         spread. Tests: does the (winter) canopy land where the trees are;
         are three spots enough?
+        12-17 (experiment 14): two stations; all canopy found is under
+        the lidar's. One stood at a single spot (crown base 4.7 m, as the
+        lidar); the other's heights spread 2-36 m. Still to do: the
+        dogwood/maple, with three spots 1.5 m+ apart.
   - [ ] **Sun checks** (4.6), **sunny day only**: 10-20 spots in sun and
         shade, under the trees and in the open, at 2-3 times of day. Tests
         everything above: which layers agree with what you saw.
@@ -161,7 +167,7 @@ vg_ws/reports. Next: D3, the app (fetch, seed, show); the plan is in the design'
 | --- | --- | --- | --- |
 | D1 | Source codes and `sources.json`; ENU-anchored site frame; `vg site seed` builds ground, buildings, house and canopy from files | ✅ #75; yard10 matches experiments 9 and 10; lidar-only buildings (the deck) and the footprint check left for later | yard10 seeded from its geodata matches experiments 9 and 10 |
 | D2 | Sun map over a seeded site; C API for the seed job and the public layer | ✅ #76 (C API 16); yard10: the station within 0.5 h of experiment 8's skyline; December's walks match leaf-off on open cells; the walks miss the canopy overhead (experiment 12). vg_flutter's header to 16 with D3 | yard10's day-zero sun map compared with its walks' and the skyline station |
-| D3 | The app: fetch (3DEP lidar, our footprint tiles), seed, show the map, draw the boundary; attribution | vg_core part #77: the seed reads fetched EPT folders (laz-perf), keeps its inputs; footprints hosted on our CloudFront (Pennsylvania, experiment 13). Next: the 3DEP project index, then the app | A new site on the phone shows house, trees and sun from GPS alone |
+| D3 | The app: fetch (3DEP lidar, our footprint tiles), seed, show the map, draw the boundary; attribution | vg_core part #77: the seed reads fetched EPT folders (laz-perf), keeps its inputs; footprints hosted on our CloudFront (Pennsylvania, experiment 13). ✅ #77; lidar index hosted. App: vg_flutter #34 (GPS fix, fetch, seed, map with sun, buildings, trees, attribution); not yet tried on a phone. Phone seed works (#35). Next: draw the boundary over NAIP imagery, then seed around it: vg_core part on `dayzero/d3-boundary-imagery` (C API 17, experiment 15), then the app | A new site on the phone shows house, trees and sun from GPS alone |
 | D4 | First walk placed against the public layers; public -> walks transform; merge rules; `public_reviews.csv` | | yard10's walks land within experiment 7's numbers, merged without seams |
 | D5 | After site 2 (about 2026-12-23): fixes and fallbacks | | Both sites seed and merge |
 

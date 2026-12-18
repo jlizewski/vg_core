@@ -80,7 +80,9 @@ void make_site_ground(const std::filesystem::path& site_dir,
 // GeoJSON (may be empty), then the sun over them. flags, in order, each
 // with a value: --lidar-name, --lidar-captured, --footprints-name, --footprints-captured,
 // --vertical-datum, --half-size M, --cell M, --min-tree-top M,
-// --sample-radius M and --sample-height M (where the sun is sampled). Throws ConfigError on an
+// --sample-radius M and --sample-height M (where the sun is sampled), --boundary
+// "LAT,LON;LAT,LON;..." (the user's, drawn), --imagery FILE, --imagery-bounds S,W,N,E,
+// --imagery-name and --imagery-captured (an aerial image, kept). Throws ConfigError on an
 // unknown flag or a bad value.
 void seed_site(const std::filesystem::path& site_dir, double latitude, double longitude,
                const std::filesystem::path& lidar, const std::filesystem::path& footprints,

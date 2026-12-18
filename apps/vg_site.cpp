@@ -21,7 +21,11 @@
 // class, return, returns) or vg_core's binary lidar file; the footprints GeoJSON (USA
 // Structures). Then the sun over it (layers/sun/). Seed flags: --lidar-name,
 // --lidar-captured, --footprints-name, --footprints-captured, --vertical-datum, --half-size M,
-// --cell M, --min-tree-top M, --sample-radius M, --sample-height M.
+// --cell M, --min-tree-top M, --sample-radius M, --sample-height M; and the
+// user's boundary, drawn over an aerial image: --boundary "LAT,LON;LAT,LON;...",
+// which becomes the site's boundary (the sun is then sampled inside it), and
+// --imagery FILE --imagery-bounds S,W,N,E [--imagery-name NAME]
+// [--imagery-captured WHEN], kept for the map.
 //
 // edit adds a correction (an area that is or isn't ground, a line the
 // boundary runs along instead, a line along a wall with its height h over the
@@ -85,6 +89,9 @@ int usage(const vg::config::ParamSet& params) {
          "             [--footprints-captured WHEN]\n"
          "             [--vertical-datum NAME] [--half-size M] [--cell M] [--min-tree-top M]\n"
          "             [--sample-radius M] [--sample-height M]\n"
+         "             [--boundary \"LAT,LON;LAT,LON;...\"]\n"
+         "             [--imagery FILE --imagery-bounds S,W,N,E] [--imagery-name NAME]\n"
+         "             [--imagery-captured WHEN]\n"
       << params.flags_help();
   return 2;
 }

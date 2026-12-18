@@ -125,8 +125,9 @@ exactly. Each ray steps 0.25 m through the lidar's ground (bilinear), the
 buildings' roofs (from their planes, 0.25 m cells, walls straight down from
 the outlines) and the canopy, between its base and its top, up to the
 highest point in the seeded square; past the square, open. The sun is
-sampled on ground cells within `--sample-radius` (30 m) of the anchor, not
-in a building, `--sample-height` (0.1 m) over the ground.
+sampled on ground cells inside the site's boundary (a seed's drawn
+boundary) and the cells its edge runs through, or without one within
+`--sample-radius` (30 m) of the anchor, not in a building, `--sample-height` (0.1 m) over the ground.
 
 The lidar is leaf-off, so the canopy gives a range rather than one number:
 

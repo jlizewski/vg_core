@@ -12,6 +12,7 @@
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/site.hpp"
+#include "vg_core/site_layers.hpp"
 
 namespace fs = std::filesystem;
 
@@ -415,4 +416,123 @@ TEST(PublicSun, MakesTheSunLayerWithItsLeafOffRange) {
   for (std::size_t i = 0; i < year.heights.size(); ++i) {
     if (!std::isnan(year.heights[i])) EXPECT_GE(year_off.heights[i] + 1e-3, year.heights[i]);
   }
+}
+
+// (latitude, longitude) of a site-frame point, as the app sends a drawn boundary.
+Eigen::Vector2d lat_lon(double x, double y) {
+  const auto m = meters_per_degree();
+  return {kLat0 + y / m.y(), kLon0 + x / m.x()};
+}
+
+TEST(PublicData, SeedsWithTheBoundaryDrawnAndTheImageUnderIt) {
+  const auto dir = temp_dir("seed_boundary");
+  const Scene s = scene();
+  vg::save_lidar_points(dir / "lidar.vgl", s.lidar);
+  std::ofstream(dir / "naip.PNG", std::ios::binary) << "not really a png";
+  vg::PublicSeedInput input;
+  input.latitude = kLat0;
+  input.longitude = kLon0;
+  input.lidar = dir / "lidar.vgl";
+  // A 30 m square drawn clockwise, closed: kept counter-clockwise, unclosed.
+  for (const auto& c :
+       {Eigen::Vector2d(-15, -15), Eigen::Vector2d(-15, 15), Eigen::Vector2d(15, 15),
+        Eigen::Vector2d(15, -15), Eigen::Vector2d(-15, -15)}) {
+    input.boundary.push_back(lat_lon(c.x(), c.y()));
+  }
+  input.imagery = dir / "naip.PNG";
+  const auto sw = lat_lon(-25, -25), ne = lat_lon(25, 25);
+  input.imagery_bounds = {sw.x(), sw.y(), ne.x(), ne.y()};
+  input.imagery_dataset.captured = "2022-05-09";
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  const auto site = dir / "site";
+  std::ostringstream log;
+  vg::seed_site(site, input, config, log);
+
+  // The site's boundary is the one drawn, every vertex the user's.
+  const vg::SiteLayers layers = vg::load_site_layers(site);
+  ASSERT_EQ(layers.boundary.size(), 4u);
+  double area = 0.0;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const auto& a = layers.boundary[i].position;
+    const auto& b = layers.boundary[(i + 1) % 4].position;
+    area += 0.5 * (a.x() * b.y() - b.x() * a.y());
+    EXPECT_EQ(layers.boundary[i].edge, vg::BoundaryEdge::Edited);
+    EXPECT_NEAR(std::abs(a.x()), 15.0, 1e-3);
+  }
+  EXPECT_NEAR(area, 900.0, 0.1);  // Counter-clockwise.
+  const auto inputs = site / vg::site_file::kPublic / vg::public_file::kInput;
+  EXPECT_TRUE(fs::is_regular_file(inputs / "boundary.csv"));
+
+  // The image, kept, and where it lies.
+  const auto im = vg::load_public_imagery(site);
+  ASSERT_TRUE(im.has_value());
+  EXPECT_EQ(im->file, site / vg::site_file::kPublic / "input" / "imagery.png");
+  EXPECT_NEAR(im->x0, -25.0, 0.01);
+  EXPECT_NEAR(im->x1, 25.0, 0.01);
+  EXPECT_NEAR(im->y0, -25.0, 0.01);
+  EXPECT_NEAR(im->y1, 25.0, 0.01);
+  EXPECT_NEAR(im->north, ne.x(), 1e-9);
+  const auto sets = vg::load_public_datasets(site);
+  ASSERT_EQ(sets.size(), 2u);  // No footprints given.
+  EXPECT_EQ(sets[1].role, "imagery");
+  EXPECT_EQ(sets[1].licence, "public domain");
+  EXPECT_EQ(sets[1].captured, "2022-05-09");
+  EXPECT_EQ(sets[1].file, "input/imagery.png");
+  EXPECT_EQ(sets[1].sha256, vg::sha256_hex(dir / "naip.PNG"));
+
+  // The sun is sampled inside the boundary, not round the anchor.
+  vg::PublicSunConfig sun_config;
+  sun_config.sample_radius = 5.0;
+  sun_config.time_step = 7200.0;
+  sun_config.sky_azimuths = 4;
+  sun_config.sky_elevations = 2;
+  const auto sun = vg::make_public_sun_layer(site, sun_config, log);
+  EXPECT_GT(sun.cells, 800u);  // About 30 x 30, the edge's cells too.
+  EXPECT_LT(sun.cells, 1100u);
+  const auto year = vg::load_height_map(site / "layers" / "sun" / "hours_year.asc");
+  const auto at = [&](double x, double y) {
+    const int c = static_cast<int>(std::floor((x - year.origin.x()) / year.cell_size));
+    const int r = static_cast<int>(std::floor((y - year.origin.y()) / year.cell_size));
+    return year.at(c, r);
+  };
+  EXPECT_FALSE(std::isnan(at(12.0, 12.0)));
+  EXPECT_TRUE(std::isnan(at(20.0, 20.0)));
+
+  // Seeding again without them takes them away: the site had no walks.
+  input.boundary.clear();
+  input.imagery.clear();
+  vg::seed_site(site, input, config, log);
+  EXPECT_TRUE(vg::load_site_layers(site).boundary.empty());
+  EXPECT_FALSE(vg::load_public_imagery(site).has_value());
+  EXPECT_FALSE(fs::exists(inputs / "boundary.csv"));
+  EXPECT_FALSE(fs::exists(inputs / "imagery.png"));
+}
+
+TEST(PublicData, RefusesABoundaryItCantUse) {
+  const auto dir = temp_dir("seed_bad_boundary");
+  vg::save_lidar_points(dir / "lidar.vgl", scene().lidar);
+  vg::PublicSeedInput input;
+  input.latitude = kLat0;
+  input.longitude = kLon0;
+  input.lidar = dir / "lidar.vgl";
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  std::ostringstream log;
+  auto refused = [&](std::vector<Eigen::Vector2d> corners, const std::string& why) {
+    input.boundary.clear();
+    for (const auto& c : corners) input.boundary.push_back(lat_lon(c.x(), c.y()));
+    try {
+      vg::seed_site(dir / "site", input, config, log);
+    } catch (const std::runtime_error& e) {
+      EXPECT_NE(std::string(e.what()).find(why), std::string::npos) << e.what();
+      EXPECT_FALSE(fs::exists(dir / "site" / "site.json"));  // Refused before anything's written.
+      return;
+    }
+    ADD_FAILURE() << "accepted a boundary: " << why;
+  };
+  refused({{0, 0}, {10, 0}}, "3 corners");
+  refused({{0, 0}, {10, 0}, {0, 10}, {10, 10}}, "crosses itself");  // A bow tie.
+  refused({{0, 0}, {30, 0}, {30, 10}, {0, 10}}, "past the seeded square");
+  refused({{0, 0}, {10, 0}, {20, 0}}, "under 1 m^2");
 }
