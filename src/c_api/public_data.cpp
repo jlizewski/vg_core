@@ -15,6 +15,7 @@
 #include "vg_core/config/jobs.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/io/public_views_io.hpp"
+#include "vg_core/public_paved.hpp"
 
 using vg::c_api::guard;
 using vg::c_api::require;
@@ -182,6 +183,15 @@ vg_status vg_public_layers_grid(const vg_public_layers* layers, int32_t which, v
       case VG_PUBLIC_GRID_CANOPY_THROUGH:
         grid->map = layers->layers.canopy_through;
         break;
+      case VG_PUBLIC_GRID_PAVED: {
+        const auto file = layers->dir / vg::site_file::kPublic / vg::public_file::kPaved;
+        if (!std::filesystem::is_regular_file(file)) {
+          throw std::runtime_error(
+              "the site was seeded without an infrared image: no paved ground");
+        }
+        grid->map = vg::load_height_map(file);
+        break;
+      }
       default:
         throw std::invalid_argument("which: not a VG_PUBLIC_GRID_* value");
     }

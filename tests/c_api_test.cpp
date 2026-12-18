@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "test_scene.hpp"
+#include "vg_core/io/image_encode.hpp"
 #include "vg_core/io/session_reader.hpp"
 #include "vg_core/landmarks.hpp"
 #include "vg_core/version.hpp"
@@ -1442,6 +1443,69 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   EXPECT_EQ(n, 3u);
   EXPECT_EQ(vertices[0].edge, VG_EDGE_EDITED);
   vg_site_layers_free(site_layers);
+  // No infrared: no paved ground.
+  ASSERT_EQ(vg_public_layers_open(utf8(drawn_site).c_str(), &layers), VG_OK) << vg_last_error();
+  EXPECT_EQ(vg_public_layers_grid(layers, VG_PUBLIC_GRID_PAVED, &grid), VG_ERROR_FAILED);
+  vg_public_layers_free(layers);
+
+  // With the image's infrared: the paved ground. Over the image's 30 m: lawn,
+  // the building's roof grey, and a 4 m driveway east of it.
+  {
+    std::vector<std::uint8_t> ir(120 * 120 * 3);
+    for (int v = 0; v < 120; ++v) {
+      for (int u = 0; u < 120; ++u) {
+        const double x = -15 + (u + 0.5) * 0.25, y = 15 - (v + 0.5) * 0.25;
+        std::uint8_t px[3] = {200, 60, 90};  // NIR, red, green: lawn.
+        if (x > -5 && x < 5 && y > -12 && y < -4) {
+          px[0] = px[1] = px[2] = 120;
+        } else if (x > 7 && x < 11 && y > -14 && y < -2) {
+          px[0] = 170;
+          px[1] = px[2] = 165;
+        }
+        for (int k = 0; k < 3; ++k) ir[(static_cast<std::size_t>(v) * 120 + u) * 3 + k] = px[k];
+      }
+    }
+    const auto png = vg::io::encode_png(ir.data(), 120, 120, 3);
+    ASSERT_FALSE(png.empty());
+    std::ofstream(dir.path() / "naip_ir.png", std::ios::binary)
+        .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+  }
+  const std::string infrared = utf8(dir.path() / "naip_ir.png");
+  const char* with_ir[] = {"--half-size", "20",          "--imagery",          image.c_str(),
+                           "--imagery-bounds", bounds.c_str(), "--infrared", infrared.c_str(),
+                           "--infrared-captured", "2022"};
+  const auto paved_site = dir.path() / "paved";
+  ASSERT_EQ(vg_site_seed(utf8(paved_site).c_str(), lat0, lon0,
+                         utf8(dir.path() / "lidar.csv").c_str(),
+                         utf8(dir.path() / "fp.geojson").c_str(), with_ir, 10, nullptr, nullptr),
+            VG_OK)
+      << vg_last_error();
+  ASSERT_EQ(vg_public_layers_open(utf8(paved_site).c_str(), &layers), VG_OK) << vg_last_error();
+  ASSERT_EQ(vg_public_layers_datasets(layers, &sets, &n), VG_OK);
+  ASSERT_EQ(n, 4u);
+  EXPECT_STREQ(sets[3].role, "infrared");
+  EXPECT_STREQ(sets[3].captured, "2022");
+  ASSERT_EQ(vg_public_layers_grid(layers, VG_PUBLIC_GRID_PAVED, &grid), VG_OK) << vg_last_error();
+  vg_grid_info gi{};
+  ASSERT_EQ(vg_grid_get_info(grid, &gi), VG_OK);
+  EXPECT_DOUBLE_EQ(gi.cell_size, 0.5);
+  auto paved_at = [&](double x, double y) {
+    const int ix = static_cast<int>(std::floor((x - gi.origin_x) / gi.cell_size));
+    const int iy = static_cast<int>(std::floor((y - gi.origin_y) / gi.cell_size));
+    return vg_grid_values(grid)[static_cast<std::size_t>(iy) * gi.width + ix];
+  };
+  EXPECT_EQ(paved_at(9, -8), 1.0f);   // The driveway.
+  EXPECT_EQ(paved_at(0, -8), 0.0f);   // The roof.
+  EXPECT_EQ(paved_at(-10, 5), 0.0f);  // Lawn.
+  EXPECT_TRUE(std::isnan(paved_at(-18, 18)));  // Off the image.
+  vg_grid_free(grid);
+  vg_public_layers_free(layers);
+  EXPECT_TRUE(std::filesystem::is_regular_file(paved_site / "layers" / "public" / "paved.json"));
+  const char* ir_alone[] = {"--infrared", infrared.c_str()};
+  EXPECT_EQ(vg_site_seed(utf8(dir.path() / "refused").c_str(), lat0, lon0,
+                         utf8(dir.path() / "lidar.csv").c_str(), nullptr, ir_alone, 2, nullptr,
+                         nullptr),
+            VG_ERROR_CONFIG);
   // The views on their own, before a seed, as the app draws over them.
   const auto views = dir.path() / "views";
   EXPECT_EQ(vg_public_views(utf8(dir.path() / "lidar.csv").c_str(), nullptr, lat0 - 1e-4,

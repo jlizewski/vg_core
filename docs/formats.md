@@ -189,7 +189,7 @@ on one grid (1 m cells by default) over the seeded square.
 
 | File | Format | Contents |
 | --- | --- | --- |
-| `sources.json` | JSON | `datasets`: each `id`, `role` (`lidar`, `footprints`, `imagery`), `name`, `captured`, `licence`, `attribution` (the line to show), `file`, `sha256` |
+| `sources.json` | JSON | `datasets`: each `id`, `role` (`lidar`, `footprints`, `imagery`, `infrared`), `name`, `captured`, `licence`, `attribution` (the line to show), `file`, `sha256` |
 | `ground.asc` | ASCII grid, m | The lidar's ground (mean of its ground returns per cell, holes filled), site z |
 | `ground_source.asc` | ASCII grid | Where each cell came from, in the codes every layer shares (`Provenance`): 5 public (ground returns in the cell), 6 public inferred (filled from around) |
 | `canopy_top.asc`, `canopy_base.asc` | ASCII grid, m | Trees' height over the ground (the highest return, gaps closed), and where crowns start (10th percentile of the returns within a cell); no data off the canopy |
@@ -205,6 +205,9 @@ on one grid (1 m cells by default) over the seeded square.
 | `input/imagery.png`, `.jpg` | Image | With an aerial image: as given, north up in Web Mercator |
 | `imagery.json` | JSON | With an aerial image: `file`, its `south`, `west`, `north`, `east` (degrees) and `x0`, `y0`, `x1`, `y1` (its left, bottom, right and top in the site frame, m) |
 | `lidar_crowns.png`, `lidar_bare.png` | PNG | With an aerial image: the lidar's views of its bounds, with the tree crowns and without (RGBA, north up in Web Mercator, transparent where there's no lidar; `vg_core/public_views.hpp`) |
+| `input/infrared.png`, `.jpg` | Image | With the image's infrared too: as given, the same bounds, NAIP's near infrared, red and green as the image's red, green and blue |
+| `paved.asc` | ASCII grid | With the infrared: paved ground (driveways, streets, patios, paths) 1, not 0, no data off the image; 0.5 m cells over the seeded square (`vg_core/public_paved.hpp`) |
+| `paved.json` | JSON | How `paved.asc` was made: `settings`, `image_shift` (`shifted`, `east_m`, `north_m`: how far the image was moved onto the footprints; `contrast`), `counts` (`area_m2`, `patches`) |
 
 `sources.json`'s `file` and `sha256` name these kept inputs. A drawn
 boundary also becomes the site's boundary, `layers/boundary/boundary.csv`

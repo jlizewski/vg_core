@@ -19,6 +19,7 @@
 #include "vg_core/ept.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
+#include "vg_core/public_paved.hpp"
 #include "vg_core/public_views.hpp"
 #include "vg_core/version.hpp"
 
@@ -667,6 +668,13 @@ PublicDataset usgs_naip_dataset() {
   return d;
 }
 
+PublicDataset usgs_naip_infrared_dataset() {
+  PublicDataset d = usgs_naip_dataset();
+  d.role = "infrared";
+  d.name = "USDA NAIP orthoimagery, near infrared (USGS The National Map)";
+  return d;
+}
+
 PublicDataset usa_structures_dataset() {
   PublicDataset d;
   d.role = "footprints";
@@ -1168,6 +1176,23 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     imagery.y0 = to_site(imagery.south, lon0).y();
     imagery.y1 = to_site(imagery.north, lon0).y();
   }
+  std::string infrared_ext;
+  if (!input.infrared.empty()) {
+    if (input.imagery.empty()) {
+      throw std::runtime_error("seed: the infrared image needs the imagery (its bounds)");
+    }
+    infrared_ext = input.infrared.extension().string();
+    std::transform(infrared_ext.begin(), infrared_ext.end(), infrared_ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (infrared_ext == ".jpeg") infrared_ext = ".jpg";
+    if (infrared_ext != ".png" && infrared_ext != ".jpg") {
+      throw std::runtime_error("seed: the infrared image must be a .png or .jpg file, not " +
+                               input.infrared.filename().string());
+    }
+    if (!std::filesystem::is_regular_file(input.infrared)) {
+      throw std::runtime_error("seed: no infrared file " + input.infrared.string());
+    }
+  }
 
   // The lidar: a file, or a fetched EPT dataset's folder (its nodes cropped
   // to the square).
@@ -1213,6 +1238,10 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
   std::filesystem::remove(dir / public_file::kImagery, ignored);
   std::filesystem::remove(dir / public_file::kViewCrowns, ignored);
   std::filesystem::remove(dir / public_file::kViewBare, ignored);
+  std::filesystem::remove(input_dir / (std::string(public_file::kInputInfrared) + ".png"), ignored);
+  std::filesystem::remove(input_dir / (std::string(public_file::kInputInfrared) + ".jpg"), ignored);
+  std::filesystem::remove(dir / public_file::kPaved, ignored);
+  std::filesystem::remove(dir / public_file::kPavedInfo, ignored);
   const auto boundary_file = site_dir / boundary_layer_file::kDir / boundary_layer_file::kBoundary;
   std::filesystem::remove(boundary_file, ignored);
   if (!boundary.empty()) {
@@ -1250,6 +1279,14 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
         << ", \"y1\": " << json_num(imagery.y1) << "\n}\n";
   }
 
+  const auto infrared_file =
+      input_dir / (std::string(public_file::kInputInfrared) + infrared_ext);
+  if (!input.infrared.empty() &&
+      !std::filesystem::equivalent(input.infrared, infrared_file, same)) {
+    std::filesystem::copy_file(input.infrared, infrared_file,
+                               std::filesystem::copy_options::overwrite_existing);
+  }
+
   // Sources.
   std::vector<PublicDataset> sets;
   PublicDataset l = input.lidar_dataset;
@@ -1267,6 +1304,12 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     im.file = std::string(public_file::kInput) + "/" + imagery_file.filename().string();
     im.sha256 = sha256_hex(imagery_file);
     sets.push_back(im);
+  }
+  if (!input.infrared.empty()) {
+    PublicDataset ir = input.infrared_dataset;
+    ir.file = std::string(public_file::kInput) + "/" + infrared_file.filename().string();
+    ir.sha256 = sha256_hex(infrared_file);
+    sets.push_back(ir);
   }
   {
     std::ofstream out(dir / public_file::kSources, std::ios::binary);
