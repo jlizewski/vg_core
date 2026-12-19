@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <variant>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "test_scene.hpp"
 #include "vg_core/io/image_encode.hpp"
 #include "vg_core/io/session_reader.hpp"
+#include "vg_core/json.hpp"
 #include "vg_core/landmarks.hpp"
 #include "vg_core/version.hpp"
 
@@ -1525,6 +1527,18 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   EXPECT_NEAR(trees[0].red, 192 / 255.0, 0.02);
   EXPECT_NEAR(trees[0].green, 152 / 255.0, 0.02);
   EXPECT_EQ(trees[0].distinct_colour, 1);
+  // The world to show in 3D, the pink tree in its colour; no ground past the
+  // site without --world-lidar.
+  {
+    std::ifstream in(paved_site / "layers" / "public" / "world.json");
+    std::stringstream text;
+    text << in.rdbuf();
+    const auto world = vg::JsonValue::parse(text.str());
+    EXPECT_EQ(world.find("world"), nullptr);
+    ASSERT_NE(world.find("trees"), nullptr);
+    EXPECT_NE(world.find("trees")->as_array()[0].find("colour"), nullptr);
+    EXPECT_FALSE(world.find("buildings")->as_array().empty());
+  }
   vg_public_layers_free(layers);
   EXPECT_TRUE(std::filesystem::is_regular_file(paved_site / "layers" / "public" / "paved.json"));
   const char* ir_alone[] = {"--infrared", infrared.c_str()};

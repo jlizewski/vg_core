@@ -21,6 +21,8 @@
 #include "vg_core/map_package.hpp"
 #include "vg_core/public_colours.hpp"
 #include "vg_core/public_paved.hpp"
+#include "vg_core/public_world.hpp"
+#include "vg_core/ept.hpp"
 #include "vg_core/site.hpp"
 
 namespace vg::config {
@@ -328,6 +330,7 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
   input.footprints = footprints;
   PublicSeedConfig config;
   PublicSunConfig sun;
+  std::filesystem::path world_lidar;
   if (!std::isfinite(latitude) || !std::isfinite(longitude) || std::abs(latitude) > 90.0 ||
       std::abs(longitude) > 180.0) {
     throw ConfigError("seed: the anchor's latitude and longitude are out of range");
@@ -406,6 +409,8 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
       input.infrared_dataset.name = value;
     } else if (flag == "--infrared-captured") {
       input.infrared_dataset.captured = value;
+    } else if (flag == "--world-lidar") {
+      world_lidar = value;
     } else if (flag == "--vertical-datum") {
       input.vertical_datum = value;
     } else if (flag == "--half-size") {
@@ -503,6 +508,42 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
     }
   }
   make_public_sun_layer(site_dir, sun, log);
+
+  // The world to show in 3D, from the layers as written (the trees with
+  // their colours) and the ground past the site from the lidar's coarse
+  // levels, if fetched. Without them the world stops at the site.
+  const PublicLayers written = load_public_layers(site_dir);
+  PublicWorldConfig world_config;
+  PublicWorld world = build_public_world(written, load_site_boundary(site_dir), world_config);
+  world.name = site_dir.filename().string();
+  if (!input.imagery.empty()) {
+    world.tree_colours = input.imagery_dataset.name;
+    if (!input.imagery_dataset.captured.empty()) {
+      world.tree_colours += " " + input.imagery_dataset.captured;
+    }
+  }
+  if (!world_lidar.empty()) {
+    try {
+      const auto points = read_ept_points(world_lidar, written.anchor.latitude,
+                                          written.anchor.longitude,
+                                          world_config.far_half_size + world_config.far_cell);
+      world.far = far_ground(points, written.anchor, world_config);
+    } catch (const std::exception& e) {
+      log << "seed: the world past the site skipped: " << e.what() << std::endl;
+    }
+  }
+  save_public_world(dir, world);
+  std::ostringstream line;
+  line.imbue(std::locale::classic());
+  line << "seed: world " << world.buildings.size() << " buildings, " << world.trees.size()
+       << " trees";
+  if (world.far.width > 0) {
+    line << ", the ground " << std::fixed << std::setprecision(0) << world_config.far_half_size
+         << " m round in " << world_config.far_cell << " m cells";
+  } else {
+    line << ", no ground past the site";
+  }
+  log << line.str() << std::endl;
 }
 
 }  // namespace vg::config

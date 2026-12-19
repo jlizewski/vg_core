@@ -33,7 +33,9 @@
 // [--imagery-captured WHEN], kept for the map and the crowns' colours
 // (layers/public/tree_colours.csv); with --infrared FILE (the same
 // bounds in near infrared, red and green) [--infrared-name NAME]
-// [--infrared-captured WHEN], the paved ground (layers/public/paved.asc).
+// [--infrared-captured WHEN], the paved ground (layers/public/paved.asc);
+// [--world-lidar DIR] (a fetched EPT folder of the lidar's coarse levels) for
+// the ground past the site in the 3D world (layers/public/world.json).
 //
 // edit adds a correction (an area that is or isn't ground, a line the
 // boundary runs along instead, a line along a wall with its height h over the
@@ -104,6 +106,7 @@ int usage(const vg::config::ParamSet& params) {
          "             [--imagery FILE --imagery-bounds S,W,N,E] [--imagery-name NAME]\n"
          "             [--imagery-captured WHEN]\n"
          "             [--infrared FILE] [--infrared-name NAME] [--infrared-captured WHEN]\n"
+         "             [--world-lidar EPT_DIR]\n"
          "       vg_site views <out_dir> --bounds S,W,N,E --lidar FILE|EPT_DIR [--footprints FILE]\n"
       << params.flags_help();
   return 2;

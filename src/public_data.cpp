@@ -20,6 +20,7 @@
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/public_colours.hpp"
+#include "vg_core/public_world.hpp"
 #include "vg_core/public_paved.hpp"
 #include "vg_core/public_views.hpp"
 #include "vg_core/version.hpp"
@@ -1244,6 +1245,7 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
   std::filesystem::remove(dir / public_file::kPaved, ignored);
   std::filesystem::remove(dir / public_file::kPavedInfo, ignored);
   std::filesystem::remove(dir / public_file::kTreeColours, ignored);
+  std::filesystem::remove(dir / public_file::kWorld, ignored);
   const auto boundary_file = site_dir / boundary_layer_file::kDir / boundary_layer_file::kBoundary;
   std::filesystem::remove(boundary_file, ignored);
   if (!boundary.empty()) {
