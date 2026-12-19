@@ -32,9 +32,14 @@
 //                       (public_paved.hpp; config::seed_site writes them)
 //     tree_colours.csv  with an aerial image: the crowns' colours in it
 //                       (public_colours.hpp; config::seed_site writes it)
+//     soil.json         with the soil survey's answers: the soil
+//                       (public_soil.hpp)
+//     zone.json         with the hardiness grid's tile: the hardiness zone
+//                       (public_zone.hpp)
 //     input/            what it was made from: lidar.vgl (cropped),
 //                       footprints.geojson, boundary.csv (as drawn),
-//                       imagery.png or .jpg, infrared.png or .jpg
+//                       imagery.png or .jpg, infrared.png or .jpg,
+//                       soil_sda.json, zone.json
 //   layers/boundary/boundary.csv  with a drawn boundary: the site's boundary
 //                       (boundary.hpp's format, every vertex "edited")
 //
@@ -134,7 +139,7 @@ std::vector<Footprint> load_footprints_geojson(const std::filesystem::path& path
 
 // What a dataset is, for sources.json and the attribution the app shows.
 struct PublicDataset {
-  std::string role;         // "lidar", "footprints", "imagery" or "infrared".
+  std::string role;  // "lidar", "footprints", "imagery", "infrared", "soil" or "zone".
   std::string name;         // e.g. "USGS 3DEP PA_WesternPA_1_2019".
   std::string captured;     // When the data was captured (a year or date), as known.
   std::string licence;      // e.g. "public domain", "CC BY 4.0".
@@ -151,6 +156,10 @@ PublicDataset usa_structures_dataset();
 PublicDataset usgs_naip_dataset();
 // Its near-infrared band (role "infrared"), for paved ground (public_paved.hpp).
 PublicDataset usgs_naip_infrared_dataset();
+// USDA's soil survey, SSURGO (role "soil"; public_soil.hpp).
+PublicDataset usda_ssurgo_dataset();
+// The 2023 USDA Plant Hardiness Zone Map's grid (role "zone"; public_zone.hpp).
+PublicDataset usda_hardiness_dataset();
 
 // A file's SHA-256, as lower-case hex. Throws std::runtime_error if it can't
 // read it.
@@ -301,6 +310,16 @@ struct PublicSeedInput {
   // finds the paved ground from it (public_paved.hpp).
   std::filesystem::path infrared;
   PublicDataset infrared_dataset = usgs_naip_infrared_dataset();
+  // The soil survey's answers for the boundary (public_soil.hpp; may be empty: none). Kept
+  // as layers/public/input/soil_sda.json; soil.json is made from it. Answers that won't
+  // read are skipped, with a line in the log.
+  std::filesystem::path soil;
+  PublicDataset soil_dataset = usda_ssurgo_dataset();
+  // The hardiness grid's tile round the anchor (public_zone.hpp; may be empty: none). Kept
+  // as layers/public/input/zone.json; zone.json is the zone at the anchor. A tile that
+  // won't read, or has no value there, is skipped, with a line in the log.
+  std::filesystem::path zone;
+  PublicDataset zone_dataset = usda_hardiness_dataset();
 };
 
 // A seeded site's aerial image: its file and where it lies.

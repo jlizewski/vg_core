@@ -509,6 +509,34 @@ boundary) are shown over the yard from a top-down camera.
   within 1 cm (median), 2.75 m at worst on the 600 m edge, where the two
   projections put returns in neighbouring cells.
 
+### D3, the soil and the hardiness zone (2026-12-19)
+
+Two facts about the site as a whole, for an info panel beside the world.
+
+- **Hardiness zone.** The 2023 USDA Plant Hardiness Zone Map's grid (PRISM,
+  Oregon State University, for USDA-ARS): the mean annual extreme minimum
+  (°F, 1991-2020) per 30-arc-second cell. vg hosts it unaltered as 1-degree
+  tiles on its CloudFront (`zones/<release>/cells/{lat}/{lon}.json.gz`, 971
+  tiles, 36 MB; `reports/scripts/zone_tiles.py`); the app fetches the one
+  round the site, the seed (`--zone`) reads the value at the anchor and names
+  the zone as USDA does (1a from -60 °F, 5 °F a half zone). yard10: -2.13 °F,
+  6b. The grid's terms ask for both logos on a map made from it; the app shows
+  the zone as text, with the attribution.
+- **Soil.** USDA's soil survey (SSURGO), through NRCS Soil Data Access (SQL
+  over HTTPS, no key): the map units under the drawn boundary, their share of
+  it, their components and horizons, and the units' ratings (drainage,
+  depth to bedrock and the water table, flooding, water held for plants). The
+  app sends the queries and passes the answers to the seed (`--soil`), which
+  keeps them and writes `soil.json` with a summary of the map unit covering
+  most of the site: the topsoil's pH and texture, the pH and most clay in the
+  top 50 cm (experiment 19). The survey maps soils in units of an acre or
+  more, so this is the land's native soil, not a map of the yard; a built
+  lot is often graded or filled (yard10's unit is "very steep", the yard 6%).
+- **Where.** `config::seed_site` via `PublicSeedInput::soil` and `zone`
+  (`vg_core/public_soil.hpp`, `public_zone.hpp`); both in `sources.json`
+  (roles "soil" and "zone"). Either is skipped, with a line in the log, if
+  it can't be read: the seed doesn't fail for them. C API 22.
+
 ## Decisions (accepted with #74)
 
 1. **The site frame for a seeded site is ENU at an anchor** (amends D9).

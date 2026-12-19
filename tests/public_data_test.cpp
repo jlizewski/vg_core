@@ -11,6 +11,8 @@
 
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
+#include "vg_core/public_soil.hpp"
+#include "vg_core/public_zone.hpp"
 #include "vg_core/site.hpp"
 #include "vg_core/site_layers.hpp"
 
@@ -535,4 +537,72 @@ TEST(PublicData, RefusesABoundaryItCantUse) {
   refused({{0, 0}, {10, 0}, {0, 10}, {10, 10}}, "crosses itself");  // A bow tie.
   refused({{0, 0}, {30, 0}, {30, 10}, {0, 10}}, "past the seeded square");
   refused({{0, 0}, {10, 0}, {20, 0}}, "under 1 m^2");
+}
+
+TEST(PublicData, SeedsTheSoilAndTheHardinessZoneAndSkipsWhatWontRead) {
+  const auto dir = temp_dir("soil_zone");
+  const Scene s = scene();
+  vg::save_lidar_points(dir / "lidar.vgl", s.lidar);
+  {
+    std::ofstream(dir / "soil.json")
+        << R"({"units": [["mukey", "area"], ["1", "1"]],
+              "mapunits": [["mukey", "musym", "muname", "mukind", "areaname", "saverest"],
+                           ["1", "GQF", "Gilpin-Upshur complex", "Complex", "Test", "9/8/2026"]],
+              "ratings": [["mukey", "drclassdcd"], ["1", "Well drained"]],
+              "components": [["mukey", "cokey", "compname", "comppct_r", "majcompflag"],
+                             ["1", "11", "Gilpin", "45", "Yes"]],
+              "horizons": [["cokey", "hzname", "hzdept_r", "hzdepb_r", "ph1to1h2o_r"],
+                           ["11", "A", "0", "15", "5.8"]]})";
+    // The tile round the anchor (40.5, -79.8): -2.13 F everywhere.
+    std::ofstream zone(dir / "zone.json");
+    zone << R"({"x0": -80, "y0": 40, "cell": 0.5, "width": 2, "height": 2,
+                "values": [-2.13, -2.13, -2.13, -2.13]})";
+  }
+  vg::PublicSeedInput input;
+  input.latitude = kLat0;
+  input.longitude = kLon0;
+  input.lidar = dir / "lidar.vgl";
+  input.soil = dir / "soil.json";
+  input.zone = dir / "zone.json";
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  const auto site = dir / "site";
+  std::ostringstream log;
+  vg::seed_site(site, input, config, log);
+
+  const auto pub = site / vg::site_file::kPublic;
+  auto read = [](const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::stringstream t;
+    t << in.rdbuf();
+    return vg::JsonValue::parse(t.str());
+  };
+  EXPECT_EQ(read(pub / vg::public_file::kZone).string_or("zone", ""), "6b");
+  const auto soil = read(pub / vg::public_file::kSoil);
+  EXPECT_EQ(soil.find("summary")->string_or("unit", ""), "Gilpin-Upshur complex");
+  EXPECT_TRUE(fs::is_regular_file(pub / vg::public_file::kInput / vg::public_file::kInputSoil));
+  EXPECT_TRUE(fs::is_regular_file(pub / vg::public_file::kInput / vg::public_file::kInputZone));
+  const auto sources = read(pub / vg::public_file::kSources);
+  const auto& sets = sources.find("datasets")->as_array();
+  ASSERT_EQ(sets.size(), 3u);  // The lidar, the soil, the zone.
+  EXPECT_EQ(sets[1].string_or("role", ""), "soil");
+  EXPECT_EQ(sets[1].string_or("captured", ""), "9/8/2026");  // The survey's save date.
+  EXPECT_EQ(sets[1].string_or("file", ""), "input/soil_sda.json");
+  EXPECT_EQ(sets[2].string_or("role", ""), "zone");
+  EXPECT_EQ(sets[2].string_or("sha256", ""), vg::sha256_hex(dir / "zone.json"));
+  EXPECT_NE(log.str().find("hardiness zone 6b"), std::string::npos) << log.str();
+
+  // Seeded again with a soil answer that won't read and a tile that misses the site: both
+  // are skipped, and the last seed's files go.
+  std::ofstream(dir / "soil.json") << "{";
+  std::ofstream(dir / "zone.json")
+      << R"({"x0": 0, "y0": 0, "cell": 1, "width": 1, "height": 1, "values": [5]})";
+  std::ostringstream again;
+  vg::seed_site(site, input, config, again);
+  EXPECT_FALSE(fs::exists(pub / vg::public_file::kSoil));
+  EXPECT_FALSE(fs::exists(pub / vg::public_file::kZone));
+  EXPECT_FALSE(fs::exists(pub / vg::public_file::kInput / vg::public_file::kInputSoil));
+  EXPECT_EQ(read(pub / vg::public_file::kSources).find("datasets")->as_array().size(), 1u);
+  EXPECT_NE(again.str().find("the soil skipped"), std::string::npos) << again.str();
+  EXPECT_NE(again.str().find("no value at the site"), std::string::npos) << again.str();
 }

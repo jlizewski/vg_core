@@ -20,7 +20,9 @@
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/public_colours.hpp"
+#include "vg_core/public_soil.hpp"
 #include "vg_core/public_world.hpp"
+#include "vg_core/public_zone.hpp"
 #include "vg_core/public_paved.hpp"
 #include "vg_core/public_views.hpp"
 #include "vg_core/version.hpp"
@@ -1246,6 +1248,10 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
   std::filesystem::remove(dir / public_file::kPavedInfo, ignored);
   std::filesystem::remove(dir / public_file::kTreeColours, ignored);
   std::filesystem::remove(dir / public_file::kWorld, ignored);
+  std::filesystem::remove(dir / public_file::kSoil, ignored);
+  std::filesystem::remove(input_dir / public_file::kInputSoil, ignored);
+  std::filesystem::remove(dir / public_file::kZone, ignored);
+  std::filesystem::remove(input_dir / public_file::kInputZone, ignored);
   const auto boundary_file = site_dir / boundary_layer_file::kDir / boundary_layer_file::kBoundary;
   std::filesystem::remove(boundary_file, ignored);
   if (!boundary.empty()) {
@@ -1291,6 +1297,36 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
                                std::filesystem::copy_options::overwrite_existing);
   }
 
+  // The soil and the hardiness zone: general facts about the site, from answers the app
+  // fetched. Either can be missing or unreadable without failing the seed.
+  std::optional<SiteSoil> soil;
+  if (!input.soil.empty()) {
+    try {
+      soil = read_soil_survey(input.soil);
+      std::filesystem::copy_file(input.soil, input_dir / public_file::kInputSoil,
+                                 std::filesystem::copy_options::overwrite_existing);
+    } catch (const std::exception& e) {
+      soil.reset();
+      log << "seed: the soil skipped: " << e.what() << std::endl;
+    }
+  }
+  std::optional<HardinessZone> zone;
+  if (!input.zone.empty()) {
+    try {
+      const HardinessGrid grid = load_hardiness_grid(input.zone);
+      if (const auto low = hardiness_low_at(grid, input.latitude, input.longitude)) {
+        zone = hardiness_zone(*low);
+        std::filesystem::copy_file(input.zone, input_dir / public_file::kInputZone,
+                                   std::filesystem::copy_options::overwrite_existing);
+      } else {
+        log << "seed: the hardiness zone skipped: the tile has no value at the site" << std::endl;
+      }
+    } catch (const std::exception& e) {
+      zone.reset();
+      log << "seed: the hardiness zone skipped: " << e.what() << std::endl;
+    }
+  }
+
   // Sources.
   std::vector<PublicDataset> sets;
   PublicDataset l = input.lidar_dataset;
@@ -1314,6 +1350,29 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     ir.file = std::string(public_file::kInput) + "/" + infrared_file.filename().string();
     ir.sha256 = sha256_hex(infrared_file);
     sets.push_back(ir);
+  }
+  if (soil) {
+    PublicDataset s = input.soil_dataset;
+    s.file = std::string(public_file::kInput) + "/" + public_file::kInputSoil;
+    s.sha256 = sha256_hex(input_dir / public_file::kInputSoil);
+    if (s.captured.empty() && !soil->units.empty()) s.captured = soil->units.front().saved;
+    sets.push_back(s);
+    save_public_soil(dir, *soil, s);
+    if (soil->summary) {
+      log << "seed: soil " << soil->summary->unit << " (" << soil->units.size()
+          << (soil->units.size() == 1 ? " map unit)" : " map units)") << std::endl;
+    } else {
+      log << "seed: soil: the survey maps nothing under the boundary" << std::endl;
+    }
+  }
+  if (zone) {
+    PublicDataset z = input.zone_dataset;
+    z.file = std::string(public_file::kInput) + "/" + public_file::kInputZone;
+    z.sha256 = sha256_hex(input_dir / public_file::kInputZone);
+    sets.push_back(z);
+    save_hardiness_zone(dir, *zone, z);
+    log << "seed: hardiness zone " << zone->zone << " (mean extreme low " << fmt(zone->extreme_low_f, 1)
+        << " F)" << std::endl;
   }
   {
     std::ofstream out(dir / public_file::kSources, std::ios::binary);

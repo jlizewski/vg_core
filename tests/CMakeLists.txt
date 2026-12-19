@@ -37,6 +37,7 @@ add_executable(vg_core_tests
   public_data_test.cpp
   public_colours_test.cpp
   public_paved_test.cpp
+  public_soil_zone_test.cpp
   public_world_test.cpp
   public_views_test.cpp
   registration_test.cpp
