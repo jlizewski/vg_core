@@ -69,6 +69,7 @@ add_library(vg_core
   src/map_builder.cpp
   src/map_package.cpp
   src/pose_jumps.cpp
+  src/public_colours.cpp
   src/public_data.cpp
   src/public_paved.cpp
   src/public_sun.cpp

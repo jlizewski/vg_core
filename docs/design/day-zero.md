@@ -460,6 +460,28 @@ plants (experiment 18).
   a bare path, pale gravel. Dark soil and mulch mostly stay out, but a
   pale bed could be marked. The user fixes these in the app.
 
+### D3, tree colours (2026-12-18)
+
+Jacob's ask: yard10's dogwood and Japanese maple, south of the house, are
+pink and red; show them so (experiment 17, part 4).
+
+- **The rule** (`public_tree_colours`, `vg_core/public_colours.hpp`): the
+  median of the aerial image within 0.7 of each crown's radius, on a 0.3 m
+  grid, with the image moved as the paved ground placed it (not moved
+  without the infrared). A crown stands out (`distinct`) unless it's nearly
+  grey (HLS saturation under 0.18) or its hue is 40-170 degrees (greens and
+  olives); 5 samples at least, else no colour.
+- **Where.** `config::seed_site` writes `tree_colours.csv` whenever the
+  `--imagery` it kept decodes (an image that won't only skips the colours);
+  `load_public_layers` puts them on `PublicTree`, and the C API on
+  `vg_public_tree` (C API 20). yard10: 2 of 46 crowns, the maple at
+  (2.5, -18.5) (0.40, 0.23, 0.29) and the dogwood at (-7.5, -13.5)
+  (0.75, 0.60, 0.62).
+- **What it means.** One day's colour: the image's date (May 2022 for
+  yard10) goes with it. A tree in bloom that day reads as its blossom; one
+  leafing out later reads as whatever was under it. The app should tint only
+  the distinct crowns and say when the image was taken.
+
 ## Decisions (accepted with #74)
 
 1. **The site frame for a seeded site is ENU at an anchor** (amends D9).

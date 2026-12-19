@@ -99,8 +99,9 @@ vg_status vg_public_layers_open(const char* site_dir, vg_public_layers** out) {
       h->buildings.push_back(c);
     }
     for (const auto& t : h->layers.trees) {
-      h->trees.push_back(
-          {t.top.x(), t.top.y(), t.height, t.radius, t.base, t.through, t.standalone ? 1 : 0});
+      h->trees.push_back({t.top.x(), t.top.y(), t.height, t.radius, t.base, t.through,
+                          t.standalone ? 1 : 0, t.has_colour ? 1 : 0, t.colour.x(), t.colour.y(),
+                          t.colour.z(), t.distinct_colour ? 1 : 0});
     }
     *out = h.release();
   });
