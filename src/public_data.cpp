@@ -1355,7 +1355,11 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     PublicDataset s = input.soil_dataset;
     s.file = std::string(public_file::kInput) + "/" + public_file::kInputSoil;
     s.sha256 = sha256_hex(input_dir / public_file::kInputSoil);
-    if (s.captured.empty() && !soil->units.empty()) s.captured = soil->units.front().saved;
+    if (s.captured.empty() && !soil->units.empty()) {
+      // The survey's save date, without its time ("9/8/2026 6:28:55 PM").
+      const std::string& saved = soil->units.front().saved;
+      s.captured = saved.substr(0, saved.find(' '));
+    }
     sets.push_back(s);
     save_public_soil(dir, *soil, s);
     if (soil->summary) {

@@ -547,7 +547,7 @@ TEST(PublicData, SeedsTheSoilAndTheHardinessZoneAndSkipsWhatWontRead) {
     std::ofstream(dir / "soil.json")
         << R"({"units": [["mukey", "area"], ["1", "1"]],
               "mapunits": [["mukey", "musym", "muname", "mukind", "areaname", "saverest"],
-                           ["1", "GQF", "Gilpin-Upshur complex", "Complex", "Test", "9/8/2026"]],
+                           ["1", "GQF", "Gilpin-Upshur complex", "Complex", "Test", "9/8/2026 6:28:55 PM"]],
               "ratings": [["mukey", "drclassdcd"], ["1", "Well drained"]],
               "components": [["mukey", "cokey", "compname", "comppct_r", "majcompflag"],
                              ["1", "11", "Gilpin", "45", "Yes"]],
