@@ -482,7 +482,7 @@ pink and red; show them so (experiment 17, part 4).
   leafing out later reads as whatever was under it. The app should tint only
   the distinct crowns and say when the image was taken.
 
-### D4, the site as a 3D world (2026-12-18)
+### D3, the site as a 3D world (2026-12-18)
 
 Jacob's call, after the paved ground worked on his phone: the app is
 reframed round the 3D world of experiment 17 (prototypes/world_spike); the

@@ -1,6 +1,6 @@
 #pragma once
 
-// A seeded site as a world to show in 3D (docs/design/day-zero.md, D4): the
+// A seeded site as a world to show in 3D (docs/design/day-zero.md, D3): the
 // site's ground, the buildings as clean minimal geometry (walls up to the
 // roof, the roof as one flat polygon per plane), the trees, the boundary,
 // and the ground past the site (featureless, from the lidar's coarse levels)
