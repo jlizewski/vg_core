@@ -96,7 +96,9 @@ version 18 (2026-12-18) the lidar's views of it (`vg_public_views`),
 version 19 (2026-12-18) paved ground (`--infrared`,
 `VG_PUBLIC_GRID_PAVED`), version 20 (2026-12-18) the crowns' colours in the
 image (`has_colour`, `red`, `green`, `blue` and `distinct_colour` appended to
-`vg_public_tree`: a layout change).
+`vg_public_tree`: a layout change), version 21 (2026-12-18) the world for
+the 3D view (`layers/public/world.json`, `--world-lidar` for the ground past
+the site).
 
 ## Examples
 

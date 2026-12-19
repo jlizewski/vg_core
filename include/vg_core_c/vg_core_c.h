@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 20
+#define VG_C_API_VERSION 21
 
 typedef int32_t vg_status;
 enum {
@@ -594,7 +594,12 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * image service exports with bandIds 3,0,1 and no rendering) with
  * "--infrared-name", "--infrared-captured": the paved ground, read with
  * VG_PUBLIC_GRID_PAVED (since 19). With an image that decodes, the
- * trees' colours in it (vg_public_tree, since 20). flags may be NULL when
+ * trees' colours in it (vg_public_tree, since 20). Since 21 the seed also
+ * writes the site as a world to show in 3D, layers/public/world.json
+ * (docs/formats.md), and takes "--world-lidar" DIR: a fetched EPT folder of
+ * the lidar's coarse levels round the site, for the ground past it (600 m
+ * each way in 5 m cells; without it, or if it can't be read, the world
+ * stops at the site). flags may be NULL when
  * flag_count is 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
  * can't be read, the boundary is bad (crosses itself, past the square),
  * there's no lidar ground near the anchor, or the site has walks. */

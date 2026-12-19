@@ -482,6 +482,33 @@ pink and red; show them so (experiment 17, part 4).
   leafing out later reads as whatever was under it. The app should tint only
   the distinct crowns and say when the image was taken.
 
+### D4, the site as a 3D world (2026-12-18)
+
+Jacob's call, after the paved ground worked on his phone: the app is
+reframed round the 3D world of experiment 17 (prototypes/world_spike); the
+walk-mapping screens go, and the 2D map's layers (sun, sky view, paved,
+boundary) are shown over the yard from a top-down camera.
+
+- **What vg_core gives** (`build_public_world`, `vg_core/public_world.hpp`):
+  the world experiment 17's script made, built from the seeded layers so
+  the app doesn't need Python or its own geometry. The site's ground; each
+  building as clean minimal geometry (the outline simplified to 0.4 m,
+  walls to the roof, one flat polygon per roof plane where it's the
+  lowest, so gables come out right); each tree's foot, height, radius and
+  where the crown starts (35% of the height without one), and its colour
+  only if it isn't green; the boundary.
+- **Past the site** (`far_ground`): the ground 600 m each way in 5 m cells,
+  from the lidar's coarse levels (`--world-lidar DIR`, a fetched EPT folder;
+  the depth-10 nodes round yard10 are 98 files, 35 MB). Ground returns are
+  averaged per cell and gaps filled from their neighbours; the view keeps
+  it featureless and fogged.
+- **Where.** `config::seed_site` writes `layers/public/world.json` last,
+  from the layers as written (the trees with their colours). C API 21.
+  yard10: identical to experiment 17's world for the site, buildings (11,
+  21 roof faces), trees (46, two coloured) and boundary; the ground past it
+  within 1 cm (median), 2.75 m at worst on the 600 m edge, where the two
+  projections put returns in neighbouring cells.
+
 ## Decisions (accepted with #74)
 
 1. **The site frame for a seeded site is ENU at an anchor** (amends D9).
