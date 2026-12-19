@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 18
+#define VG_C_API_VERSION 19
 
 typedef int32_t vg_status;
 enum {
@@ -588,7 +588,12 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * "--imagery-bounds" "S,W,N,E" (degrees), "--imagery-name",
  * "--imagery-captured" (an aerial image, kept for the map: see
  * vg_public_layers_imagery; since 17; with the lidar's views of its
- * bounds, as vg_public_views makes, since 18). flags may be NULL when flag_count is
+ * bounds, as vg_public_views makes, since 18); "--infrared" FILE (PNG or
+ * JPEG of the same bounds as --imagery, which it needs: NAIP's bands near
+ * infrared, red and green as the image's red, green and blue, as USGS's
+ * image service exports with bandIds 3,0,1 and no rendering) with
+ * "--infrared-name", "--infrared-captured": the paved ground, read with
+ * VG_PUBLIC_GRID_PAVED (since 19). flags may be NULL when flag_count is
  * 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
  * can't be read, the boundary is bad (crosses itself, past the square),
  * there's no lidar ground near the anchor, or the site has walks. */
@@ -611,7 +616,7 @@ typedef struct vg_public_info {
 
 /* A dataset the site was made from: show its attribution with anything from it. */
 typedef struct vg_public_dataset {
-  const char* role; /* "lidar", "footprints" or "imagery" (since 17) */
+  const char* role; /* "lidar", "footprints", "imagery" (since 17) or "infrared" (since 19) */
   const char* name;
   const char* captured; /* when the data was captured, as known; may be "" */
   const char* licence;
@@ -648,7 +653,11 @@ enum {
   VG_PUBLIC_GRID_GROUND_SOURCE = 1,  /* VG_PROVENANCE_PUBLIC or _PUBLIC_INFERRED (filled) */
   VG_PUBLIC_GRID_CANOPY_TOP = 2,     /* trees' height over the ground, m; NaN off the canopy */
   VG_PUBLIC_GRID_CANOPY_BASE = 3,    /* where crowns start over the ground, m */
-  VG_PUBLIC_GRID_CANOPY_THROUGH = 4  /* 0-1: the lidar's returns reaching the ground */
+  VG_PUBLIC_GRID_CANOPY_THROUGH = 4, /* 0-1: the lidar's returns reaching the ground */
+  /* 1 paved (driveways, streets, patios, paths: nowhere to plant), 0 not,
+   * NaN off the image; at 0.5 m over the seeded square. Seeded with
+   * "--infrared" only: VG_ERROR_FAILED without. Since 19. */
+  VG_PUBLIC_GRID_PAVED = 5
 };
 
 /* Reads a seeded site's public layers. VG_ERROR_FAILED if it wasn't seeded.

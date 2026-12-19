@@ -28,9 +28,11 @@
 //     model.glb         the ground and the buildings in 3D, for viewing
 //     layer.json        how it was made: settings, counts, vg_core version
 //     imagery.json      with an aerial image: its extent (PublicImagery)
+//     paved.asc, paved.json  with its infrared too: paved ground
+//                       (public_paved.hpp; config::seed_site writes them)
 //     input/            what it was made from: lidar.vgl (cropped),
 //                       footprints.geojson, boundary.csv (as drawn),
-//                       imagery.png or .jpg
+//                       imagery.png or .jpg, infrared.png or .jpg
 //   layers/boundary/boundary.csv  with a drawn boundary: the site's boundary
 //                       (boundary.hpp's format, every vertex "edited")
 //
@@ -130,7 +132,7 @@ std::vector<Footprint> load_footprints_geojson(const std::filesystem::path& path
 
 // What a dataset is, for sources.json and the attribution the app shows.
 struct PublicDataset {
-  std::string role;         // "lidar", "footprints" or "imagery".
+  std::string role;         // "lidar", "footprints", "imagery" or "infrared".
   std::string name;         // e.g. "USGS 3DEP PA_WesternPA_1_2019".
   std::string captured;     // When the data was captured (a year or date), as known.
   std::string licence;      // e.g. "public domain", "CC BY 4.0".
@@ -145,6 +147,8 @@ PublicDataset usgs_3dep_dataset();
 PublicDataset usa_structures_dataset();
 // USDA NAIP aerial imagery as USGS's National Map serves it (public domain).
 PublicDataset usgs_naip_dataset();
+// Its near-infrared band (role "infrared"), for paved ground (public_paved.hpp).
+PublicDataset usgs_naip_infrared_dataset();
 
 // A file's SHA-256, as lower-case hex. Throws std::runtime_error if it can't
 // read it.
@@ -283,6 +287,12 @@ struct PublicSeedInput {
   std::filesystem::path imagery;
   std::array<double, 4> imagery_bounds{};
   PublicDataset imagery_dataset = usgs_naip_dataset();
+  // The same bounds in near infrared, red and green (NAIP's bands 4, 1, 2 as
+  // the image's red, green and blue; PNG or JPEG; may be empty: none; needs
+  // imagery). Kept as layers/public/input/infrared.<ext>; config::seed_site
+  // finds the paved ground from it (public_paved.hpp).
+  std::filesystem::path infrared;
+  PublicDataset infrared_dataset = usgs_naip_infrared_dataset();
 };
 
 // A seeded site's aerial image: its file and where it lies.

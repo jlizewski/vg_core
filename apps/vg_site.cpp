@@ -30,7 +30,9 @@
 // user's boundary, drawn over an aerial image: --boundary "LAT,LON;LAT,LON;...",
 // which becomes the site's boundary (the sun is then sampled inside it), and
 // --imagery FILE --imagery-bounds S,W,N,E [--imagery-name NAME]
-// [--imagery-captured WHEN], kept for the map.
+// [--imagery-captured WHEN], kept for the map; with --infrared FILE (the same
+// bounds in near infrared, red and green) [--infrared-name NAME]
+// [--infrared-captured WHEN], the paved ground (layers/public/paved.asc).
 //
 // edit adds a correction (an area that is or isn't ground, a line the
 // boundary runs along instead, a line along a wall with its height h over the
@@ -100,6 +102,7 @@ int usage(const vg::config::ParamSet& params) {
          "             [--boundary \"LAT,LON;LAT,LON;...\"]\n"
          "             [--imagery FILE --imagery-bounds S,W,N,E] [--imagery-name NAME]\n"
          "             [--imagery-captured WHEN]\n"
+         "             [--infrared FILE] [--infrared-name NAME] [--infrared-captured WHEN]\n"
          "       vg_site views <out_dir> --bounds S,W,N,E --lidar FILE|EPT_DIR [--footprints FILE]\n"
       << params.flags_help();
   return 2;

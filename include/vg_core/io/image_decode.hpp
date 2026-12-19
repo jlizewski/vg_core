@@ -4,6 +4,7 @@
 // segment them on the desktop (vg segment).
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <vector>
 
@@ -22,5 +23,9 @@ struct RgbImage {
 
 // The image's pixels, or nullopt if it can't be decoded.
 std::optional<RgbImage> decode_image(const CameraImage& image);
+
+// A JPEG or PNG file's pixels (as RGB), or nullopt if it can't be read or
+// decoded.
+std::optional<RgbImage> decode_image_file(const std::filesystem::path& path);
 
 }  // namespace vg::io

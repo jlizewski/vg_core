@@ -70,6 +70,7 @@ add_library(vg_core
   src/map_package.cpp
   src/pose_jumps.cpp
   src/public_data.cpp
+  src/public_paved.cpp
   src/public_sun.cpp
   src/public_views.cpp
   src/ept.cpp

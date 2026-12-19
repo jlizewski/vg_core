@@ -1,6 +1,6 @@
 # Day zero: a site from public data, and where every value comes from
 
-Status: Accepted (vg_core #74) · D1 and D2 built, D3 in progress · Updated: 2026-12-17
+Status: Accepted (vg_core #74) · D1 and D2 built, D3 in progress · Updated: 2026-12-18
 
 ## Summary
 
@@ -424,6 +424,41 @@ the image and the lidar, with and without the crowns (experiment 16).
 - **Later.** Line the image up with the footprints (shift it by how its
   roofs sit against them) so a boundary drawn on it lands where it should;
   D4 decides how a drawn boundary and a boundary walk merge.
+
+### D3, paved ground (2026-12-18)
+
+Jacob's call: mark driveways and streets from public data, as ground no one
+plants (experiment 18).
+
+- **What tells.** NAIP's near-infrared band: its vegetation index
+  NDVI = (NIR - red) / (NIR + red) is 0.25 or more on yard10's lawns and trees
+  (0.43 for lawn in shade) and 0.00-0.07 on asphalt, concrete and pavers.
+  Colour alone (bright and not green) found the same drives but loses lawn in
+  shade; the lidar's intensity doesn't part pavement from lawn here; OSM has
+  no driveways round yard10.
+- **The rule** (`find_public_paved`, `vg_core/public_paved.hpp`), on 0.5 m
+  cells: NDVI under 0.12, red and green bright enough to be seen (0.25),
+  over 1 m from a footprint (roofs read low too), no lidar canopy over it,
+  and in a patch of 4 m^2 or more after closing one-cell gaps and dropping
+  specks. Trees in bloom read low as well: yard10's dogwood, pink in the
+  May image, is kept out only by the lidar's canopy.
+- **Placing the image.** It's moved onto the footprints first: searched
+  6 m each way in 0.5 m steps for where its roofs contrast most with the
+  ground 0.5-2.5 m round them. yard10: 4 m east and 1 m south, against
+  1.5-2 m by eye (experiment 15); building by building the best shifts
+  scatter (roofs lean, footprints are approximate). The shift is kept in
+  `paved.json`; a boundary drawn on the image doesn't move with it yet.
+- **Where.** `vg_site_seed`'s `--infrared FILE` (with `--infrared-name`,
+  `--infrared-captured`): the same bounds as `--imagery`, which it needs,
+  as USGS's image service exports with `bandIds=3,0,1` and no rendering.
+  Kept as `input/infrared.png|jpg` (role `infrared` in `sources.json`);
+  `config::seed_site` decodes it (vg_core_io) and writes `paved.asc` and
+  `paved.json`; read with `VG_PUBLIC_GRID_PAVED` (C API 19). yard10:
+  1,389 m^2 in 22 patches over the 110 m square.
+- **What it gets wrong.** Pavement under leaves is missed (the image sees
+  the leaves). Anything bare and bright is taken for paved: a trampoline,
+  a bare path, pale gravel. Dark soil and mulch mostly stay out, but a
+  pale bed could be marked. The user fixes these in the app.
 
 ## Decisions (accepted with #74)
 

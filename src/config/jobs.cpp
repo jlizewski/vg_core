@@ -11,12 +11,15 @@
 #include <fstream>
 #include <string>
 #include <map>
+#include <optional>
 #include <utility>
 
 #include "vg_core/config/mapping_config.hpp"
+#include "vg_core/io/image_decode.hpp"
 #include "vg_core/io/map_build.hpp"
 #include "vg_core/io/public_views_io.hpp"
 #include "vg_core/map_package.hpp"
+#include "vg_core/public_paved.hpp"
 #include "vg_core/site.hpp"
 
 namespace vg::config {
@@ -396,6 +399,12 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
       input.imagery_dataset.name = value;
     } else if (flag == "--imagery-captured") {
       input.imagery_dataset.captured = value;
+    } else if (flag == "--infrared") {
+      input.infrared = value;
+    } else if (flag == "--infrared-name") {
+      input.infrared_dataset.name = value;
+    } else if (flag == "--infrared-captured") {
+      input.infrared_dataset.captured = value;
     } else if (flag == "--vertical-datum") {
       input.vertical_datum = value;
     } else if (flag == "--half-size") {
@@ -415,7 +424,10 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
   if (!input.imagery.empty() && input.imagery_bounds == std::array<double, 4>{}) {
     throw ConfigError("seed: --imagery needs --imagery-bounds");
   }
-  vg::seed_site(site_dir, input, config, log);
+  if (!input.infrared.empty() && input.imagery.empty()) {
+    throw ConfigError("seed: --infrared needs --imagery (the same bounds)");
+  }
+  const PublicLayers layers = vg::seed_site(site_dir, input, config, log);
   if (!input.imagery.empty()) {
     // The lidar's views of the image's bounds, beside it: from the inputs the
     // seed kept (the lidar cropped to the square; past it, transparent).
@@ -425,6 +437,44 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
                            input.footprints.empty() ? std::filesystem::path()
                                                     : kept / public_file::kInputFootprints,
                            input.imagery_bounds, dir, log);
+  }
+  if (!input.infrared.empty()) {
+    // Paved ground, from the infrared image the seed kept and the layers.
+    const auto imagery = load_public_imagery(site_dir);
+    const auto dir = site_dir / site_file::kPublic;
+    std::filesystem::path kept;
+    for (const char* ext : {".png", ".jpg"}) {
+      const auto f = dir / public_file::kInput / (std::string(public_file::kInputInfrared) + ext);
+      if (std::filesystem::is_regular_file(f)) kept = f;
+    }
+    auto rgb = kept.empty() ? std::nullopt : io::decode_image_file(kept);
+    if (!imagery || !rgb) {
+      throw std::runtime_error("seed: couldn't decode the infrared image " +
+                               input.infrared.filename().string());
+    }
+    InfraredImage image;
+    image.width = rgb->width;
+    image.height = rgb->height;
+    image.pixels = std::move(rgb->pixels);
+    image.x0 = imagery->x0;
+    image.y0 = imagery->y0;
+    image.x1 = imagery->x1;
+    image.y1 = imagery->y1;
+    const PublicPavedConfig paved_config;
+    const PublicPaved paved = find_public_paved(layers, image, paved_config);
+    save_public_paved(dir, paved, paved_config);
+    std::ostringstream line;
+    line.imbue(std::locale::classic());
+    line << std::fixed << std::setprecision(1) << "seed: paved ground " << paved.area << " m^2 in "
+         << paved.patches << " patches; the image ";
+    if (paved.shifted) {
+      line << "moved " << std::abs(paved.shift_east) << " m "
+           << (paved.shift_east >= 0.0 ? "east" : "west") << " and " << std::abs(paved.shift_north)
+           << " m " << (paved.shift_north >= 0.0 ? "north" : "south") << " onto the footprints";
+    } else {
+      line << "not moved (too few roofs, or too little contrast, to place it)";
+    }
+    log << line.str() << std::endl;
   }
   make_public_sun_layer(site_dir, sun, log);
 }

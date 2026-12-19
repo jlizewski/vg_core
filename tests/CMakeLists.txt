@@ -35,6 +35,7 @@ add_executable(vg_core_tests
   map_package_test.cpp
   pose_jumps_test.cpp
   public_data_test.cpp
+  public_paved_test.cpp
   public_views_test.cpp
   registration_test.cpp
   relocalizer_test.cpp
