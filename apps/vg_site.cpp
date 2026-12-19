@@ -30,7 +30,8 @@
 // user's boundary, drawn over an aerial image: --boundary "LAT,LON;LAT,LON;...",
 // which becomes the site's boundary (the sun is then sampled inside it), and
 // --imagery FILE --imagery-bounds S,W,N,E [--imagery-name NAME]
-// [--imagery-captured WHEN], kept for the map; with --infrared FILE (the same
+// [--imagery-captured WHEN], kept for the map and the crowns' colours
+// (layers/public/tree_colours.csv); with --infrared FILE (the same
 // bounds in near infrared, red and green) [--infrared-name NAME]
 // [--infrared-captured WHEN], the paved ground (layers/public/paved.asc).
 //

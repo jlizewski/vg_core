@@ -30,6 +30,8 @@
 //     imagery.json      with an aerial image: its extent (PublicImagery)
 //     paved.asc, paved.json  with its infrared too: paved ground
 //                       (public_paved.hpp; config::seed_site writes them)
+//     tree_colours.csv  with an aerial image: the crowns' colours in it
+//                       (public_colours.hpp; config::seed_site writes it)
 //     input/            what it was made from: lidar.vgl (cropped),
 //                       footprints.geojson, boundary.csv (as drawn),
 //                       imagery.png or .jpg, infrared.png or .jpg
@@ -233,6 +235,12 @@ struct PublicTree {
   double base = std::numeric_limits<double>::quiet_NaN();  // Over the ground, m.
   double through = 0.0;  // Share of the crown's returns that are ground.
   bool standalone = false;
+  // The crown's colour in the aerial image (public_colours.hpp; the seed
+  // writes it with an image it can decode): sRGB 0-1, and whether it stands
+  // out from the greens (a red maple, a tree in bloom on the image's day).
+  bool has_colour = false;
+  Eigen::Vector3f colour = Eigen::Vector3f::Zero();
+  bool distinct_colour = false;
 };
 
 struct PublicLayers {

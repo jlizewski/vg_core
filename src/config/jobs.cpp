@@ -19,6 +19,7 @@
 #include "vg_core/io/map_build.hpp"
 #include "vg_core/io/public_views_io.hpp"
 #include "vg_core/map_package.hpp"
+#include "vg_core/public_colours.hpp"
 #include "vg_core/public_paved.hpp"
 #include "vg_core/site.hpp"
 
@@ -438,30 +439,40 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
                                                     : kept / public_file::kInputFootprints,
                            input.imagery_bounds, dir, log);
   }
+  // The images the seed kept, decoded, over the image's extent in the site frame.
+  const auto dir = site_dir / site_file::kPublic;
+  const auto imagery = input.imagery.empty() ? std::nullopt : load_public_imagery(site_dir);
+  auto decode_kept = [&](const char* name) -> std::optional<SiteImage> {
+    if (!imagery) return std::nullopt;
+    for (const char* ext : {".png", ".jpg"}) {
+      const auto f = dir / public_file::kInput / (std::string(name) + ext);
+      if (!std::filesystem::is_regular_file(f)) continue;
+      auto rgb = io::decode_image_file(f);
+      if (!rgb) return std::nullopt;
+      SiteImage image;
+      image.width = rgb->width;
+      image.height = rgb->height;
+      image.pixels = std::move(rgb->pixels);
+      image.x0 = imagery->x0;
+      image.y0 = imagery->y0;
+      image.x1 = imagery->x1;
+      image.y1 = imagery->y1;
+      return image;
+    }
+    return std::nullopt;
+  };
+  double shift_east = 0.0, shift_north = 0.0;
   if (!input.infrared.empty()) {
     // Paved ground, from the infrared image the seed kept and the layers.
-    const auto imagery = load_public_imagery(site_dir);
-    const auto dir = site_dir / site_file::kPublic;
-    std::filesystem::path kept;
-    for (const char* ext : {".png", ".jpg"}) {
-      const auto f = dir / public_file::kInput / (std::string(public_file::kInputInfrared) + ext);
-      if (std::filesystem::is_regular_file(f)) kept = f;
-    }
-    auto rgb = kept.empty() ? std::nullopt : io::decode_image_file(kept);
-    if (!imagery || !rgb) {
+    const auto image = decode_kept(public_file::kInputInfrared);
+    if (!image) {
       throw std::runtime_error("seed: couldn't decode the infrared image " +
                                input.infrared.filename().string());
     }
-    InfraredImage image;
-    image.width = rgb->width;
-    image.height = rgb->height;
-    image.pixels = std::move(rgb->pixels);
-    image.x0 = imagery->x0;
-    image.y0 = imagery->y0;
-    image.x1 = imagery->x1;
-    image.y1 = imagery->y1;
     const PublicPavedConfig paved_config;
-    const PublicPaved paved = find_public_paved(layers, image, paved_config);
+    const PublicPaved paved = find_public_paved(layers, *image, paved_config);
+    shift_east = paved.shift_east;
+    shift_north = paved.shift_north;
     save_public_paved(dir, paved, paved_config);
     std::ostringstream line;
     line.imbue(std::locale::classic());
@@ -475,6 +486,21 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
       line << "not moved (too few roofs, or too little contrast, to place it)";
     }
     log << line.str() << std::endl;
+  }
+  if (imagery) {
+    // The crowns' colours in the image, moved as the paved ground placed it
+    // (not moved without the infrared). An image that won't decode only
+    // costs the colours.
+    if (const auto image = decode_kept(public_file::kInputImagery)) {
+      const auto colours = public_tree_colours(layers, *image, shift_east, shift_north);
+      save_public_tree_colours(dir, colours);
+      std::size_t distinct = 0;
+      for (const auto& c : colours) distinct += c.distinct ? 1 : 0;
+      log << "seed: tree colours from the image, " << distinct << " of " << colours.size()
+          << " crowns not green" << std::endl;
+    } else {
+      log << "seed: tree colours skipped: couldn't decode the image" << std::endl;
+    }
   }
   make_public_sun_layer(site_dir, sun, log);
 }

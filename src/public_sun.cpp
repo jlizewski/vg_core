@@ -17,6 +17,7 @@
 #include "vg_core/boundary.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
+#include "vg_core/public_colours.hpp"
 #include "vg_core/public_data.hpp"
 #include "vg_core/public_views.hpp"
 #include "vg_core/solar.hpp"
@@ -185,6 +186,19 @@ PublicLayers load_public_layers(const std::filesystem::path& site_dir) {
     t.through = num(r.at("through"));
     t.standalone = r.at("standalone") == "1";
     out.trees.push_back(t);
+  }
+  if (std::filesystem::is_regular_file(dir / public_file::kTreeColours)) {
+    for (const auto& r : read_csv(dir / public_file::kTreeColours)) {
+      const double row = num(r.at("tree"));
+      if (!(row >= 1.0 && row <= static_cast<double>(out.trees.size()))) continue;
+      PublicTree& t = out.trees[static_cast<std::size_t>(row) - 1];
+      const double red = num(r.at("red")), green = num(r.at("green")), blue = num(r.at("blue"));
+      if (std::isnan(red) || std::isnan(green) || std::isnan(blue)) continue;
+      t.has_colour = true;
+      t.colour = Eigen::Vector3f(static_cast<float>(red), static_cast<float>(green),
+                                 static_cast<float>(blue));
+      t.distinct_colour = r.at("distinct") == "1";
+    }
   }
   return out;
 }

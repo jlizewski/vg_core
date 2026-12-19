@@ -90,7 +90,13 @@ knowledge (`vg_knowledge_*`), version 14 (2026-12-15)
 `own_inliers` in `vg_landmark_finder_state` (a layout change: the finder
 fits each view with the views of the 6 s before it), version 16 (2026-12-17)
 day zero: `vg_site_seed`, the public layers (`vg_public_layers_*`) and the
-source codes `VG_PROVENANCE_PUBLIC` and `VG_PROVENANCE_PUBLIC_INFERRED`.
+source codes `VG_PROVENANCE_PUBLIC` and `VG_PROVENANCE_PUBLIC_INFERRED`,
+version 17 (2026-12-18) the aerial image (`vg_public_layers_imagery`),
+version 18 (2026-12-18) the lidar's views of it (`vg_public_views`),
+version 19 (2026-12-18) paved ground (`--infrared`,
+`VG_PUBLIC_GRID_PAVED`), version 20 (2026-12-18) the crowns' colours in the
+image (`has_colour`, `red`, `green`, `blue` and `distinct_colour` appended to
+`vg_public_tree`: a layout change).
 
 ## Examples
 

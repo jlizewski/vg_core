@@ -207,6 +207,7 @@ on one grid (1 m cells by default) over the seeded square.
 | `lidar_crowns.png`, `lidar_bare.png` | PNG | With an aerial image: the lidar's views of its bounds, with the tree crowns and without (RGBA, north up in Web Mercator, transparent where there's no lidar; `vg_core/public_views.hpp`) |
 | `input/infrared.png`, `.jpg` | Image | With the image's infrared too: as given, the same bounds, NAIP's near infrared, red and green as the image's red, green and blue |
 | `paved.asc` | ASCII grid | With the infrared: paved ground (driveways, streets, patios, paths) 1, not 0, no data off the image; 0.5 m cells over the seeded square (`vg_core/public_paved.hpp`) |
+| `tree_colours.csv` | CSV | With an aerial image that decodes: per crown, `tree` (its row in `trees.csv`, from 1), `red`, `green`, `blue` (the median of the image within 0.7 of its radius, sRGB 0-1, the image moved as `paved.json` says; empty with fewer than 5 samples), `samples`, `distinct` (1: not one of the greens or greys, as a red maple or a tree in bloom on the image's day) (`vg_core/public_colours.hpp`) |
 | `paved.json` | JSON | How `paved.asc` was made: `settings`, `image_shift` (`shifted`, `east_m`, `north_m`: how far the image was moved onto the footprints; `contrast`), `counts` (`area_m2`, `patches`) |
 
 `sources.json`'s `file` and `sha256` name these kept inputs. A drawn

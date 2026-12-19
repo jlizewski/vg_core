@@ -1388,6 +1388,7 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   ASSERT_EQ(vg_public_layers_trees(layers, &trees, &n), VG_OK);
   ASSERT_GE(n, 1u);
   EXPECT_NEAR(trees[0].height, 9.0, 0.5);
+  EXPECT_EQ(trees[0].has_colour, 0);  // Seeded without an image.
 
   vg_grid* grid = nullptr;
   ASSERT_EQ(vg_public_layers_grid(layers, VG_PUBLIC_GRID_GROUND_SOURCE, &grid), VG_OK);
@@ -1469,9 +1470,27 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
     ASSERT_FALSE(png.empty());
     std::ofstream(dir.path() / "naip_ir.png", std::ios::binary)
         .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    // The colour image: lawn, and the tree at (10, 8) pink, in bloom.
+    std::vector<std::uint8_t> rgb(120 * 120 * 3);
+    for (int v = 0; v < 120; ++v) {
+      for (int u = 0; u < 120; ++u) {
+        const double x = -15 + (u + 0.5) * 0.25, y = 15 - (v + 0.5) * 0.25;
+        const bool pink = std::hypot(x - 10, y - 8) < 2.5;
+        const std::uint8_t px[3] = {static_cast<std::uint8_t>(pink ? 192 : 90),
+                                    static_cast<std::uint8_t>(pink ? 152 : 130),
+                                    static_cast<std::uint8_t>(pink ? 159 : 60)};
+        for (int k = 0; k < 3; ++k) rgb[(static_cast<std::size_t>(v) * 120 + u) * 3 + k] = px[k];
+      }
+    }
+    const auto colour_png = vg::io::encode_png(rgb.data(), 120, 120, 3);
+    ASSERT_FALSE(colour_png.empty());
+    std::ofstream(dir.path() / "naip_rgb.png", std::ios::binary)
+        .write(reinterpret_cast<const char*>(colour_png.data()),
+               static_cast<std::streamsize>(colour_png.size()));
   }
   const std::string infrared = utf8(dir.path() / "naip_ir.png");
-  const char* with_ir[] = {"--half-size", "20",          "--imagery",          image.c_str(),
+  const std::string colour_image = utf8(dir.path() / "naip_rgb.png");
+  const char* with_ir[] = {"--half-size", "20",          "--imagery",          colour_image.c_str(),
                            "--imagery-bounds", bounds.c_str(), "--infrared", infrared.c_str(),
                            "--infrared-captured", "2022"};
   const auto paved_site = dir.path() / "paved";
@@ -1499,6 +1518,13 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   EXPECT_EQ(paved_at(-10, 5), 0.0f);  // Lawn.
   EXPECT_TRUE(std::isnan(paved_at(-18, 18)));  // Off the image.
   vg_grid_free(grid);
+  // The tree's colour in the image: pink, not one of the greens.
+  ASSERT_EQ(vg_public_layers_trees(layers, &trees, &n), VG_OK);
+  ASSERT_GE(n, 1u);
+  EXPECT_EQ(trees[0].has_colour, 1);
+  EXPECT_NEAR(trees[0].red, 192 / 255.0, 0.02);
+  EXPECT_NEAR(trees[0].green, 152 / 255.0, 0.02);
+  EXPECT_EQ(trees[0].distinct_colour, 1);
   vg_public_layers_free(layers);
   EXPECT_TRUE(std::filesystem::is_regular_file(paved_site / "layers" / "public" / "paved.json"));
   const char* ir_alone[] = {"--infrared", infrared.c_str()};

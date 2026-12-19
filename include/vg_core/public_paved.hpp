@@ -41,13 +41,15 @@ inline constexpr const char* kPaved = "paved.asc";
 inline constexpr const char* kPavedInfo = "paved.json";
 }  // namespace public_file
 
-// An image of near infrared, red and green, north up, covering x0..x1 and
-// y0..y1 of the site frame (m), as PublicImagery's extent.
-struct InfraredImage {
+// A decoded image of the site from above, north up, covering x0..x1 and y0..y1
+// of the site frame (m), as PublicImagery's extent: 3 bytes a pixel.
+struct SiteImage {
   int width = 0, height = 0;
-  std::vector<std::uint8_t> pixels;  // Row 0 north; 3 bytes a pixel: NIR, red, green.
+  std::vector<std::uint8_t> pixels;  // Row 0 north.
   double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
 };
+// The infrared image: its 3 bytes are near infrared, red and green.
+using InfraredImage = SiteImage;
 
 struct PublicPavedConfig {
   double cell_size = 0.5;        // m; NAIP is 0.6 m.

@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 19
+#define VG_C_API_VERSION 20
 
 typedef int32_t vg_status;
 enum {
@@ -593,8 +593,9 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * infrared, red and green as the image's red, green and blue, as USGS's
  * image service exports with bandIds 3,0,1 and no rendering) with
  * "--infrared-name", "--infrared-captured": the paved ground, read with
- * VG_PUBLIC_GRID_PAVED (since 19). flags may be NULL when flag_count is
- * 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
+ * VG_PUBLIC_GRID_PAVED (since 19). With an image that decodes, the
+ * trees' colours in it (vg_public_tree, since 20). flags may be NULL when
+ * flag_count is 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
  * can't be read, the boundary is bad (crosses itself, past the square),
  * there's no lidar ground near the anchor, or the site has walks. */
 VG_API vg_status vg_site_seed(const char* site_dir, double latitude, double longitude,
@@ -645,6 +646,13 @@ typedef struct vg_public_tree {
   double base;     /* where the crown starts over the ground, m; NaN if unknown */
   double through;  /* share of the lidar's returns there that reached the ground (leaf-off) */
   int32_t standalone; /* a tree on its own, not part of a canopy */
+  /* Since 20: the crown's colour in the aerial image the site was seeded with
+   * (its median, sRGB 0-1), on the image's day: show it with that date.
+   * has_colour 0: no image, or too little of the crown on it. distinct: it
+   * stands out from the greens (a red maple; a tree in bloom that day). */
+  int32_t has_colour;
+  float red, green, blue;
+  int32_t distinct_colour;
 } vg_public_tree;
 
 /* The public layers' grids (vg_public_layers_grid). */
