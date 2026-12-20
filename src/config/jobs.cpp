@@ -413,6 +413,8 @@ void seed_site(const std::filesystem::path& site_dir, double latitude, double lo
       input.soil = value;
     } else if (flag == "--zone") {
       input.zone = value;
+    } else if (flag == "--frost") {
+      input.frost = value;
     } else if (flag == "--world-lidar") {
       world_lidar = value;
     } else if (flag == "--vertical-datum") {

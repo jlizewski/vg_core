@@ -99,7 +99,8 @@ image (`has_colour`, `red`, `green`, `blue` and `distinct_colour` appended to
 `vg_public_tree`: a layout change), version 21 (2026-12-18) the world for
 the 3D view (`layers/public/world.json`, `--world-lidar` for the ground past
 the site), version 22 (2026-12-19) the soil and the hardiness zone (`--soil`,
-`--zone`; `layers/public/soil.json`, `zone.json`).
+`--zone`; `layers/public/soil.json`, `zone.json`), version 23 (2026-12-20) the
+frost dates (`--frost`; `layers/public/frost.json`).
 
 ## Examples
 

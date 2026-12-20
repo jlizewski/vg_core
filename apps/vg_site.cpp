@@ -36,8 +36,9 @@
 // [--infrared-captured WHEN], the paved ground (layers/public/paved.asc);
 // [--world-lidar DIR] (a fetched EPT folder of the lidar's coarse levels) for
 // the ground past the site in the 3D world (layers/public/world.json);
-// [--soil FILE] (Soil Data Access's answers for the boundary) and [--zone FILE]
-// (the hardiness grid's tile) for layers/public/soil.json and zone.json.
+// [--soil FILE] (Soil Data Access's answers for the boundary), [--zone FILE]
+// (the hardiness grid's tile) and [--frost FILE] (the climate normals' frost-date
+// cell) for layers/public/soil.json, zone.json and frost.json.
 //
 // edit adds a correction (an area that is or isn't ground, a line the
 // boundary runs along instead, a line along a wall with its height h over the
@@ -108,7 +109,7 @@ int usage(const vg::config::ParamSet& params) {
          "             [--imagery FILE --imagery-bounds S,W,N,E] [--imagery-name NAME]\n"
          "             [--imagery-captured WHEN]\n"
          "             [--infrared FILE] [--infrared-name NAME] [--infrared-captured WHEN]\n"
-         "             [--world-lidar EPT_DIR] [--soil FILE] [--zone FILE]\n"
+         "             [--world-lidar EPT_DIR] [--soil FILE] [--zone FILE] [--frost FILE]\n"
          "       vg_site views <out_dir> --bounds S,W,N,E --lidar FILE|EPT_DIR [--footprints FILE]\n"
       << params.flags_help();
   return 2;

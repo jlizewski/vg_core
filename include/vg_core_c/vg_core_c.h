@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 22
+#define VG_C_API_VERSION 23
 
 typedef int32_t vg_status;
 enum {
@@ -604,7 +604,9 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * and "--zone" FILE (the 2023 USDA hardiness grid's tile round the anchor:
  * "Hardiness zone tile") and writes layers/public/soil.json and zone.json,
  * read as files; either skipped, with a line in the log, if it can't be
- * read. flags may be NULL when
+ * read. Since 23 it takes "--frost" FILE (the climate normals' frost-date
+ * cell round the anchor: "Frost-date cell") and writes
+ * layers/public/frost.json, the same way. flags may be NULL when
  * flag_count is 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
  * can't be read, the boundary is bad (crosses itself, past the square),
  * there's no lidar ground near the anchor, or the site has walks. */

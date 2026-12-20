@@ -71,6 +71,7 @@ add_library(vg_core
   src/pose_jumps.cpp
   src/public_colours.cpp
   src/public_data.cpp
+  src/public_frost.cpp
   src/public_soil.cpp
   src/public_world.cpp
   src/public_zone.cpp

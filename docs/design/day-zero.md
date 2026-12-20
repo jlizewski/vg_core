@@ -537,6 +537,30 @@ Two facts about the site as a whole, for an info panel beside the world.
   (roles "soil" and "zone"). Either is skipped, with a line in the log, if
   it can't be read: the seed doesn't fail for them. C API 22.
 
+### D4, the frost dates (2026-12-20)
+
+The first part of the garden calendar: when the last spring frost and the
+first fall frost come.
+
+- **Source.** NOAA NCEI's U.S. Climate Normals 1991-2020 (annual/seasonal, by
+  station): for 7,305 stations, the last spring and first fall freeze dates
+  at 36, 32, 28 and 24 °F, each at 10 to 90%, the growing season between
+  them, and the chance of reaching each at all. A U.S. Government work, no
+  restrictions. vg hosts it as 1-degree cells on its CloudFront
+  (`frost/<release>/cells/{lat}/{lon}.json.gz`, each with the stations
+  within a degree, 1,630 cells, 9.8 MB; `reports/scripts/frost_tiles.py`).
+- **Which stations.** Stations a few kilometres apart differ by weeks: round
+  yard10 the five within 18 km put the median last 32 °F frost from April 5
+  (a river lock) to May 2 (a valley town). So the site takes the median of
+  the five nearest within 40 km (or the nearest within 100 km if none is
+  nearer), and `frost.json` keeps each station's own dates to show the
+  spread. No correction for height or slope yet: a hilltop yard is often
+  milder than a valley floor, a hollow colder.
+- **Where.** `config::seed_site` via `PublicSeedInput::frost`
+  (`vg_core/public_frost.hpp`); role "frost" in `sources.json`; skipped, with
+  a line in the log, if the cell can't be read or no station is near. C API
+  23.
+
 ## Decisions (accepted with #74)
 
 1. **The site frame for a seeded site is ENU at an anchor** (amends D9).

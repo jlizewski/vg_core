@@ -12,6 +12,7 @@
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/json.hpp"
 #include "vg_core/public_soil.hpp"
+#include "vg_core/public_frost.hpp"
 #include "vg_core/public_zone.hpp"
 #include "vg_core/site.hpp"
 #include "vg_core/site_layers.hpp"
@@ -539,7 +540,7 @@ TEST(PublicData, RefusesABoundaryItCantUse) {
   refused({{0, 0}, {10, 0}, {20, 0}}, "under 1 m^2");
 }
 
-TEST(PublicData, SeedsTheSoilAndTheHardinessZoneAndSkipsWhatWontRead) {
+TEST(PublicData, SeedsTheSoilTheHardinessZoneAndTheFrostDatesAndSkipsWhatWontRead) {
   const auto dir = temp_dir("soil_zone");
   const Scene s = scene();
   vg::save_lidar_points(dir / "lidar.vgl", s.lidar);
@@ -557,6 +558,12 @@ TEST(PublicData, SeedsTheSoilAndTheHardinessZoneAndSkipsWhatWontRead) {
     std::ofstream zone(dir / "zone.json");
     zone << R"({"x0": -80, "y0": 40, "cell": 0.5, "width": 2, "height": 2,
                 "values": [-2.13, -2.13, -2.13, -2.13]})";
+    // A frost-date cell with a station 1 km from the anchor.
+    std::ofstream(dir / "frost.json")
+        << R"({"i": 40, "j": -80, "stations": [{"id": "USC1", "name": "NEAR, PA US",
+              "lat": 40.509, "lon": -79.8, "elev_m": 230,
+              "occurs": {"32": 100}, "last": {"32": [120,116,113,110,106,104,101,98,92]},
+              "first": {"32": [291,296,300,303,305,308,311,314,319]}}]})";
   }
   vg::PublicSeedInput input;
   input.latitude = kLat0;
@@ -564,6 +571,7 @@ TEST(PublicData, SeedsTheSoilAndTheHardinessZoneAndSkipsWhatWontRead) {
   input.lidar = dir / "lidar.vgl";
   input.soil = dir / "soil.json";
   input.zone = dir / "zone.json";
+  input.frost = dir / "frost.json";
   vg::PublicSeedConfig config;
   config.half_size = 25.0;
   const auto site = dir / "site";
@@ -584,19 +592,26 @@ TEST(PublicData, SeedsTheSoilAndTheHardinessZoneAndSkipsWhatWontRead) {
   EXPECT_TRUE(fs::is_regular_file(pub / vg::public_file::kInput / vg::public_file::kInputZone));
   const auto sources = read(pub / vg::public_file::kSources);
   const auto& sets = sources.find("datasets")->as_array();
-  ASSERT_EQ(sets.size(), 3u);  // The lidar, the soil, the zone.
+  ASSERT_EQ(sets.size(), 4u);  // The lidar, the soil, the zone, the frost dates.
   EXPECT_EQ(sets[1].string_or("role", ""), "soil");
   EXPECT_EQ(sets[1].string_or("captured", ""), "9/8/2026");  // The survey's save date.
   EXPECT_EQ(sets[1].string_or("file", ""), "input/soil_sda.json");
   EXPECT_EQ(sets[2].string_or("role", ""), "zone");
   EXPECT_EQ(sets[2].string_or("sha256", ""), vg::sha256_hex(dir / "zone.json"));
   EXPECT_NE(log.str().find("hardiness zone 6b"), std::string::npos) << log.str();
+  EXPECT_EQ(sets[3].string_or("role", ""), "frost");
+  EXPECT_EQ(sets[3].string_or("file", ""), "input/frost.json");
+  const auto frost = read(pub / vg::public_file::kFrost);
+  EXPECT_DOUBLE_EQ(frost.find("last")->find("32")->as_array()[4].as_number(), 106);
+  EXPECT_EQ(frost.find("stations")->as_array()[0].string_or("name", ""), "NEAR, PA US");
+  EXPECT_NE(log.str().find("frost dates from 1 station"), std::string::npos) << log.str();
 
-  // Seeded again with a soil answer that won't read and a tile that misses the site: both
-  // are skipped, and the last seed's files go.
+  // Seeded again with a soil answer that won't read, a tile that misses the site and a
+  // cell with no station near: all are skipped, and the last seed's files go.
   std::ofstream(dir / "soil.json") << "{";
   std::ofstream(dir / "zone.json")
       << R"({"x0": 0, "y0": 0, "cell": 1, "width": 1, "height": 1, "values": [5]})";
+  std::ofstream(dir / "frost.json") << R"({"stations": [{"id": "FAR", "lat": 45, "lon": -79.8}]})";
   std::ostringstream again;
   vg::seed_site(site, input, config, again);
   EXPECT_FALSE(fs::exists(pub / vg::public_file::kSoil));
@@ -605,4 +620,7 @@ TEST(PublicData, SeedsTheSoilAndTheHardinessZoneAndSkipsWhatWontRead) {
   EXPECT_EQ(read(pub / vg::public_file::kSources).find("datasets")->as_array().size(), 1u);
   EXPECT_NE(again.str().find("the soil skipped"), std::string::npos) << again.str();
   EXPECT_NE(again.str().find("no value at the site"), std::string::npos) << again.str();
+  EXPECT_FALSE(fs::exists(pub / vg::public_file::kFrost));
+  EXPECT_FALSE(fs::exists(pub / vg::public_file::kInput / vg::public_file::kInputFrost));
+  EXPECT_NE(again.str().find("no station within 100 km"), std::string::npos) << again.str();
 }
