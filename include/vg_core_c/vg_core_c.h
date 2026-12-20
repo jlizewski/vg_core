@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 21
+#define VG_C_API_VERSION 22
 
 typedef int32_t vg_status;
 enum {
@@ -599,7 +599,12 @@ VG_API vg_status vg_site_layers_edits(const vg_site_layers* layers, const vg_sit
  * (docs/formats.md), and takes "--world-lidar" DIR: a fetched EPT folder of
  * the lidar's coarse levels round the site, for the ground past it (600 m
  * each way in 5 m cells; without it, or if it can't be read, the world
- * stops at the site). flags may be NULL when
+ * stops at the site). Since 22 it takes "--soil" FILE (USDA Soil Data
+ * Access's answers for the boundary: docs/formats.md, "Soil survey answers")
+ * and "--zone" FILE (the 2023 USDA hardiness grid's tile round the anchor:
+ * "Hardiness zone tile") and writes layers/public/soil.json and zone.json,
+ * read as files; either skipped, with a line in the log, if it can't be
+ * read. flags may be NULL when
  * flag_count is 0. VG_ERROR_CONFIG on a bad flag or anchor; VG_ERROR_FAILED if a file
  * can't be read, the boundary is bad (crosses itself, past the square),
  * there's no lidar ground near the anchor, or the site has walks. */

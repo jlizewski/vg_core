@@ -209,11 +209,36 @@ on one grid (1 m cells by default) over the seeded square.
 | `paved.asc` | ASCII grid | With the infrared: paved ground (driveways, streets, patios, paths) 1, not 0, no data off the image; 0.5 m cells over the seeded square (`vg_core/public_paved.hpp`) |
 | `tree_colours.csv` | CSV | With an aerial image that decodes: per crown, `tree` (its row in `trees.csv`, from 1), `red`, `green`, `blue` (the median of the image within 0.7 of its radius, sRGB 0-1, the image moved as `paved.json` says; empty with fewer than 5 samples), `samples`, `distinct` (1: not one of the greens or greys, as a red maple or a tree in bloom on the image's day) (`vg_core/public_colours.hpp`) |
 | `world.json` | JSON | The site as a world to show in 3D (`vg_core/public_world.hpp`): `name`, `frame`, `anchor`; `site` and, with `--world-lidar`, `world` (height grids: `x0`, `y0` the lower-left corner, `cell`, `width`, `height`, `heights` row-major from the bottom row, site z in m, null unknown; `world` is the ground 600 m each way in 5 m cells); `buildings` (`id`, `house`, `base` where the walls start, `wall` the walls' tops `[x, y, z]` counter-clockwise, `roofs` one flat polygon per roof plane); `trees` (`x`, `y`, `z` the ground under the top, `height`, `radius`, `base` where the crown starts, `colour` sRGB 0-1 only for a crown that isn't green); `tree_colours` (the image they're from); `boundary` (`[x, y]` counter-clockwise) |
+| `input/soil_sda.json` | JSON | With `--soil`: the soil survey's answers as given (below) |
+| `soil.json` | JSON | With `--soil`: the soil under the boundary (`vg_core/public_soil.hpp`): `source`, `attribution`; `summary` for the map unit covering the most (`unit`, `share` 0-1, `topsoil_ph` and `ph_to_50cm` `[low, high]`, `clay_max_to_50cm` %, `topsoil_organic_matter` %, `topsoil_cm`, `textures`; across its major components, the topsoil their first mineral layer; null with no map unit); `units`, largest share first (`key`, `symbol`, `name`, `kind`, `share`, `survey`, `saved`, `drainage`, `hydrologic_group`, `bedrock_cm`, `water_table_cm` (least depths), `flooding`, `water_25cm`, `water_150cm` (water held for plants, cm), `components` largest first: `name`, `kind`, `percent`, `major`, `drainage`, `hydrologic_group`, `slope` %, `taxonomy`, `layers` top down: `name`, `top_cm`, `bottom_cm`, `texture`, `sand`, `silt`, `clay` %, `organic_matter` %, `ph`, `water_capacity` cm/cm, `ksat` µm/s, `rock` % over 3 in); null where the survey has no value |
+| `input/zone.json` | JSON | With `--zone`: the hardiness grid's tile as given (below) |
+| `zone.json` | JSON | With `--zone`: the hardiness zone at the anchor (`vg_core/public_zone.hpp`): `zone` (e.g. `"6b"`), `extreme_low_f` (the mean annual extreme minimum, °F, 1991-2020), `range_f` (the zone's `[low, high)`), `source`, `years`, `attribution` |
 | `paved.json` | JSON | How `paved.asc` was made: `settings`, `image_shift` (`shifted`, `east_m`, `north_m`: how far the image was moved onto the footprints; `contrast`), `counts` (`area_m2`, `patches`) |
 
 `sources.json`'s `file` and `sha256` name these kept inputs. A drawn
 boundary also becomes the site's boundary, `layers/boundary/boundary.csv`
 (every vertex `edited`).
+
+**Soil survey answers** (`--soil`): one JSON object of USDA NRCS Soil Data
+Access tables, each as its `JSON+COLUMNNAME` format gives a table (an array
+of rows, the column names first, values as text or null): `units` (`mukey`,
+`area`: the boundary's area in each map-unit polygon it overlaps, any unit),
+`mapunits` (`mukey`, `musym`, `muname`, `mukind`, `areaname`, `saverest`),
+`ratings` (muaggatt: `mukey`, `drclassdcd`, `hydgrpdcd`, `wtdepannmin`,
+`brockdepmin`, `flodfreqdcd`, `aws025wta`, `aws0150wta`), `components`
+(`mukey`, `cokey`, `compname`, `comppct_r`, `majcompflag`, `compkind`,
+`drainagecl`, `hydgrp`, `taxclname`, `slope_r`) and `horizons` (chorizon with
+its representative texture: `cokey`, `hzname`, `hzdept_r`, `hzdepb_r`,
+`texdesc`, `sandtotal_r`, `silttotal_r`, `claytotal_r`, `om_r`,
+`ph1to1h2o_r`, `awc_r`, `ksat_r`, `fraggt10_r`, `frag3to10_r`). Missing
+columns read as no value.
+
+**Hardiness zone tile** (`--zone`): a 1-degree tile of the 2023 USDA Plant
+Hardiness Zone Map's grid (PRISM, Oregon State University), as vg hosts it
+(`zones/<release>/cells/{floor(lat)}/{floor(lon)}.json.gz`, unzipped; one
+grid cell more all round): `x0`, `y0` (the west and south edges, degrees),
+`cell` (degrees), `width`, `height`, `values` (row-major from the south row,
+west to east; the mean annual extreme minimum, °F; null for none).
 
 A seeded site's `layers/sun/` has the files a walked site's has
 (`hours_MM.asc`, `hours_year.asc`, `sky_view.asc`, `layer.json`), with the
