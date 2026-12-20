@@ -189,7 +189,7 @@ on one grid (1 m cells by default) over the seeded square.
 
 | File | Format | Contents |
 | --- | --- | --- |
-| `sources.json` | JSON | `datasets`: each `id`, `role` (`lidar`, `footprints`, `imagery`, `infrared`), `name`, `captured`, `licence`, `attribution` (the line to show), `file`, `sha256` |
+| `sources.json` | JSON | `datasets`: each `id`, `role` (`lidar`, `footprints`, `imagery`, `infrared`, `soil`, `zone`, `frost`), `name`, `captured`, `licence`, `attribution` (the line to show), `file`, `sha256` |
 | `ground.asc` | ASCII grid, m | The lidar's ground (mean of its ground returns per cell, holes filled), site z |
 | `ground_source.asc` | ASCII grid | Where each cell came from, in the codes every layer shares (`Provenance`): 5 public (ground returns in the cell), 6 public inferred (filled from around) |
 | `canopy_top.asc`, `canopy_base.asc` | ASCII grid, m | Trees' height over the ground (the highest return, gaps closed), and where crowns start (10th percentile of the returns within a cell); no data off the canopy |
@@ -212,6 +212,8 @@ on one grid (1 m cells by default) over the seeded square.
 | `input/soil_sda.json` | JSON | With `--soil`: the soil survey's answers as given (below) |
 | `soil.json` | JSON | With `--soil`: the soil under the boundary (`vg_core/public_soil.hpp`): `source`, `attribution`; `summary` for the map unit covering the most (`unit`, `share` 0-1, `topsoil_ph` and `ph_to_50cm` `[low, high]`, `clay_max_to_50cm` %, `topsoil_organic_matter` %, `topsoil_cm`, `textures`; across its major components, the topsoil their first mineral layer; null with no map unit); `units`, largest share first (`key`, `symbol`, `name`, `kind`, `share`, `survey`, `saved`, `drainage`, `hydrologic_group`, `bedrock_cm`, `water_table_cm` (least depths), `flooding`, `water_25cm`, `water_150cm` (water held for plants, cm), `components` largest first: `name`, `kind`, `percent`, `major`, `drainage`, `hydrologic_group`, `slope` %, `taxonomy`, `layers` top down: `name`, `top_cm`, `bottom_cm`, `texture`, `sand`, `silt`, `clay` %, `organic_matter` %, `ph`, `water_capacity` cm/cm, `ksat` µm/s, `rock` % over 3 in); null where the survey has no value |
 | `input/zone.json` | JSON | With `--zone`: the hardiness grid's tile as given (below) |
+| `input/frost.json` | JSON | With `--frost`: the frost-date cell as given (below) |
+| `frost.json` | JSON | With `--frost`: the frost dates at the anchor (`vg_core/public_frost.hpp`): `stations` used, nearest first (`id`, `name`, `distance_km`, `elevation_m`, `last_32_50` and `first_32_50` their own 32 °F medians), `within_km` (40, or 100 when none is nearer and the nearest alone is used), `thresholds_f` (36, 32, 28, 24), `percents` (10 ... 90), `occurs` (per threshold, % of years reaching it), `last`, `first`, `season` (per threshold, nine values: the median across the stations, null where most have none; days as in the cell), `source`, `years`, `attribution` |
 | `zone.json` | JSON | With `--zone`: the hardiness zone at the anchor (`vg_core/public_zone.hpp`): `zone` (e.g. `"6b"`), `extreme_low_f` (the mean annual extreme minimum, °F, 1991-2020), `range_f` (the zone's `[low, high)`), `source`, `years`, `attribution` |
 | `paved.json` | JSON | How `paved.asc` was made: `settings`, `image_shift` (`shifted`, `east_m`, `north_m`: how far the image was moved onto the footprints; `contrast`), `counts` (`area_m2`, `patches`) |
 
@@ -239,6 +241,19 @@ Hardiness Zone Map's grid (PRISM, Oregon State University), as vg hosts it
 grid cell more all round): `x0`, `y0` (the west and south edges, degrees),
 `cell` (degrees), `width`, `height`, `values` (row-major from the south row,
 west to east; the mean annual extreme minimum, °F; null for none).
+
+**Frost-date cell** (`--frost`): the freeze normals of NOAA NCEI's U.S.
+Climate Normals 1991-2020 for the weather stations within a degree of a
+1-degree cell, as vg hosts them (`frost/<release>/cells/{floor(lat)}/{floor(lon)}.json.gz`,
+unzipped; `reports/scripts/frost_tiles.py`): `i`, `j`, `stations`, each
+`id`, `name`, `lat`, `lon`, `elev_m`, and per threshold (`"36"`, `"32"`,
+`"28"`, `"24"` °F) `occurs` (% of years reaching it), `last`, `first` and
+`season` (nine values each, for 10, 20 ... 90%). `last[t][k]`: a k% chance
+of a freeze at or below t on or after that day; `first[t][k]`: a k% chance
+of one on or before it; `season`: days between them. Days are of a non-leap
+year, 1 = January 1; a spring date before the new year is 0 or less, a fall
+date after it more than 365; null where NCEI gives none (frost in any month,
+or none at all).
 
 A seeded site's `layers/sun/` has the files a walked site's has
 (`hours_MM.asc`, `hours_year.asc`, `sky_view.asc`, `layer.json`), with the

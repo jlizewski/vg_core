@@ -22,6 +22,7 @@
 #include "vg_core/public_colours.hpp"
 #include "vg_core/public_soil.hpp"
 #include "vg_core/public_world.hpp"
+#include "vg_core/public_frost.hpp"
 #include "vg_core/public_zone.hpp"
 #include "vg_core/public_paved.hpp"
 #include "vg_core/public_views.hpp"
@@ -1252,6 +1253,8 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
   std::filesystem::remove(input_dir / public_file::kInputSoil, ignored);
   std::filesystem::remove(dir / public_file::kZone, ignored);
   std::filesystem::remove(input_dir / public_file::kInputZone, ignored);
+  std::filesystem::remove(dir / public_file::kFrost, ignored);
+  std::filesystem::remove(input_dir / public_file::kInputFrost, ignored);
   const auto boundary_file = site_dir / boundary_layer_file::kDir / boundary_layer_file::kBoundary;
   std::filesystem::remove(boundary_file, ignored);
   if (!boundary.empty()) {
@@ -1297,8 +1300,8 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
                                std::filesystem::copy_options::overwrite_existing);
   }
 
-  // The soil and the hardiness zone: general facts about the site, from answers the app
-  // fetched. Either can be missing or unreadable without failing the seed.
+  // The soil, the hardiness zone and the frost dates: general facts about the site, from
+  // answers the app fetched. Any can be missing or unreadable without failing the seed.
   std::optional<SiteSoil> soil;
   if (!input.soil.empty()) {
     try {
@@ -1324,6 +1327,21 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     } catch (const std::exception& e) {
       zone.reset();
       log << "seed: the hardiness zone skipped: " << e.what() << std::endl;
+    }
+  }
+  std::optional<SiteFrost> frost;
+  if (!input.frost.empty()) {
+    try {
+      frost = site_frost(load_frost_cell(input.frost), input.latitude, input.longitude);
+      if (frost) {
+        std::filesystem::copy_file(input.frost, input_dir / public_file::kInputFrost,
+                                   std::filesystem::copy_options::overwrite_existing);
+      } else {
+        log << "seed: the frost dates skipped: no station within 100 km" << std::endl;
+      }
+    } catch (const std::exception& e) {
+      frost.reset();
+      log << "seed: the frost dates skipped: " << e.what() << std::endl;
     }
   }
 
@@ -1377,6 +1395,16 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
     save_hardiness_zone(dir, *zone, z);
     log << "seed: hardiness zone " << zone->zone << " (mean extreme low " << fmt(zone->extreme_low_f, 1)
         << " F)" << std::endl;
+  }
+  if (frost) {
+    PublicDataset fr = input.frost_dataset;
+    fr.file = std::string(public_file::kInput) + "/" + public_file::kInputFrost;
+    fr.sha256 = sha256_hex(input_dir / public_file::kInputFrost);
+    sets.push_back(fr);
+    save_site_frost(dir, *frost, fr);
+    log << "seed: frost dates from " << frost->stations.size()
+        << (frost->stations.size() == 1 ? " station" : " stations") << " within "
+        << fmt(frost->within_km, 0) << " km" << std::endl;
   }
   {
     std::ofstream out(dir / public_file::kSources, std::ios::binary);

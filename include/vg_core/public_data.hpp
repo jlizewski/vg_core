@@ -36,10 +36,12 @@
 //                       (public_soil.hpp)
 //     zone.json         with the hardiness grid's tile: the hardiness zone
 //                       (public_zone.hpp)
+//     frost.json        with the stations' cell: the frost dates
+//                       (public_frost.hpp)
 //     input/            what it was made from: lidar.vgl (cropped),
 //                       footprints.geojson, boundary.csv (as drawn),
 //                       imagery.png or .jpg, infrared.png or .jpg,
-//                       soil_sda.json, zone.json
+//                       soil_sda.json, zone.json, frost.json
 //   layers/boundary/boundary.csv  with a drawn boundary: the site's boundary
 //                       (boundary.hpp's format, every vertex "edited")
 //
@@ -139,7 +141,8 @@ std::vector<Footprint> load_footprints_geojson(const std::filesystem::path& path
 
 // What a dataset is, for sources.json and the attribution the app shows.
 struct PublicDataset {
-  std::string role;  // "lidar", "footprints", "imagery", "infrared", "soil" or "zone".
+  std::string role;  // "lidar", "footprints", "imagery", "infrared", "soil", "zone"
+                    // or "frost".
   std::string name;         // e.g. "USGS 3DEP PA_WesternPA_1_2019".
   std::string captured;     // When the data was captured (a year or date), as known.
   std::string licence;      // e.g. "public domain", "CC BY 4.0".
@@ -160,6 +163,8 @@ PublicDataset usgs_naip_infrared_dataset();
 PublicDataset usda_ssurgo_dataset();
 // The 2023 USDA Plant Hardiness Zone Map's grid (role "zone"; public_zone.hpp).
 PublicDataset usda_hardiness_dataset();
+// NOAA NCEI's U.S. Climate Normals 1991-2020 (role "frost"; public_frost.hpp).
+PublicDataset noaa_normals_dataset();
 
 // A file's SHA-256, as lower-case hex. Throws std::runtime_error if it can't
 // read it.
@@ -320,6 +325,12 @@ struct PublicSeedInput {
   // won't read, or has no value there, is skipped, with a line in the log.
   std::filesystem::path zone;
   PublicDataset zone_dataset = usda_hardiness_dataset();
+  // The climate normals' frost-date cell round the anchor (public_frost.hpp; may be empty:
+  // none). Kept as layers/public/input/frost.json; frost.json is the frost dates of the
+  // stations near the anchor. A cell that won't read, or has no station near enough, is
+  // skipped, with a line in the log.
+  std::filesystem::path frost;
+  PublicDataset frost_dataset = noaa_normals_dataset();
 };
 
 // A seeded site's aerial image: its file and where it lies.
