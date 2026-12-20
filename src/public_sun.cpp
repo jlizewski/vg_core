@@ -176,6 +176,34 @@ PublicLayers load_public_layers(const std::filesystem::path& site_dir) {
                    .normalized();
     out.buildings[it->second].planes.push_back(p);
   }
+  // Where each plane holds; sites seeded before it have none (every plane
+  // everywhere).
+  if (std::filesystem::is_regular_file(dir / public_file::kRoofOwners)) {
+    for (const auto& r : read_csv(dir / public_file::kRoofOwners)) {
+      const auto it = by_id.find(r.at("building"));
+      if (it == by_id.end()) continue;
+      RoofOwners o;
+      o.x0 = num(r.at("x0"));
+      o.y0 = num(r.at("y0"));
+      o.cell = num(r.at("cell"));
+      o.width = static_cast<int>(num(r.at("width")));
+      o.height = static_cast<int>(num(r.at("height")));
+      o.reach = std::max(1, static_cast<int>(num(r.at("reach"))));
+      const std::string& cells = r.at("planes");
+      if (o.width <= 0 || o.height <= 0 || !(o.cell > 0.0) ||
+          cells.size() != static_cast<std::size_t>(o.width) * static_cast<std::size_t>(o.height)) {
+        continue;
+      }
+      const auto planes = out.buildings[it->second].planes.size();
+      o.plane.reserve(cells.size());
+      for (const char ch : cells) {
+        int k = ch >= '1' && ch <= '9' ? ch - '1' : ch >= 'a' && ch <= 'w' ? ch - 'a' + 9 : -1;
+        if (k >= static_cast<int>(planes)) k = -1;
+        o.plane.push_back(static_cast<std::int8_t>(k));
+      }
+      out.buildings[it->second].owners = std::move(o);
+    }
+  }
   for (const auto& r : read_csv(dir / public_file::kTrees)) {
     PublicTree t;
     t.top = {num(r.at("x")), num(r.at("y"))};

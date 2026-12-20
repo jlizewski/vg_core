@@ -24,6 +24,8 @@
 //                       summer)
 //     buildings.csv     every building: its footprint, ground, eaves, ridge
 //     roof_planes.csv   the roof planes fitted to the lidar, per building
+//     roof_owners.csv   which plane's returns are nearest, over each building
+//                       with planes (RoofOwners)
 //     trees.csv         crowns, and whether each stands on its own
 //     model.glb         the ground and the buildings in 3D, for viewing
 //     layer.json        how it was made: settings, counts, vg_core version
@@ -78,6 +80,7 @@ inline constexpr const char* kCanopyBase = "canopy_base.asc";
 inline constexpr const char* kCanopyThrough = "canopy_through.asc";
 inline constexpr const char* kBuildings = "buildings.csv";
 inline constexpr const char* kRoofPlanes = "roof_planes.csv";
+inline constexpr const char* kRoofOwners = "roof_owners.csv";
 inline constexpr const char* kTrees = "trees.csv";
 inline constexpr const char* kModel = "model.glb";
 inline constexpr const char* kLayer = "layer.json";
@@ -188,7 +191,11 @@ struct PublicSeedConfig {
   int plane_iterations = 3000;
   double plane_distance = 0.15;  // A return this close to a plane is on it (m).
   int min_plane_points = 25;
-  int max_planes = 6;
+  int max_planes = 6;  // At most 32.
+  // Where each plane holds (RoofOwners): cells this size (m), and how near
+  // a plane's returns must be to a spot for the plane to count there (m).
+  double roof_owner_cell = 0.5;
+  double roof_owner_reach = 0.5;
   double max_roof_slope_deg = 66.0;
   // Under this many roof returns, a flat roof at their 95th percentile.
   int min_roof_points = 30;
@@ -224,12 +231,35 @@ struct RoofPlane {
   double z_at(double x, double y) const;
 };
 
+// Where each roof plane's returns are, over a building: a grid of cells
+// (cell m, the lower-left corner at x0, y0, row-major from the bottom row),
+// each holding the plane with most returns in it. A spot's roof is the
+// lowest of the planes with returns within reach cells of it, or, with none
+// that near, of all the planes (a pitched roof's rule). So where the lidar
+// saw the roof, a plane counts only near its own returns: a stray plane
+// fitted to a tree or a wall over part of a roof doesn't cut the whole roof
+// down (experiment 20), while two planes meeting at a ridge or a valley still
+// meet where they cross.
+struct RoofOwners {
+  double x0 = 0.0, y0 = 0.0, cell = 0.5;
+  int width = 0, height = 0;
+  int reach = 1;                   // Cells.
+  std::vector<std::int8_t> plane;  // Row-major; -1: no returns.
+  bool empty() const { return plane.empty(); }
+  // The planes that hold at (x, y), as bits (plane i: bit i); 0: no returns
+  // near, or off the grid (every plane holds).
+  std::uint32_t candidates(double x, double y) const;
+  // The same for the cell (col, row).
+  std::uint32_t candidates_at(int col, int row) const;
+};
+
 struct PublicBuilding {
   std::string id;                        // The footprint's.
   std::vector<Eigen::Vector2d> outline;  // Site frame, counter-clockwise.
   bool house = false;                    // The building at (or nearest) the anchor.
   int roof_points = 0;
   std::vector<RoofPlane> planes;  // Empty: a flat roof at flat_height.
+  RoofOwners owners;              // Where each plane holds; empty: all, everywhere.
   double flat_height = 0.0;       // Over the ground, m; with no planes.
   // Where the roof is: Public (planes fitted to lidar returns), or
   // PublicInferred (a flat roof from few returns, or the footprint's height).
@@ -267,7 +297,8 @@ struct PublicLayers {
   std::size_t points = 0, ground_points = 0, roof_points = 0, canopy_points = 0;
 
   // The roof's height over the site frame's z 0 at (x, y) of building b,
-  // from its planes (the lowest at each spot) or its flat roof.
+  // from its planes (the lowest of those that hold there: RoofOwners) or its
+  // flat roof.
   double roof_z(const PublicBuilding& b, double x, double y) const;
   // The ground's height (site z) at (x, y), bilinear between cell centers.
   double ground_at(double x, double y) const;
