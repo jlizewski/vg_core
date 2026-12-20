@@ -94,6 +94,87 @@ Ring clip(const Ring& poly, double a, double b, double c) {
   return clean;
 }
 
+// The roofs and walls' tops of a building whose planes hold only where their
+// returns are (RoofOwners). The owner grid is cut into rectangles of cells
+// with the same planes to choose from (runs along each row, stacked where
+// the next row's run matches); in each, the outline's part is split between
+// those planes where each is the lowest, exactly, as for a roof without
+// owners. The walls' tops follow the outline every quarter metre.
+WorldBuilding owned_roofs(const PublicLayers& layers, const PublicBuilding& b, const Ring& ring,
+                          WorldBuilding w) {
+  const RoofOwners& o = b.owners;
+  const auto& planes = b.planes;
+  // Where no plane's returns are near, every plane holds.
+  const std::uint32_t all =
+      planes.size() >= 32 ? ~0u : (1u << static_cast<unsigned>(planes.size())) - 1u;
+  std::vector<std::uint32_t> mask(static_cast<std::size_t>(o.width) * o.height);
+  for (int r = 0; r < o.height; ++r) {
+    for (int c = 0; c < o.width; ++c) {
+      const std::uint32_t bits = o.candidates_at(c, r);
+      mask[static_cast<std::size_t>(r) * o.width + c] = bits ? bits : all;
+    }
+  }
+  struct Rect {
+    int c0, c1, r0, r1;  // Columns [c0, c1), rows [r0, r1).
+    std::uint32_t bits;
+  };
+  std::vector<Rect> rects, open;
+  for (int r = 0; r <= o.height; ++r) {
+    std::vector<Rect> runs;
+    for (int c = 0; r < o.height && c < o.width;) {
+      const std::uint32_t m = mask[static_cast<std::size_t>(r) * o.width + c];
+      int e = c + 1;
+      while (e < o.width && mask[static_cast<std::size_t>(r) * o.width + e] == m) ++e;
+      if (m != 0) runs.push_back({c, e, r, r + 1, m});
+      c = e;
+    }
+    std::vector<Rect> next;
+    for (auto& run : runs) {
+      auto it = std::find_if(open.begin(), open.end(), [&](const Rect& q) {
+        return q.c0 == run.c0 && q.c1 == run.c1 && q.bits == run.bits;
+      });
+      if (it != open.end()) {
+        run.r0 = it->r0;
+        open.erase(it);
+      }
+      next.push_back(run);
+    }
+    rects.insert(rects.end(), open.begin(), open.end());
+    open = std::move(next);
+  }
+  for (const Rect& q : rects) {
+    const double x0 = o.x0 + q.c0 * o.cell, x1 = o.x0 + q.c1 * o.cell;
+    const double y0 = o.y0 + q.r0 * o.cell, y1 = o.y0 + q.r1 * o.cell;
+    Ring part = clip(clip(clip(clip(ring, -1.0, 0.0, x0), 1.0, 0.0, -x1), 0.0, -1.0, y0), 0.0, 1.0, -y1);
+    if (part.size() < 3 || std::abs(signed_area(part)) <= 1e-3) continue;
+    for (std::size_t i = 0; i < planes.size() && i < 32; ++i) {
+      if (!(q.bits & (1u << i))) continue;
+      Ring poly = part;
+      for (std::size_t j = 0; j < planes.size() && j < 32 && !poly.empty(); ++j) {
+        if (i == j || !(q.bits & (1u << j))) continue;
+        const double c0 = planes[i].z_at(0, 0) - planes[j].z_at(0, 0);
+        const double ax = planes[i].z_at(1, 0) - planes[j].z_at(1, 0) - c0;
+        const double by = planes[i].z_at(0, 1) - planes[j].z_at(0, 1) - c0;
+        poly = clip(poly, ax, by, c0);
+      }
+      if (poly.size() < 3 || std::abs(signed_area(poly)) <= 1e-3) continue;
+      std::vector<Eigen::Vector3d> roof;
+      for (const auto& p : poly) roof.emplace_back(p.x(), p.y(), planes[i].z_at(p.x(), p.y()));
+      w.roofs.push_back(roof);
+    }
+  }
+  for (std::size_t k = 0; k < ring.size(); ++k) {
+    const auto& p = ring[k];
+    const auto& q = ring[(k + 1) % ring.size()];
+    const int steps = std::max(1, static_cast<int>(std::ceil((q - p).norm() / 0.25)));
+    for (int t = 0; t < steps; ++t) {
+      const Eigen::Vector2d m = p + (q - p) * (static_cast<double>(t) / steps);
+      w.wall.emplace_back(m.x(), m.y(), layers.roof_z(b, m.x(), m.y()));
+    }
+  }
+  return w;
+}
+
 WorldBuilding world_building(const PublicLayers& layers, const PublicBuilding& b,
                              const PublicWorldConfig& config) {
   WorldBuilding w;
@@ -113,6 +194,7 @@ WorldBuilding world_building(const PublicLayers& layers, const PublicBuilding& b
     for (const auto& p : ring) w.wall.emplace_back(p.x(), p.y(), w.base + b.flat_height);
     return w;
   }
+  if (!b.owners.empty()) return owned_roofs(layers, b, ring, std::move(w));
   // Each plane's share of the outline: where it's the lowest of them.
   for (std::size_t i = 0; i < planes.size(); ++i) {
     Ring poly = ring;

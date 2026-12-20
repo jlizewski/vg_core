@@ -537,7 +537,7 @@ Two facts about the site as a whole, for an info panel beside the world.
   (roles "soil" and "zone"). Either is skipped, with a line in the log, if
   it can't be read: the seed doesn't fail for them. C API 22.
 
-### D4, the frost dates (2026-12-20)
+### The frost dates (2026-12-20)
 
 The first part of the garden calendar: when the last spring frost and the
 first fall frost come.

@@ -307,10 +307,11 @@ TEST(PublicData, SeedsASiteThatIsPlacedByItsAnchor) {
 }
 
 // The scene, seeded into a site (its sun made too).
-fs::path seeded(const std::string& name) {
+// A site seeded from the scene (its lidar, or this).
+fs::path seeded(const std::string& name, const std::vector<vg::LidarPoint>* lidar = nullptr) {
   const auto dir = temp_dir(name);
   const Scene s = scene();
-  vg::save_lidar_points(dir / "lidar.vgl", s.lidar);
+  vg::save_lidar_points(dir / "lidar.vgl", lidar ? *lidar : s.lidar);
   {
     std::ofstream f(dir / "fp.geojson");
     f << std::setprecision(12)
@@ -332,6 +333,56 @@ fs::path seeded(const std::string& name) {
   std::ostringstream log;
   vg::seed_site(dir / "site", input, config, log);
   return dir / "site";
+}
+
+// A flat roof with something steep over one corner (a tree, a wall): its
+// returns make a plane of their own. That plane must hold only where its
+// returns are: run across the roof it would cut the whole roof down to the
+// floor (experiment 20, New Mexico).
+TEST(PublicData, AStrayPlaneOverAFlatRoofHoldsOnlyWhereItsReturnsAre) {
+  Scene s = scene();
+  const double steep = std::tan(50.0 * kPi / 180.0);
+  std::vector<vg::LidarPoint> lidar;
+  for (const auto& p : s.lidar) {
+    if (p.classification != 1 || p.latitude > kLat0) {
+      lidar.push_back(p);  // The ground and the tree.
+    }
+  }
+  for (double y = -12; y < -4; y += 0.25) {
+    for (double x = -5; x < 5; x += 0.25) {
+      const double cx = x + 0.125, cy = y + 0.125;
+      // The corner x > 3, y < -10: the steep thing, rising east from 4 m.
+      const double z = cx > 3.0 && cy < -10.0 ? ground_z(0.0) + 4.0 + (cx - 3.0) * steep
+                                               : ground_z(0.0) + 3.5;
+      lidar.push_back(at(cx, cy, z, 1));
+    }
+  }
+  vg::SiteAnchor anchor;
+  anchor.latitude = kLat0;
+  anchor.longitude = kLon0;
+  vg::PublicSeedConfig config;
+  config.half_size = 25.0;
+  std::ostringstream log;
+  const auto layers = vg::build_public_layers(lidar, s.footprints, anchor, config, log);
+  ASSERT_EQ(layers.buildings.size(), 1u);
+  const auto& b = layers.buildings[0];
+  ASSERT_EQ(b.planes.size(), 2u);
+  ASSERT_FALSE(b.owners.empty());
+  // Across the roof: flat, 3.5 m up.
+  for (const auto& [x, y] : {std::pair{-4.0, -11.0}, {-4.0, -5.0}, {0.0, -8.0}, {4.0, -5.0},
+                             {1.0, -11.0}}) {
+    EXPECT_NEAR(layers.roof_z(b, x, y) - layers.ground_at(x, y), 3.5, 0.1) << x << ", " << y;
+  }
+  EXPECT_NEAR(b.eaves, 3.5, 0.1);
+  // Seeded and read back: the same.
+  const auto back = vg::load_public_layers(seeded("stray_plane", &lidar));
+  ASSERT_EQ(back.buildings.size(), 1u);
+  EXPECT_EQ(back.buildings[0].owners.plane, b.owners.plane);
+  EXPECT_NEAR(back.roof_z(back.buildings[0], -4.0, -11.0), layers.roof_z(b, -4.0, -11.0), 0.02);
+  // Without the owners: the old rule, the lowest plane everywhere.
+  vg::PublicBuilding old = b;
+  old.owners = {};
+  EXPECT_LT(layers.roof_z(old, -4.0, -11.0) - layers.ground_at(-4.0, -11.0), 1.5);
 }
 
 TEST(PublicSun, ReadsBackTheLayersItWrote) {

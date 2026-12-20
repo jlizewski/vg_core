@@ -394,9 +394,12 @@ struct Pt {
 constexpr std::uint8_t kGround = 2;
 
 // Sequential RANSAC for roof planes.
+// Sequential RANSAC; each plane's returns (indices into pts) into inliers.
 std::vector<RoofPlane> fit_roof_planes(const std::vector<Eigen::Vector3d>& pts,
-                                       const PublicSeedConfig& config) {
+                                       const PublicSeedConfig& config,
+                                       std::vector<std::vector<std::size_t>>& inliers) {
   std::vector<RoofPlane> planes;
+  inliers.clear();
   std::vector<std::size_t> left(pts.size());
   std::iota(left.begin(), left.end(), 0);
   std::mt19937 rng(config.seed);
@@ -412,7 +415,7 @@ std::vector<RoofPlane> fit_roof_planes(const std::vector<Eigen::Vector3d>& pts,
     if (n.z() < 0) n = -n;
   };
   while (static_cast<int>(left.size()) >= config.min_plane_points &&
-         static_cast<int>(planes.size()) < config.max_planes) {
+         static_cast<int>(planes.size()) < std::min(config.max_planes, 32)) {
     std::vector<std::size_t> best;
     std::uniform_int_distribution<std::size_t> pick(0, left.size() - 1);
     for (int it = 0; it < config.plane_iterations; ++it) {
@@ -447,6 +450,7 @@ std::vector<RoofPlane> fit_roof_planes(const std::vector<Eigen::Vector3d>& pts,
     plane.points = static_cast<int>(on.size());
     plane.rms = std::sqrt(ss / static_cast<double>(on.size()));
     planes.push_back(plane);
+    inliers.push_back(on);
     std::vector<std::size_t> rest;
     std::set_difference(left.begin(), left.end(), on.begin(), on.end(), std::back_inserter(rest));
     left.swap(rest);
@@ -454,7 +458,71 @@ std::vector<RoofPlane> fit_roof_planes(const std::vector<Eigen::Vector3d>& pts,
   return planes;
 }
 
+// Where each plane's returns are over the outline (RoofOwners): each cell
+// with returns goes to the plane with most of them there.
+RoofOwners roof_owners(const std::vector<Eigen::Vector2d>& outline,
+                       const std::vector<Eigen::Vector3d>& pts,
+                       const std::vector<std::vector<std::size_t>>& inliers, double margin,
+                       double cell, double reach) {
+  RoofOwners o;
+  if (inliers.empty() || outline.empty()) return o;
+  Eigen::AlignedBox2d box;
+  for (const auto& p : outline) box.extend(p);
+  box.min().array() -= margin + cell;
+  box.max().array() += margin + cell;
+  o.cell = cell;
+  o.reach = std::max(1, static_cast<int>(std::lround(reach / cell)));
+  o.x0 = std::floor(box.min().x() / cell) * cell;
+  o.y0 = std::floor(box.min().y() / cell) * cell;
+  o.width = static_cast<int>(std::ceil((box.max().x() - o.x0) / cell));
+  o.height = static_cast<int>(std::ceil((box.max().y() - o.y0) / cell));
+  const std::size_t n = static_cast<std::size_t>(o.width) * static_cast<std::size_t>(o.height);
+  const std::size_t planes = inliers.size();
+  std::vector<int> votes(n * planes, 0);
+  for (std::size_t k = 0; k < planes; ++k) {
+    for (const std::size_t i : inliers[k]) {
+      const int c = static_cast<int>(std::floor((pts[i].x() - o.x0) / cell));
+      const int r = static_cast<int>(std::floor((pts[i].y() - o.y0) / cell));
+      if (c < 0 || r < 0 || c >= o.width || r >= o.height) continue;
+      ++votes[(static_cast<std::size_t>(r) * o.width + c) * planes + k];
+    }
+  }
+  o.plane.assign(n, -1);
+  for (std::size_t i = 0; i < n; ++i) {
+    int best = 0;
+    for (std::size_t k = 0; k < planes; ++k) {
+      if (votes[i * planes + k] > best) {
+        best = votes[i * planes + k];
+        o.plane[i] = static_cast<std::int8_t>(k);
+      }
+    }
+  }
+  return o;
+}
+
 }  // namespace
+
+std::uint32_t RoofOwners::candidates_at(int col, int row) const {
+  std::uint32_t bits = 0;
+  for (int dr = -reach; dr <= reach; ++dr) {
+    for (int dc = -reach; dc <= reach; ++dc) {
+      if (dr * dr + dc * dc > 2 * reach * reach) continue;  // 3 x 3 at reach 1.
+      const int c = col + dc, r = row + dr;
+      if (c < 0 || r < 0 || c >= width || r >= height) continue;
+      const int k = plane[static_cast<std::size_t>(r) * width + c];
+      if (k >= 0) bits |= 1u << k;
+    }
+  }
+  return bits;
+}
+
+std::uint32_t RoofOwners::candidates(double x, double y) const {
+  if (plane.empty()) return 0;
+  const int c = static_cast<int>(std::floor((x - x0) / cell));
+  const int r = static_cast<int>(std::floor((y - y0) / cell));
+  if (c < 0 || r < 0 || c >= width || r >= height) return 0;
+  return candidates_at(c, r);
+}
 
 // ---- anchor
 
@@ -722,10 +790,14 @@ double PublicLayers::ground_at(double x, double y) const { return bilinear(groun
 double PublicLayers::roof_z(const PublicBuilding& b, double x, double y) const {
   const double g = ground_at(x, y);
   if (b.planes.empty()) return g + b.flat_height;
-  // The lowest plane at each spot: right for gable and hip roofs, where each
-  // plane runs up to the ridges it meets.
+  // The lowest plane at each spot, of those holding there (RoofOwners): right
+  // for gable and hip roofs, where each plane runs up to the ridges it meets.
+  std::uint32_t bits = b.owners.candidates(x, y);
+  if (bits == 0) bits = ~0u;
   double z = std::numeric_limits<double>::infinity();
-  for (const RoofPlane& p : b.planes) z = std::min(z, p.z_at(x, y));
+  for (std::size_t i = 0; i < b.planes.size() && i < 32; ++i) {
+    if (bits & (1u << i)) z = std::min(z, b.planes[i].z_at(x, y));
+  }
   return std::max(z, g + 1.0);
 }
 
@@ -853,7 +925,10 @@ PublicLayers build_public_layers(const std::vector<LidarPoint>& lidar,
     pb.roof_points = static_cast<int>(roof[b].size());
     out.roof_points += roof[b].size();
     if (pb.roof_points >= config.min_roof_points) {
-      pb.planes = fit_roof_planes(roof[b], config);
+      std::vector<std::vector<std::size_t>> inliers;
+      pb.planes = fit_roof_planes(roof[b], config, inliers);
+      pb.owners = roof_owners(pb.outline, roof[b], inliers, config.roof_margin,
+                              config.roof_owner_cell, config.roof_owner_reach);
     }
     if (pb.planes.empty()) {
       pb.roof_source = Provenance::PublicInferred;
@@ -1463,6 +1538,21 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
             << fmt(p.center.y(), 2) << ',' << fmt(p.center.z(), 2) << ',' << fmt(p.normal.x(), 4)
             << ',' << fmt(p.normal.y(), 4) << ',' << fmt(p.normal.z(), 4) << '\n';
       }
+    }
+  }
+  {
+    // Each building's RoofOwners: the planes numbered as in roof_planes.csv
+    // (1-9, then a-w), "." for none.
+    std::ofstream out(dir / public_file::kRoofOwners, std::ios::binary);
+    out << "building,x0,y0,cell,width,height,reach,planes\n";
+    for (const auto& b : layers.buildings) {
+      if (b.owners.empty()) continue;
+      out << b.id << ',' << fmt(b.owners.x0, 3) << ',' << fmt(b.owners.y0, 3) << ','
+          << fmt(b.owners.cell, 3) << ',' << b.owners.width << ',' << b.owners.height << ','
+          << b.owners.reach << ',';
+      static constexpr char kDigits[] = "123456789abcdefghijklmnopqrstuvw";
+      for (const std::int8_t k : b.owners.plane) out << (k < 0 ? '.' : kDigits[k]);
+      out << '\n';
     }
   }
   {
