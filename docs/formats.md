@@ -198,6 +198,9 @@ on one grid (1 m cells by default) over the seeded square.
 | `roof_planes.csv` | CSV | Per roof plane: `building`, `plane`, `points`, `slope_deg`, `facing_deg` (compass), `rms_m`, `center_x/y/z`, `normal_x/y/z`. The roof at a spot is the lowest of its building's planes that hold there (`roof_owners.csv`) |
 | `roof_owners.csv` | CSV | Where each roof plane's returns are, per building with planes: `building`, `x0`, `y0` (the grid's lower-left corner), `cell` (m), `width`, `height`, `reach` (cells), `planes` (a character per cell, row-major from the bottom row: the plane, numbered as in `roof_planes.csv`, with most returns in the cell, `1`-`9` then `a`-`w`; `.` none). A plane holds at a spot if it has a cell within `reach` cells (3 x 3 at 1); where none has, every plane holds. Sites seeded before it have no file: every plane holds everywhere (`vg_core/public_data.hpp`, `RoofOwners`; experiment 20) |
 | `trees.csv` | CSV | Per crown: `tree`, the top's `x`, `y`, `height_m`, `radius_m` (of a circle its area), `area_m2`, `base_m`, `through`, `standalone` (1: a tree on its own, 0: part of a canopy, or cut by the square's edge) |
+| `crowns.asc` | ASCII grid | Which tree each canopy cell's crown is: its row in `trees.csv` (from 1); 0 in a crown too small to be a tree; no data off the canopy. Sites seeded before it have none |
+| `walls.csv` | CSV | Walls and fences found in the lidar's returns 0.3-2.5 m over the ground, with lidar of at least 8 returns a m^2 (else just the header; `vg_core/public_objects.hpp`, experiment 22): `wall` (from 1), `kind` (`wall` solid, `fence` see-through: at least 35% of its returns a pulse's first of several), its ends `x0`, `y0`, `x1`, `y1`, `length_m`, `height_m` (its returns' 95th percentile over the ground), `first_share`, `returns` |
+| `shrubs.csv` | CSV | Shrubs, the same way: `shrub` (from 1), the center's `x`, `y`, `radius_m` (of a circle its area), `area_m2`, `height_m` |
 | `model.glb` | glTF binary | Parts `ground` and `buildings` (walls from the outlines, roofs from the planes) |
 | `layer.json` | JSON | The vg_core version, the anchor, the settings and the counts |
 | `input/lidar.vgl` | Binary lidar (below) | The lidar returns the seed used: within the seeded square (and a meter), noise and withheld returns dropped |
@@ -209,7 +212,7 @@ on one grid (1 m cells by default) over the seeded square.
 | `input/infrared.png`, `.jpg` | Image | With the image's infrared too: as given, the same bounds, NAIP's near infrared, red and green as the image's red, green and blue |
 | `paved.asc` | ASCII grid | With the infrared: paved ground (driveways, streets, patios, paths) 1, not 0, no data off the image; 0.5 m cells over the seeded square (`vg_core/public_paved.hpp`) |
 | `tree_colours.csv` | CSV | With an aerial image that decodes: per crown, `tree` (its row in `trees.csv`, from 1), `red`, `green`, `blue` (the median of the image within 0.7 of its radius, sRGB 0-1, the image moved as `paved.json` says; empty with fewer than 5 samples), `samples`, `distinct` (1: not one of the greens or greys, as a red maple or a tree in bloom on the image's day) (`vg_core/public_colours.hpp`) |
-| `world.json` | JSON | The site as a world to show in 3D (`vg_core/public_world.hpp`): `name`, `frame`, `anchor`; `site` and, with `--world-lidar`, `world` (height grids: `x0`, `y0` the lower-left corner, `cell`, `width`, `height`, `heights` row-major from the bottom row, site z in m, null unknown; `world` is the ground 600 m each way in 5 m cells); `buildings` (`id`, `house`, `base` where the walls start, `wall` the walls' tops `[x, y, z]` counter-clockwise, `roofs` one flat polygon per roof plane); `trees` (`x`, `y`, `z` the ground under the top, `height`, `radius`, `base` where the crown starts, `colour` sRGB 0-1 only for a crown that isn't green); `tree_colours` (the image they're from); `boundary` (`[x, y]` counter-clockwise) |
+| `world.json` | JSON | The site as a world to show in 3D (`vg_core/public_world.hpp`): `name`, `frame`, `anchor`; `site` and, with `--world-lidar`, `world` (height grids: `x0`, `y0` the lower-left corner, `cell`, `width`, `height`, `heights` row-major from the bottom row, site z in m, null unknown; `world` is the ground 600 m each way in 5 m cells); `buildings` (`id`, `object` its object id, `house`, `base` where the walls start, `wall` the walls' tops `[x, y, z]` counter-clockwise, `roofs` one flat polygon per roof plane); `trees` (`object`, `x`, `y`, `z` the ground under the top, `height`, `radius`, `base` where the crown starts, `colour` sRGB 0-1 only for a crown that isn't green); `walls` (`object`, `kind` `wall` or `fence`, `a` and `b` its ends on the ground `[x, y, z]`, `height` over it); `shrubs` (`object`, `x`, `y`, `z` the ground at its center, `radius`, `height`); every object, the removed too (below); `tree_colours` (the image they're from); `boundary` (`[x, y]` counter-clockwise) |
 | `input/soil_sda.json` | JSON | With `--soil`: the soil survey's answers as given (below) |
 | `soil.json` | JSON | With `--soil`: the soil under the boundary (`vg_core/public_soil.hpp`): `source`, `attribution`; `summary` for the map unit covering the most (`unit`, `share` 0-1, `topsoil_ph` and `ph_to_50cm` `[low, high]`, `clay_max_to_50cm` %, `topsoil_organic_matter` %, `topsoil_cm`, `textures`; across its major components, the topsoil their first mineral layer; null with no map unit); `units`, largest share first (`key`, `symbol`, `name`, `kind`, `share`, `survey`, `saved`, `drainage`, `hydrologic_group`, `bedrock_cm`, `water_table_cm` (least depths), `flooding`, `water_25cm`, `water_150cm` (water held for plants, cm), `components` largest first: `name`, `kind`, `percent`, `major`, `drainage`, `hydrologic_group`, `slope` %, `taxonomy`, `layers` top down: `name`, `top_cm`, `bottom_cm`, `texture`, `sand`, `silt`, `clay` %, `organic_matter` %, `ph`, `water_capacity` cm/cm, `ksat` µm/s, `rock` % over 3 in); null where the survey has no value |
 | `input/zone.json` | JSON | With `--zone`: the hardiness grid's tile as given (below) |
@@ -260,9 +263,21 @@ A seeded site's `layers/sun/` has the files a walked site's has
 (`hours_MM.asc`, `hours_year.asc`, `sky_view.asc`, `layer.json`), with the
 crowns solid, and beside them `hours_MM_leaf_off.asc` and
 `hours_year_leaf_off.asc`, letting light through the crowns as the leaf-off
-lidar did. Its `layer.json` has `"source": "public"`, `sample_radius_m`,
+lidar did. Walls are solid, fences let about 70% of the light through, and
+shrubs are as crowns. Its `layer.json` has `"source": "public"`,
+`sample_radius_m`, `sample_height_m`, `objects_removed` (left out, below),
 and `mean_year_hours` with `open`, `terrain_and_buildings`, `canopy` and
 `canopy_leaf_off`.
+
+**Removed objects** (`layers/objects/removed.json`): the objects the user
+took out of a seeded site, gone or mapped wrong (`vg_core/public_objects.hpp`,
+`vg_site_remove_objects`): `{"format": "vg-removed-objects/1", "removed":
+[ids]}`, sorted. Ids: `building/<id>` (`buildings.csv`'s `id`), `tree/<n>`,
+`wall/<n>` (a wall or a fence) and `shrub/<n>` (rows of `trees.csv`,
+`walls.csv` and `shrubs.csv`, from 1), as `world.json`'s `object`. The sun
+leaves them out; the app's world doesn't draw them. Outside
+`layers/public/`, so seeding again keeps it; ids that no longer name
+anything are skipped.
 
 ## Lidar points
 

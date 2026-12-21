@@ -19,6 +19,7 @@
 #include "vg_core/json.hpp"
 #include "vg_core/public_colours.hpp"
 #include "vg_core/public_data.hpp"
+#include "vg_core/public_objects.hpp"
 #include "vg_core/public_views.hpp"
 #include "vg_core/solar.hpp"
 #include "vg_core/version.hpp"
@@ -215,6 +216,32 @@ PublicLayers load_public_layers(const std::filesystem::path& site_dir) {
     t.standalone = r.at("standalone") == "1";
     out.trees.push_back(t);
   }
+  // Sites seeded before them have no crowns grid, walls or shrubs.
+  if (std::filesystem::is_regular_file(dir / public_file::kCrowns)) {
+    out.crowns = load_height_map(dir / public_file::kCrowns);
+  }
+  if (std::filesystem::is_regular_file(dir / public_file::kWalls)) {
+    for (const auto& r : read_csv(dir / public_file::kWalls)) {
+      PublicWall w;
+      w.fence = r.at("kind") == "fence";
+      w.a = {num(r.at("x0")), num(r.at("y0"))};
+      w.b = {num(r.at("x1")), num(r.at("y1"))};
+      w.height = num(r.at("height_m"));
+      w.first_share = num(r.at("first_share"));
+      w.returns = static_cast<int>(num(r.at("returns")));
+      out.walls.push_back(w);
+    }
+  }
+  if (std::filesystem::is_regular_file(dir / public_file::kShrubs)) {
+    for (const auto& r : read_csv(dir / public_file::kShrubs)) {
+      PublicShrub sh;
+      sh.center = {num(r.at("x")), num(r.at("y"))};
+      sh.radius = num(r.at("radius_m"));
+      sh.area = num(r.at("area_m2"));
+      sh.height = num(r.at("height_m"));
+      out.shrubs.push_back(sh);
+    }
+  }
   if (std::filesystem::is_regular_file(dir / public_file::kTreeColours)) {
     for (const auto& r : read_csv(dir / public_file::kTreeColours)) {
       const double row = num(r.at("tree"));
@@ -369,6 +396,44 @@ PublicScene::PublicScene(const PublicLayers& layers) : layers_(&layers) {
       }
     }
   }
+  // Walls, fences and shrubs, on the same cells: their tops (site z) and
+  // what they are.
+  low_ = roofs_;
+  std::fill(low_.heights.begin(), low_.heights.end(), kNaNf);
+  low_kind_.assign(low_.heights.size(), 0);
+  auto mark = [&](int x, int y, double z, std::uint8_t kind) {
+    if (x < 0 || y < 0 || x >= low_.width || y >= low_.height) return;
+    const auto i = static_cast<std::size_t>(y) * low_.width + x;
+    // A wall over a fence over a shrub where they meet.
+    if (low_kind_[i] > kind) return;
+    low_.heights[i] = std::isnan(low_.heights[i]) || low_kind_[i] != kind
+                          ? static_cast<float>(z)
+                          : std::max(low_.heights[i], static_cast<float>(z));
+    low_kind_[i] = kind;
+  };
+  for (const PublicWall& w : layers.walls) {
+    const Eigen::Vector2d d = w.b - w.a;
+    const int steps = std::max(1, static_cast<int>(std::ceil(d.norm() / 0.1)));
+    for (int k = 0; k <= steps; ++k) {
+      const Eigen::Vector2d q = w.a + d * (static_cast<double>(k) / steps);
+      const int x = static_cast<int>(std::floor((q.x() - low_.origin.x()) / 0.25));
+      const int y = static_cast<int>(std::floor((q.y() - low_.origin.y()) / 0.25));
+      mark(x, y, layers.ground_at(q.x(), q.y()) + w.height, w.fence ? kFence : kWall);
+    }
+  }
+  for (const PublicShrub& sh : layers.shrubs) {
+    const int r = static_cast<int>(std::ceil(sh.radius / 0.25));
+    const int cx = static_cast<int>(std::floor((sh.center.x() - low_.origin.x()) / 0.25));
+    const int cy = static_cast<int>(std::floor((sh.center.y() - low_.origin.y()) / 0.25));
+    for (int y = cy - r; y <= cy + r; ++y) {
+      for (int x = cx - r; x <= cx + r; ++x) {
+        const double px = low_.origin.x() + (x + 0.5) * 0.25;
+        const double py = low_.origin.y() + (y + 0.5) * 0.25;
+        if ((Eigen::Vector2d(px, py) - sh.center).norm() > sh.radius) continue;
+        mark(x, y, layers.ground_at(px, py) + sh.height, kShrub);
+      }
+    }
+  }
   for (int y = 0; y < g.height; ++y) {
     for (int x = 0; x < g.width; ++x) {
       const float gz = g.at(x, y);
@@ -394,6 +459,7 @@ std::array<double, 3> PublicScene::light(const Eigen::Vector3d& point,
   constexpr double kStep = 0.25;
   bool crown = false;
   double depth = 0.0;  // Optical depth through crowns, leaf-off.
+  double fence = 1.0;  // What fences let through.
   for (double t = kStep;; t += kStep) {
     const Eigen::Vector3d p = point + dir * t;
     if (p.z() > top_z_ || p.x() < x_lo || p.y() < y_lo || p.x() >= x_hi || p.y() >= y_hi) break;
@@ -401,6 +467,20 @@ std::array<double, 3> PublicScene::light(const Eigen::Vector3d& point,
     if (p.z() < gz) return {0.0, 0.0, 0.0};
     const float roof = cell_value(roofs_, p.x(), p.y());
     if (!std::isnan(roof) && p.z() < roof) return {0.0, 0.0, 0.0};
+    // Walls, fences and shrubs, past the point's own spot (one standing in
+    // a wall's cell isn't inside it).
+    const float low = cell_value(low_, p.x(), p.y());
+    if (!std::isnan(low) && p.z() < low && (p - point).head<2>().norm() >= 0.3) {
+      const int cx = static_cast<int>(std::floor((p.x() - low_.origin.x()) / low_.cell_size));
+      const int cy = static_cast<int>(std::floor((p.y() - low_.origin.y()) / low_.cell_size));
+      const std::uint8_t kind = low_kind_[static_cast<std::size_t>(cy) * low_.width + cx];
+      if (kind == kWall) return {0.0, 0.0, 0.0};
+      if (kind == kFence) fence *= kFencePerStep;
+      if (kind == kShrub) {
+        crown = true;
+        depth += -std::log(kShrubThrough) / 1.0 * kStep;
+      }
+    }
     const float top = cell_value(layers_->canopy_top, p.x(), p.y());
     if (std::isnan(top)) continue;
     const double above = p.z() - gz;
@@ -413,13 +493,15 @@ std::array<double, 3> PublicScene::light(const Eigen::Vector3d& point,
     const double tr = std::clamp(static_cast<double>(through), 0.02, 1.0);
     depth += -std::log(tr) / std::max(1.0, static_cast<double>(top - base)) * kStep;
   }
-  return {1.0, crown ? 0.0 : 1.0, std::exp(-depth)};
+  return {fence, crown ? 0.0 : fence, fence * std::exp(-depth)};
 }
 
 PublicSun make_public_sun_layer(const std::filesystem::path& site_dir,
                                 const PublicSunConfig& config, std::ostream& log) {
   const auto start = std::chrono::steady_clock::now();
-  const PublicLayers layers = load_public_layers(site_dir);
+  PublicLayers layers = load_public_layers(site_dir);
+  // Without the objects the user took out.
+  const std::size_t removed = remove_objects(layers, load_removed_objects(site_dir));
   const PublicScene scene(layers);
   const GeoReference geo = geo_reference_of(layers.anchor);
   const HeightMap& g = layers.ground;
@@ -565,13 +647,16 @@ PublicSun make_public_sun_layer(const std::filesystem::path& site_dir,
          << ", \"x_axis_bearing_deg\": 90, \"bearing_sigma_deg\": 0},\n  \"sampled\": "
          << (boundary.empty() ? "\"within sample_radius_m of the anchor\""
                               : "\"inside the site's boundary\"")
-         << ",\n  \"sample_radius_m\": " << config.sample_radius << ",\n  \"cells\": " << sun.cells
+         << ",\n  \"sample_radius_m\": " << config.sample_radius
+         << ",\n  \"sample_height_m\": " << config.sample_height
+         << ",\n  \"objects_removed\": " << removed << ",\n  \"cells\": " << sun.cells
          << ",\n  \"mean_year_hours\": {\"open\": " << sun.open
          << ", \"terrain_and_buildings\": " << sun.terrain_and_buildings
          << ", \"canopy\": " << sun.solid << ", \"canopy_leaf_off\": " << sun.leaf_off
          << "},\n  \"assumes\": \"clear sky; from public data (lidar, footprints); crowns solid "
             "(hours_*.asc) or letting light through as the leaf-off lidar did "
-            "(hours_*_leaf_off.asc); past the seeded square, open\"\n}\n";
+            "(hours_*_leaf_off.asc); walls solid, fences letting some through, shrubs as "
+            "crowns; past the seeded square, open\"\n}\n";
   }
   log << "sun: " << sun.cells << " cells "
       << (boundary.empty() ? "within " + std::to_string(static_cast<int>(config.sample_radius)) +

@@ -27,6 +27,11 @@
 //     roof_owners.csv   which plane's returns are nearest, over each building
 //                       with planes (RoofOwners)
 //     trees.csv         crowns, and whether each stands on its own
+//     crowns.asc        which tree's crown each canopy cell is (its row in
+//                       trees.csv), so a tree removed takes its shade along
+//     walls.csv         walls and fences, from the returns under min_height,
+//                       with dense enough lidar (PublicWall)
+//     shrubs.csv        shrubs, the same way (PublicShrub)
 //     model.glb         the ground and the buildings in 3D, for viewing
 //     layer.json        how it was made: settings, counts, vg_core version
 //     imagery.json      with an aerial image: its extent (PublicImagery)
@@ -82,6 +87,9 @@ inline constexpr const char* kBuildings = "buildings.csv";
 inline constexpr const char* kRoofPlanes = "roof_planes.csv";
 inline constexpr const char* kRoofOwners = "roof_owners.csv";
 inline constexpr const char* kTrees = "trees.csv";
+inline constexpr const char* kCrowns = "crowns.asc";
+inline constexpr const char* kWalls = "walls.csv";
+inline constexpr const char* kShrubs = "shrubs.csv";
 inline constexpr const char* kModel = "model.glb";
 inline constexpr const char* kLayer = "layer.json";
 // The seed's inputs, kept: the lidar cropped to the square (save_lidar_points),
@@ -216,6 +224,40 @@ struct PublicSeedConfig {
   double standalone_open_edge = 0.5;
   // Crown base: this percentile of its returns' heights over the ground.
   double base_percentile = 10.0;
+  // Walls, fences and shrubs: from the returns low_bottom to low_top over the
+  // ground (not ground, not at a building), on low_cell cells, with lidar of
+  // at least low_min_density returns a m^2 (sparser lidar can't trace them;
+  // experiment 22). A cell holds something low with at least 1 such return
+  // (2 under a tree's crown, where the understory is) making at least
+  // low_share of its returns under 3 m.
+  double low_min_density = 8.0;
+  double low_cell = 0.5;
+  double low_bottom = 0.3;
+  double low_top = 2.5;
+  double low_share = 0.2;
+  // A wall or fence: cells in a line (within 0.36 m of it) at least
+  // wall_min_length long once its pieces are joined (gaps up to wall_join),
+  // with gaps between cells under wall_gap, wall_fill of its cells taken,
+  // open on both sides (occupied cells 0.75-1.5 m off it under wall_side
+  // of its own), and running within wall_align_deg of the lots: the
+  // buildings' main directions (with no buildings, any way).
+  double wall_min_length = 4.0;
+  double wall_piece = 3.0;  // m: the shortest piece found before joining.
+  double wall_gap = 1.0;
+  double wall_join = 3.0;
+  double wall_fill = 0.7;
+  double wall_side = 0.35;
+  double wall_align_deg = 8.0;
+  // A fence (see-through) where at least this share of its low returns are
+  // a pulse's first of several (the rest went on to the ground); else a
+  // wall (solid: masonry, or a privacy fence).
+  double fence_first_share = 0.35;
+  // A shrub: what's left, 8-connected cells with at least 2 low returns
+  // each, this big (m^2) and this high (m); bigger clumps are understory or
+  // clutter.
+  double shrub_min_area = 1.0;
+  double shrub_max_area = 20.0;
+  double shrub_min_height = 0.5;
   // Seed for RANSAC, so a seed gives the same site every time.
   std::uint32_t seed = 1;
 };
@@ -287,13 +329,43 @@ struct PublicTree {
   bool distinct_colour = false;
 };
 
+// A wall or a fence along a line, from the lidar's low returns.
+struct PublicWall {
+  Eigen::Vector2d a = Eigen::Vector2d::Zero(), b = Eigen::Vector2d::Zero();  // Its ends.
+  double height = 0.0;  // Over the ground, m: its returns' 95th percentile.
+  // See-through (chain-link, wire, pickets): most of its returns were a
+  // pulse's first of several. Otherwise solid.
+  bool fence = false;
+  double first_share = 0.0;  // That share.
+  int returns = 0;
+  double length() const { return (b - a).norm(); }
+};
+
+// A shrub, from the lidar's low returns.
+struct PublicShrub {
+  Eigen::Vector2d center = Eigen::Vector2d::Zero();
+  double radius = 0.0;  // Of a circle of its area, m.
+  double area = 0.0;    // m^2.
+  double height = 0.0;  // Over the ground, m.
+};
+
 struct PublicLayers {
   SiteAnchor anchor;
   HeightMap ground;                                   // Site z.
   std::vector<Provenance> ground_source;              // Per cell: Public or PublicInferred.
   HeightMap canopy_top, canopy_base, canopy_through;  // NaN off the canopy.
+  // Which tree each canopy cell's crown is: its index in trees plus 1; NaN
+  // off the canopy, 0 in a crown too small to be a tree. Empty for sites
+  // seeded before it.
+  HeightMap crowns;
   std::vector<PublicBuilding> buildings;
   std::vector<PublicTree> trees;
+  std::vector<PublicWall> walls;
+  std::vector<PublicShrub> shrubs;
+  // The lidar's returns a m^2 over the square; whether it was dense enough
+  // for walls and shrubs (PublicSeedConfig::low_min_density).
+  double density = 0.0;
+  bool low_objects = false;
   std::size_t points = 0, ground_points = 0, roof_points = 0, canopy_points = 0;
 
   // The roof's height over the site frame's z 0 at (x, y) of building b,
@@ -397,7 +469,9 @@ std::vector<PublicDataset> load_public_datasets(const std::filesystem::path& sit
 // ---- The sun over a seeded site (day zero, D2)
 
 // What shades a seeded site, for rays: the lidar's ground, the buildings
-// (their walls and roofs), and the canopy between its base and top. Crowns
+// (their walls and roofs), the walls (solid), fences (letting about 70% of
+// the light through as a ray crosses one) and shrubs (as crowns, from the
+// ground up), and the canopy between its base and top. Crowns
 // can be solid, or let light through as the leaf-off lidar did: a ray
 // through d meters of a crown whose returns reached the ground a share t of
 // the time keeps exp(ln(t) d / depth) of its light (Beer-Lambert, depth the
@@ -407,8 +481,8 @@ class PublicScene {
   explicit PublicScene(const PublicLayers& layers);
 
   // The light reaching point (site frame) from the unit direction dir, each
-  // 0 (blocked) to 1 (open): [with the ground and buildings alone, with the
-  // crowns solid too, with them leaf-off].
+  // 0 (blocked) to 1 (open): [with the ground, buildings, walls and fences
+  // alone, with the crowns and shrubs solid too, with them leaf-off].
   std::array<double, 3> light(const Eigen::Vector3d& point, const Eigen::Vector3d& dir) const;
   // Whether (x, y) is inside a building.
   bool in_building(double x, double y) const;
@@ -416,7 +490,12 @@ class PublicScene {
 
  private:
   const PublicLayers* layers_;
+  static constexpr std::uint8_t kShrub = 1, kFence = 2, kWall = 3;
+  static constexpr double kFencePerStep = 0.85;  // A ray crosses a fence in about 2 steps.
+  static constexpr double kShrubThrough = 0.3;   // Over a meter of shrub, leaf-off.
   HeightMap roofs_;     // The roof's site z where a building is, NaN elsewhere.
+  HeightMap low_;       // Walls', fences' and shrubs' tops (site z), NaN elsewhere.
+  std::vector<std::uint8_t> low_kind_;  // kShrub, kFence or kWall; 0 none.
   double top_z_ = 0.0;  // The highest anything reaches (site z).
 };
 
@@ -441,13 +520,15 @@ struct PublicSun {
   std::vector<HeightMap> months, months_leaf_off;
   HeightMap year, year_leaf_off;
   HeightMap sky_view;  // Crowns solid.
-  // Mean hours over the year per sampled cell: open sky, with the ground and
-  // buildings, then with the crowns solid, and leaf-off.
+  // Mean hours over the year per sampled cell: open sky, with the ground,
+  // buildings, walls and fences, then with the crowns (and shrubs) solid,
+  // and leaf-off.
   double open = 0.0, terrain_and_buildings = 0.0, solid = 0.0, leaf_off = 0.0;
   std::size_t cells = 0;
 };
 
-// The sun over a seeded site, written to layers/sun/ (as Site's sun layer,
+// The sun over a seeded site, without the objects the user took out
+// (public_objects.hpp), written to layers/sun/ (as Site's sun layer,
 // so the same readers work): hours_MM.asc and hours_year.asc (crowns solid),
 // hours_MM_leaf_off.asc and hours_year_leaf_off.asc, sky_view.asc,
 // layer.json. Throws std::runtime_error if the site wasn't seeded.

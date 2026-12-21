@@ -13,6 +13,7 @@
 #include "vg_core/boundary.hpp"
 #include "vg_core/geo_reference.hpp"
 #include "vg_core/json.hpp"
+#include "vg_core/public_objects.hpp"
 
 namespace vg {
 
@@ -179,6 +180,7 @@ WorldBuilding world_building(const PublicLayers& layers, const PublicBuilding& b
                              const PublicWorldConfig& config) {
   WorldBuilding w;
   w.id = b.id;
+  w.object = building_object_id(b);
   w.house = b.house;
   Ring ring = simplify_ring(b.outline, config.outline_tolerance);
   if (signed_area(ring) < 0.0) std::reverse(ring.begin(), ring.end());
@@ -279,8 +281,10 @@ PublicWorld build_public_world(const PublicLayers& layers,
   for (const PublicBuilding& b : layers.buildings) {
     if (b.outline.size() >= 3) world.buildings.push_back(world_building(layers, b, config));
   }
-  for (const PublicTree& t : layers.trees) {
+  for (std::size_t i = 0; i < layers.trees.size(); ++i) {
+    const PublicTree& t = layers.trees[i];
     WorldTree w;
+    w.object = tree_object_id(i);
     w.foot = {t.top.x(), t.top.y(), layers.ground_at(t.top.x(), t.top.y())};
     w.height = t.height;
     w.radius = t.radius;
@@ -289,6 +293,25 @@ PublicWorld build_public_world(const PublicLayers& layers,
                  : config.default_base_share * t.height;
     if (t.has_colour && t.distinct_colour) w.colour = t.colour;
     world.trees.push_back(w);
+  }
+  for (std::size_t i = 0; i < layers.walls.size(); ++i) {
+    const PublicWall& l = layers.walls[i];
+    WorldWall w;
+    w.object = wall_object_id(i);
+    w.fence = l.fence;
+    w.a = {l.a.x(), l.a.y(), layers.ground_at(l.a.x(), l.a.y())};
+    w.b = {l.b.x(), l.b.y(), layers.ground_at(l.b.x(), l.b.y())};
+    w.height = l.height;
+    world.walls.push_back(w);
+  }
+  for (std::size_t i = 0; i < layers.shrubs.size(); ++i) {
+    const PublicShrub& s = layers.shrubs[i];
+    WorldShrub w;
+    w.object = shrub_object_id(i);
+    w.foot = {s.center.x(), s.center.y(), layers.ground_at(s.center.x(), s.center.y())};
+    w.radius = s.radius;
+    w.height = s.height;
+    world.shrubs.push_back(w);
   }
   world.boundary = boundary;
   if (boundary.size() >= 3 && signed_area(world.boundary) < 0.0) {
@@ -388,7 +411,7 @@ void save_public_world(const std::filesystem::path& dir, const PublicWorld& worl
   for (std::size_t i = 0; i < world.buildings.size(); ++i) {
     const auto& b = world.buildings[i];
     out << (i ? "," : "") << "{\"id\":" << json_quote(b.id)
-        << ",\"house\":" << (b.house ? "true" : "false") << ",\"base\":" << num(b.base, 3)
+        << ",\"object\":" << json_quote(b.object) << ",\"house\":" << (b.house ? "true" : "false") << ",\"base\":" << num(b.base, 3)
         << ",\"wall\":";
     write_points(out, b.wall);
     out << ",\"roofs\":[";
@@ -401,7 +424,8 @@ void save_public_world(const std::filesystem::path& dir, const PublicWorld& worl
   out << "],\"trees\":[";
   for (std::size_t i = 0; i < world.trees.size(); ++i) {
     const auto& t = world.trees[i];
-    out << (i ? "," : "") << "{\"x\":" << num(t.foot.x(), 2) << ",\"y\":" << num(t.foot.y(), 2)
+    out << (i ? "," : "") << "{\"object\":" << json_quote(t.object)
+        << ",\"x\":" << num(t.foot.x(), 2) << ",\"y\":" << num(t.foot.y(), 2)
         << ",\"z\":" << num(t.foot.z(), 3) << ",\"height\":" << num(t.height, 2)
         << ",\"radius\":" << num(t.radius, 2) << ",\"base\":" << num(t.base, 2);
     if (t.colour) {
@@ -409,6 +433,23 @@ void save_public_world(const std::filesystem::path& dir, const PublicWorld& worl
           << num(t.colour->z(), 3) << ']';
     }
     out << '}';
+  }
+  out << "],\"walls\":[";
+  for (std::size_t i = 0; i < world.walls.size(); ++i) {
+    const auto& w = world.walls[i];
+    out << (i ? "," : "") << "{\"object\":" << json_quote(w.object)
+        << ",\"kind\":" << (w.fence ? "\"fence\"" : "\"wall\"") << ",\"a\":[" << num(w.a.x(), 2)
+        << ',' << num(w.a.y(), 2) << ',' << num(w.a.z(), 3) << "],\"b\":[" << num(w.b.x(), 2)
+        << ',' << num(w.b.y(), 2) << ',' << num(w.b.z(), 3) << "],\"height\":" << num(w.height, 2)
+        << '}';
+  }
+  out << "],\"shrubs\":[";
+  for (std::size_t i = 0; i < world.shrubs.size(); ++i) {
+    const auto& s = world.shrubs[i];
+    out << (i ? "," : "") << "{\"object\":" << json_quote(s.object)
+        << ",\"x\":" << num(s.foot.x(), 2) << ",\"y\":" << num(s.foot.y(), 2)
+        << ",\"z\":" << num(s.foot.z(), 3) << ",\"radius\":" << num(s.radius, 2)
+        << ",\"height\":" << num(s.height, 2) << '}';
   }
   out << "],\"tree_colours\":" << json_quote(world.tree_colours) << ",\"boundary\":[";
   for (std::size_t i = 0; i < world.boundary.size(); ++i) {
