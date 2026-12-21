@@ -290,6 +290,21 @@ planes; ridge 6.18 m against 6.23; crowns near the yard the same), in 0.6 s
 on the PC. Differences from section 6: lidar-only buildings (the deck) and
 the footprint check aren't built yet; a seeded site refuses walks until D4.
 
+### D4, the first walk placed (2026-12-21)
+
+`vg site place` ([pipeline/sites.md](../pipeline/sites.md#placing-walks-in-a-seeded-site),
+[public_placement.hpp](../../include/vg_core/public_placement.hpp)) places a
+walk's AR session against the lidar's ground and the house's footprint.
+`vg site add` then accepts the session's walks into the seeded site. This
+replaces "a seeded site refuses walks until D4".
+
+The method is experiment 7's, tested on yard11's first run (experiment 23).
+With a corner it places to about 0.5 m and 1-3 degrees. Opposite faces
+separate the eave from the position. Still to do:
+- the public -> walks merge rules and `public_reviews.csv`;
+- a session with no corner (a walk overlapping a placed session's map);
+- `placement.json` in `layers/public/`.
+
 ### D2, built (2026-12-17)
 
 The sun over a seeded site ([pipeline/sun-and-sky.md](../pipeline/sun-and-sky.md#over-a-seeded-site-day-zero)):

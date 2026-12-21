@@ -77,6 +77,7 @@ add_library(vg_core
   src/public_zone.cpp
   src/public_objects.cpp
   src/public_paved.cpp
+  src/public_placement.cpp
   src/public_sun.cpp
   src/public_views.cpp
   src/ept.cpp
