@@ -4,7 +4,7 @@ few that places nothing wrongly. For trying matcher settings quickly.
 
     python -m vg_tools.reloc_experiment NAME [vg reloc eval flags...]
 
-Run from the truth set's folder (vg_sites/reloc: truth.csv, walks/, cache/).
+Run from the truth set's folder (vg_sites/archive/reloc: truth.csv, walks/, cache/).
 """
 
 from __future__ import annotations

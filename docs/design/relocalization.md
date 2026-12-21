@@ -165,7 +165,7 @@ so the order walks were added in couldn't decide its placement.
 | 11-09-120459 (a short walk) | placed only with GPS, the same against both references | 0.12 m |
 | 4 short 11-09 walks | **left out**: with GPS they moved 0.5-3 m with the reference; without, refused | |
 
-So 14 walks over six days, in `vg_sites/reloc/` (`truth.csv`, and a README
+So 14 walks over six days, in `vg_sites/archive/reloc/` (`truth.csv`, and a README
 on how it was built). On the way, GPS did what the 11-16 experiment saw: it
 placed 10-10 and 10-16 2.7-3.8 m off, with worse fits than the GPS-free
 placements, and passing the checks; and walks only GPS could place moved by

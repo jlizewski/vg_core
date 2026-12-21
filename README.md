@@ -708,7 +708,7 @@ For example, the dashboard on this workspace's sites:
 
 ```powershell
 cd C:\path\to\vg_ws\vg_core
-python -m vg_tools.cli dashboard --recordings ..\vg_sites\recordings --sites ..\vg_sites
+python -m vg_tools.cli dashboard --recordings ..\vg_sites\archive\recordings --sites ..\vg_sites
 ```
 
 ## License
