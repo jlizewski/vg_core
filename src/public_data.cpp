@@ -23,6 +23,7 @@
 #include "vg_core/public_soil.hpp"
 #include "vg_core/public_world.hpp"
 #include "vg_core/public_frost.hpp"
+#include "vg_core/public_objects.hpp"
 #include "vg_core/public_zone.hpp"
 #include "vg_core/public_paved.hpp"
 #include "vg_core/public_views.hpp"
@@ -389,6 +390,7 @@ struct Pt {
   Eigen::Vector3d p;   // Site frame (z: the source's height, until shifted).
   double above = 0.0;  // Over the ground.
   std::uint8_t cls = 0;
+  bool first_of_many = false;  // Its pulse's first return of several.
 };
 
 constexpr std::uint8_t kGround = 2;
@@ -829,9 +831,12 @@ PublicLayers build_public_layers(const std::vector<LidarPoint>& lidar,
     Pt p;
     p.p = {xy.x(), xy.y(), static_cast<double>(l.z)};
     p.cls = l.classification;
+    p.first_of_many = l.returns > 1 && l.return_number < l.returns;
     pts.push_back(p);
   }
   out.points = pts.size();
+  out.density = static_cast<double>(pts.size()) / (4.0 * half * half);
+  out.low_objects = out.density >= config.low_min_density;
 
   // The ground: the mean of the ground returns in each cell, holes filled.
   HeightMap ground = empty_grid(half, config.cell_size);
@@ -889,10 +894,25 @@ PublicLayers build_public_layers(const std::vector<LidarPoint>& lidar,
 
   // Each return over min_height: a roof's (in or at a footprint), near a
   // building (left out of the canopy), or a tree's.
+  // With dense lidar, the returns under 3 m not at a building: for walls,
+  // fences and shrubs (find_low_objects).
   std::vector<std::vector<Eigen::Vector3d>> roof(fps.size());
   std::vector<std::size_t> canopy;  // Indices into pts.
+  std::vector<LowReturn> low;
   for (std::size_t i = 0; i < pts.size(); ++i) {
     const Pt& p = pts[i];
+    if (out.low_objects && p.above <= 3.0) {
+      bool at_building = false;
+      if (p.cls != kGround) {
+        const Eigen::Vector2d xy = p.p.head<2>();
+        for (std::size_t b = 0; b < fps.size() && !at_building; ++b) {
+          if (!fps[b].box.contains(xy)) continue;
+          at_building = inside(fps[b].ring, xy) ||
+                        edge_distance(fps[b].ring, xy) <= config.building_buffer;
+        }
+      }
+      if (!at_building) low.push_back({p.p.head<2>(), p.above, p.cls == kGround, p.first_of_many});
+    }
     if (p.cls == kGround || p.above <= config.min_height) continue;
     const Eigen::Vector2d xy = p.p.head<2>();
     bool near_building = false;
@@ -1068,6 +1088,7 @@ PublicLayers build_public_layers(const std::vector<LidarPoint>& lidar,
     }
   }
   const double cell_area = config.cell_size * config.cell_size;
+  std::vector<int> row_of(tops.size() + 1, 0);  // A top's label -> its tree's row (from 1).
   for (std::size_t t = 0; t < tops.size(); ++t) {
     const int id = static_cast<int>(t + 1);
     std::vector<double> above;
@@ -1114,6 +1135,20 @@ PublicLayers build_public_layers(const std::vector<LidarPoint>& lidar,
     tree.standalone = !cut && tree.radius <= config.standalone_max_radius && edge > 0 &&
                       static_cast<double>(open) / edge >= config.standalone_open_edge;
     out.trees.push_back(tree);
+    row_of[static_cast<std::size_t>(id)] = static_cast<int>(out.trees.size());
+  }
+  out.crowns = empty_grid(half, config.cell_size);
+  for (std::size_t i = 0; i < n; ++i) {
+    if (mask[i]) out.crowns.heights[i] = static_cast<float>(row_of[static_cast<std::size_t>(label[i])]);
+  }
+
+  // Walls, fences and shrubs.
+  if (out.low_objects) {
+    std::vector<std::vector<Eigen::Vector2d>> outlines;
+    for (const auto& b : out.buildings) outlines.push_back(b.outline);
+    LowObjects lo = find_low_objects(low, half, out.canopy_top, outlines, config);
+    out.walls = std::move(lo.walls);
+    out.shrubs = std::move(lo.shrubs);
   }
 
   const PublicBuilding* hb = out.house();
@@ -1129,7 +1164,21 @@ PublicLayers build_public_layers(const std::vector<LidarPoint>& lidar,
   std::size_t standalone = 0;
   for (const auto& t : out.trees) standalone += t.standalone ? 1 : 0;
   log << "\npublic data: " << out.trees.size() << " tree crowns, " << standalone
-      << " standing on their own" << std::endl;
+      << " standing on their own\npublic data: ";
+  if (out.low_objects) {
+    std::size_t fences = 0;
+    double wall_m = 0.0, fence_m = 0.0;
+    for (const auto& wl : out.walls) {
+      fences += wl.fence ? 1 : 0;
+      (wl.fence ? fence_m : wall_m) += wl.length();
+    }
+    log << out.walls.size() - fences << " walls (" << fmt(wall_m, 0) << " m), " << fences
+        << " fences (" << fmt(fence_m, 0) << " m), " << out.shrubs.size() << " shrubs";
+  } else {
+    log << "no walls, fences or shrubs: the lidar has " << fmt(out.density, 1)
+        << " returns a m2, under " << fmt(config.low_min_density, 1);
+  }
+  log << std::endl;
   return out;
 }
 
@@ -1506,6 +1555,7 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
   save_height_map(layers.canopy_top, dir / public_file::kCanopyTop);
   save_height_map(layers.canopy_base, dir / public_file::kCanopyBase);
   save_height_map(layers.canopy_through, dir / public_file::kCanopyThrough);
+  save_height_map(layers.crowns, dir / public_file::kCrowns);
 
   // Buildings, their roof planes, trees.
   {
@@ -1565,6 +1615,26 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
           << fmt(t.base, 2) << ',' << fmt(t.through, 3) << ',' << (t.standalone ? 1 : 0) << '\n';
     }
   }
+  {
+    std::ofstream out(dir / public_file::kWalls, std::ios::binary);
+    out << "wall,kind,x0,y0,x1,y1,length_m,height_m,first_share,returns\n";
+    for (std::size_t i = 0; i < layers.walls.size(); ++i) {
+      const auto& wl = layers.walls[i];
+      out << i + 1 << ',' << (wl.fence ? "fence" : "wall") << ',' << fmt(wl.a.x(), 2) << ','
+          << fmt(wl.a.y(), 2) << ',' << fmt(wl.b.x(), 2) << ',' << fmt(wl.b.y(), 2) << ','
+          << fmt(wl.length(), 2) << ',' << fmt(wl.height, 2) << ',' << fmt(wl.first_share, 3)
+          << ',' << wl.returns << '\n';
+    }
+  }
+  {
+    std::ofstream out(dir / public_file::kShrubs, std::ios::binary);
+    out << "shrub,x,y,radius_m,area_m2,height_m\n";
+    for (std::size_t i = 0; i < layers.shrubs.size(); ++i) {
+      const auto& sh = layers.shrubs[i];
+      out << i + 1 << ',' << fmt(sh.center.x(), 2) << ',' << fmt(sh.center.y(), 2) << ','
+          << fmt(sh.radius, 2) << ',' << fmt(sh.area, 2) << ',' << fmt(sh.height, 2) << '\n';
+    }
+  }
   save_glb(public_model(layers), dir / public_file::kModel);
 
   // How it was made.
@@ -1587,12 +1657,16 @@ PublicLayers seed_site(const std::filesystem::path& site_dir, const PublicSeedIn
         << ", \"min_tree_top_m\": " << json_num(config.min_tree_top)
         << ", \"min_crown_area_m2\": " << json_num(config.min_crown_area)
         << ", \"standalone_max_radius_m\": " << json_num(config.standalone_max_radius)
+        << ", \"low_min_density\": " << json_num(config.low_min_density)
         << ", \"seed\": " << config.seed << "},\n"
         << "  \"counts\": {\"returns\": " << layers.points
         << ", \"ground\": " << layers.ground_points << ", \"roof\": " << layers.roof_points
         << ", \"canopy\": " << layers.canopy_points
         << ", \"buildings\": " << layers.buildings.size() << ", \"trees\": " << layers.trees.size()
-        << ", \"standalone_trees\": " << standalone << "}\n}\n";
+        << ", \"standalone_trees\": " << standalone << ", \"walls\": " << layers.walls.size()
+        << ", \"shrubs\": " << layers.shrubs.size() << "},\n"
+        << "  \"density\": " << json_num(layers.density, 2)
+        << ", \"low_objects\": " << (layers.low_objects ? "true" : "false") << "\n}\n";
   }
   log << "seed: wrote " << (site_dir / site_file::kAnchor).string() << " and " << dir.string()
       << std::endl;

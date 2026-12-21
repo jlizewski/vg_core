@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 23
+#define VG_C_API_VERSION 24
 
 typedef int32_t vg_status;
 enum {
@@ -679,6 +679,19 @@ enum {
    * "--infrared" only: VG_ERROR_FAILED without. Since 19. */
   VG_PUBLIC_GRID_PAVED = 5
 };
+
+/* A seeded site's objects (include/vg_core/public_objects.hpp): the house
+ * and other buildings, the trees, and with lidar of at least 8 returns a m^2
+ * the walls, fences and shrubs, each in layers/public/world.json with its id
+ * ("object": building/<id>, tree/<n>, wall/<n>, shrub/<n>). The ones the
+ * user took out are listed in layers/objects/removed.json (docs/formats.md,
+ * "Removed objects"); the world shows the rest, and the sun leaves them out.
+ * vg_site_remove_objects sets that list to ids (count may be 0: none taken
+ * out; ids may be NULL then) and makes the sun layer again without them, as
+ * the seed made it (seconds to a minute). VG_ERROR_FAILED if the site wasn't
+ * seeded or a file can't be written. Since 24. */
+VG_API vg_status vg_site_remove_objects(const char* site_dir, const char* const* ids,
+                                        size_t count, vg_log_fn log, void* user_data);
 
 /* Reads a seeded site's public layers. VG_ERROR_FAILED if it wasn't seeded.
  * Strings and arrays below belong to the handle and live until it's freed. */

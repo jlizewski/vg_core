@@ -15,6 +15,7 @@
 #include "vg_core/config/jobs.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/io/public_views_io.hpp"
+#include "vg_core/public_objects.hpp"
 #include "vg_core/public_paved.hpp"
 
 using vg::c_api::guard;
@@ -45,6 +46,16 @@ vg_status vg_site_seed(const char* site_dir, double latitude, double longitude,
     const auto args = vg::c_api::strings(flags, flag_count, "flags");
     vg::c_api::Log out(log, user_data);
     vg::config::seed_site(site, latitude, longitude, lidar, footprints, args, out.stream());
+  });
+}
+
+vg_status vg_site_remove_objects(const char* site_dir, const char* const* ids, size_t count,
+                                 vg_log_fn log, void* user_data) {
+  return guard([&] {
+    const auto site = vg::c_api::path_of(site_dir, "site_dir");
+    const auto list = vg::c_api::strings(ids, count, "ids");
+    vg::c_api::Log out(log, user_data);
+    vg::set_removed_objects(site, list, out.stream());
   });
 }
 

@@ -13,6 +13,8 @@
 #include "vg_core/json.hpp"
 #include "vg_core/public_soil.hpp"
 #include "vg_core/public_frost.hpp"
+#include "vg_core/public_objects.hpp"
+#include "vg_core/public_world.hpp"
 #include "vg_core/public_zone.hpp"
 #include "vg_core/site.hpp"
 #include "vg_core/site_layers.hpp"
@@ -674,4 +676,199 @@ TEST(PublicData, SeedsTheSoilTheHardinessZoneAndTheFrostDatesAndSkipsWhatWontRea
   EXPECT_FALSE(fs::exists(pub / vg::public_file::kFrost));
   EXPECT_FALSE(fs::exists(pub / vg::public_file::kInput / vg::public_file::kInputFrost));
   EXPECT_NE(again.str().find("no station within 100 km"), std::string::npos) << again.str();
+}
+
+// ---- Objects: walls, fences and shrubs from dense lidar; taking objects out
+
+namespace {
+
+// Dense ground (16 returns a m^2) over a 40 m square, a solid wall 14 m
+// along x at y 5 (1.8 m), a chain-link fence 12 m along y at x -10 (its
+// returns a pulse's first of several, all heights), and a shrub 1.2 m in
+// radius at (8, -8).
+std::vector<vg::LowReturn> low_scene() {
+  std::vector<vg::LowReturn> r;
+  for (double y = -19.875; y < 20; y += 0.25) {
+    for (double x = -19.875; x < 20; x += 0.25) r.push_back({{x, y}, 0.0, true, false});
+  }
+  for (double x = -8; x <= 6; x += 0.1) {
+    r.push_back({{x, 4.95}, 1.8, false, false});
+    r.push_back({{x, 5.05}, 1.75, false, false});
+  }
+  int k = 0;
+  for (double y = -12; y <= 0; y += 0.15, ++k) {
+    r.push_back({{-10.0, y}, 0.4 + 0.1 * (k % 12), false, true});
+  }
+  for (double y = -1.2; y <= 1.2; y += 0.2) {
+    for (double x = -1.2; x <= 1.2; x += 0.2) {
+      const double d = std::hypot(x, y);
+      if (d <= 1.2) r.push_back({{8.0 + x, -8.0 + y}, 0.5 + 0.8 * (1.0 - d / 1.2), false, false});
+    }
+  }
+  return r;
+}
+
+}  // namespace
+
+TEST(PublicObjects, FindsAWallAFenceAndAShrub) {
+  const vg::PublicSeedConfig config;
+  const auto found = vg::find_low_objects(low_scene(), 20.0, vg::HeightMap{}, {}, config);
+  ASSERT_EQ(found.walls.size(), 2u);
+  const vg::PublicWall* wall = nullptr;
+  const vg::PublicWall* fence = nullptr;
+  for (const auto& w : found.walls) (w.fence ? fence : wall) = &w;
+  ASSERT_TRUE(wall && fence);
+  EXPECT_NEAR(wall->length(), 14.0, 1.0);
+  EXPECT_NEAR(wall->height, 1.8, 0.05);
+  EXPECT_NEAR(0.5 * (wall->a.y() + wall->b.y()), 5.0, 0.3);
+  EXPECT_LT(wall->first_share, 0.1);
+  EXPECT_NEAR(fence->length(), 12.0, 1.0);
+  EXPECT_NEAR(0.5 * (fence->a.x() + fence->b.x()), -10.0, 0.3);
+  EXPECT_GT(fence->first_share, 0.9);
+  ASSERT_EQ(found.shrubs.size(), 1u);
+  const auto& shrub = found.shrubs[0];
+  EXPECT_NEAR(shrub.center.x(), 8.0, 0.3);
+  EXPECT_NEAR(shrub.center.y(), -8.0, 0.3);
+  EXPECT_NEAR(shrub.area, kPi * 1.2 * 1.2, 2.0);
+  EXPECT_GT(shrub.height, 1.0);
+  EXPECT_LT(shrub.height, 1.35);
+}
+
+// Walls and fences run with the lots: with every building turned 30 degrees,
+// lines along x and y aren't walls (they'd be clutter in line by chance);
+// the shrub still is.
+TEST(PublicObjects, KeepsOnlyLinesRunningWithTheLots) {
+  const vg::PublicSeedConfig config;
+  std::vector<Eigen::Vector2d> turned;
+  const double a = 30.0 * kPi / 180.0;
+  for (const auto& c : {Eigen::Vector2d(-4, -3), Eigen::Vector2d(4, -3), Eigen::Vector2d(4, 3),
+                        Eigen::Vector2d(-4, 3)}) {
+    turned.emplace_back(14.0 + c.x() * std::cos(a) - c.y() * std::sin(a),
+                        14.0 + c.x() * std::sin(a) + c.y() * std::cos(a));
+  }
+  const auto found = vg::find_low_objects(low_scene(), 20.0, vg::HeightMap{}, {turned}, config);
+  EXPECT_TRUE(found.walls.empty());
+  EXPECT_EQ(found.shrubs.size(), 1u);
+}
+
+TEST(PublicObjects, SparseLidarHasNoWallsButEveryCrownKnowsItsTree) {
+  const auto site = seeded("objects_sparse");
+  const auto layers = vg::load_public_layers(site);
+  EXPECT_TRUE(layers.walls.empty());
+  EXPECT_TRUE(layers.shrubs.empty());
+  const auto pub = site / vg::site_file::kPublic;
+  for (const char* f : {vg::public_file::kWalls, vg::public_file::kShrubs, vg::public_file::kCrowns}) {
+    EXPECT_TRUE(fs::is_regular_file(pub / f)) << f;
+  }
+  ASSERT_EQ(layers.crowns.width, layers.canopy_top.width);
+  const auto& c = layers.crowns;
+  const int cx = static_cast<int>(std::floor((12.0 - c.origin.x()) / c.cell_size));
+  const int cy = static_cast<int>(std::floor((10.0 - c.origin.y()) / c.cell_size));
+  EXPECT_EQ(c.at(cx, cy), 1.0f);
+  EXPECT_TRUE(std::isnan(c.at(0, 0)));
+}
+
+TEST(PublicObjects, RemovedObjectsRoundTrip) {
+  const auto dir = temp_dir("objects_removed");
+  EXPECT_TRUE(vg::load_removed_objects(dir).empty());
+  vg::save_removed_objects(dir, {"tree/2", "wall/1", "tree/2", "building/42"});
+  const auto ids = vg::load_removed_objects(dir);
+  EXPECT_EQ(ids, (std::vector<std::string>{"building/42", "tree/2", "wall/1"}));
+  vg::save_removed_objects(dir, {});
+  EXPECT_TRUE(vg::load_removed_objects(dir).empty());
+}
+
+// Dense lidar: the scene with the ground four times as dense and a wall
+// along y at x -15, west of the anchor. The wall is found, every object is
+// in the world with its id, and taking objects out takes their shade along.
+TEST(PublicObjects, TakingObjectsOutTakesTheirShadeAlong) {
+  Scene s = scene();
+  std::vector<vg::LidarPoint> lidar = s.lidar;
+  for (double y = -30; y < 30; y += 0.5) {
+    for (double x = -30; x < 30; x += 0.5) {
+      if (x > -5.5 && x < 5.5 && y > -12.5 && y < -3.5) continue;
+      for (const auto& d : {Eigen::Vector2d(0.25, 0), Eigen::Vector2d(0, 0.25),
+                            Eigen::Vector2d(0.25, 0.25)}) {
+        lidar.push_back(at(x + d.x(), y + d.y(), ground_z(x + d.x()), 2));
+      }
+    }
+  }
+  for (double y = -5; y <= 10; y += 0.1) {
+    lidar.push_back(at(-15.0, y, ground_z(-15.0) + 1.8, 1));
+    lidar.push_back(at(-14.9, y, ground_z(-14.9) + 1.75, 1));
+  }
+  const auto site = seeded("objects_dense", &lidar);
+  auto layers = vg::load_public_layers(site);
+  ASSERT_EQ(layers.walls.size(), 1u);
+  EXPECT_FALSE(layers.walls[0].fence);
+  EXPECT_NEAR(layers.walls[0].length(), 15.0, 1.0);
+  ASSERT_EQ(layers.trees.size(), 1u);
+
+  vg::save_public_world(site.parent_path(), vg::build_public_world(layers, {}));
+  std::ifstream in(site.parent_path() / vg::public_file::kWorld);
+  std::stringstream text;
+  text << in.rdbuf();
+  const auto world = vg::JsonValue::parse(text.str());
+  EXPECT_EQ(world.find("buildings")->as_array()[0].string_or("object", ""), "building/42");
+  EXPECT_EQ(world.find("trees")->as_array()[0].string_or("object", ""), "tree/1");
+  ASSERT_EQ(world.find("walls")->as_array().size(), 1u);
+  EXPECT_EQ(world.find("walls")->as_array()[0].string_or("object", ""), "wall/1");
+  EXPECT_EQ(world.find("walls")->as_array()[0].string_or("kind", ""), "wall");
+
+  // Low sun from the west, 1 m east of the wall: in its shade. Straight up
+  // under the tree: the crown. In the house: a building.
+  const double e = 20.0 * kPi / 180.0;
+  const Eigen::Vector3d west(-std::cos(e), 0.0, std::sin(e));
+  const Eigen::Vector3d up = Eigen::Vector3d::UnitZ();
+  {
+    const vg::PublicScene scene(layers);
+    EXPECT_DOUBLE_EQ(scene.light({-14.0, 2.0, 0.1}, west)[0], 0.0);
+    EXPECT_DOUBLE_EQ(scene.light({12.0, 10.0, 0.1}, up)[1], 0.0);
+    EXPECT_TRUE(scene.in_building(0.0, -8.0));
+  }
+  EXPECT_EQ(vg::remove_objects(layers, {"wall/1", "tree/1", "building/42", "shrub/9"}), 3u);
+  EXPECT_TRUE(layers.walls.empty());
+  EXPECT_TRUE(layers.trees.empty());
+  EXPECT_TRUE(layers.buildings.empty());
+  {
+    const vg::PublicScene scene(layers);
+    EXPECT_DOUBLE_EQ(scene.light({-14.0, 2.0, 0.1}, west)[0], 1.0);
+    EXPECT_DOUBLE_EQ(scene.light({12.0, 10.0, 0.1}, up)[1], 1.0);
+    EXPECT_FALSE(scene.in_building(0.0, -8.0));
+  }
+
+  // Through the site: the list saved, the sun made again without them.
+  std::ostringstream log;
+  vg::make_public_sun_layer(site, vg::PublicSunConfig{}, log);
+  const auto before = vg::load_height_map(site / "layers" / "sun" / "hours_year.asc");
+  vg::set_removed_objects(site, {"tree/1"}, log);
+  EXPECT_EQ(vg::load_removed_objects(site), std::vector<std::string>{"tree/1"});
+  const auto after = vg::load_height_map(site / "layers" / "sun" / "hours_year.asc");
+  ASSERT_EQ(before.heights.size(), after.heights.size());
+  double gained = 0.0;
+  for (std::size_t i = 0; i < before.heights.size(); ++i) {
+    if (std::isnan(before.heights[i]) || std::isnan(after.heights[i])) continue;
+    EXPECT_GE(after.heights[i] + 1e-3, before.heights[i]);
+    gained += after.heights[i] - before.heights[i];
+  }
+  EXPECT_GT(gained, 100.0);
+  std::ifstream info(site / "layers" / "sun" / "layer.json");
+  std::stringstream info_text;
+  info_text << info.rdbuf();
+  EXPECT_EQ(vg::JsonValue::parse(info_text.str()).number_or("objects_removed", -1.0), 1.0);
+  EXPECT_THROW(vg::set_removed_objects(site.parent_path(), {}, log), std::runtime_error);
+}
+
+// A site seeded before the crowns grid: a tree taken out takes the canopy
+// within its radius along.
+TEST(PublicObjects, ATreeTakenOutOfAnOlderSiteTakesItsCanopyAlong) {
+  const auto site = seeded("objects_old");
+  fs::remove(site / vg::site_file::kPublic / vg::public_file::kCrowns);
+  auto layers = vg::load_public_layers(site);
+  ASSERT_EQ(layers.crowns.width, 0);
+  ASSERT_EQ(layers.trees.size(), 1u);
+  const Eigen::Vector3d up = Eigen::Vector3d::UnitZ();
+  EXPECT_DOUBLE_EQ(vg::PublicScene(layers).light({12.0, 10.0, 0.1}, up)[1], 0.0);
+  EXPECT_EQ(vg::remove_objects(layers, {"tree/1"}), 1u);
+  EXPECT_DOUBLE_EQ(vg::PublicScene(layers).light({12.0, 10.0, 0.1}, up)[1], 1.0);
 }

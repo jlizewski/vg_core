@@ -75,6 +75,7 @@ add_library(vg_core
   src/public_soil.cpp
   src/public_world.cpp
   src/public_zone.cpp
+  src/public_objects.cpp
   src/public_paved.cpp
   src/public_sun.cpp
   src/public_views.cpp

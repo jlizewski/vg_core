@@ -1408,6 +1408,27 @@ TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {
   EXPECT_STREQ(imagery.lidar_bare, "");
   vg_public_layers_free(layers);
 
+  // Taking objects out: the list kept, the sun made again; back in with none.
+  const char* gone[] = {"tree/1"};
+  ASSERT_EQ(vg_site_remove_objects(utf8(site).c_str(), gone, 1, nullptr, nullptr), VG_OK)
+      << vg_last_error();
+  auto read = [](const std::filesystem::path& f) {
+    std::ifstream in(f);
+    std::stringstream text;
+    text << in.rdbuf();
+    return text.str();
+  };
+  EXPECT_NE(read(site / "layers" / "objects" / "removed.json").find("\"tree/1\""),
+            std::string::npos);
+  const std::string sun_text = read(site / "layers" / "sun" / "layer.json");
+  EXPECT_NE(sun_text.find("\"objects_removed\": 1"), std::string::npos);
+  EXPECT_NE(sun_text.find("\"sample_radius_m\": 15"), std::string::npos);
+  EXPECT_EQ(vg_site_remove_objects(utf8(site).c_str(), nullptr, 0, nullptr, nullptr), VG_OK)
+      << vg_last_error();
+  EXPECT_EQ(vg_site_remove_objects(utf8(dir.path() / "not_seeded").c_str(), nullptr, 0, nullptr,
+                                   nullptr),
+            VG_ERROR_FAILED);
+
   // With a boundary drawn over an image: the site's boundary, the image kept.
   std::ofstream(dir.path() / "naip.jpg", std::ios::binary) << "jpeg bytes";
   const std::string corners =
