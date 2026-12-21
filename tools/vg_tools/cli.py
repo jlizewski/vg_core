@@ -20,6 +20,8 @@ Run from anywhere inside the repository, e.g.:
     vg reloc eval truth.csv walks/ out/ --recordings DIR   # how relocalization would do
     vg reloc report out/ truth.csv walks/ [--rules]        # its results, judged where you stood
     vg dashboard --recordings DIR --sites DIR   # browser dashboard: replays, sites, maps
+    vg phone status                        # what the app has made that isn't pulled yet
+    vg phone pull [--site yard11]          # pull only that into vg_sites/phone, by site and kind
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ CPP_SUFFIXES = {".h", ".hpp", ".cpp", ".cc"}
 # Commands implemented here; a C++ app can't take one of these names.
 BUILTINS = (
     "configure", "build", "test", "format", "schemas", "heatmap", "preview", "labels", "models",
-    "path", "dashboard",
+    "path", "dashboard", "phone",
 )
 
 
@@ -227,6 +229,35 @@ def cmd_path_stats(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def phone_dest(args: argparse.Namespace, root: Path) -> Path:
+    """--dest, or vg_sites/phone beside vg_core in the workspace."""
+    return (args.dest or root.parent / "vg_sites" / "phone").resolve()
+
+
+def cmd_phone(args: argparse.Namespace, root: Path) -> int:
+    from vg_tools import phone
+
+    dest = phone_dest(args, root)
+    try:
+        files, now = phone.list_phone()
+    except (RuntimeError, OSError, ValueError) as e:
+        print(f"vg: {e} (is the phone plugged in, with USB debugging on?)", file=sys.stderr)
+        return 1
+    pulled = phone.load_pulled(dest)
+    plan = phone.plan_pull(files, dest, pulled, now, sites=args.site or ())
+    print(f"phone -> {dest}")
+    print(phone.describe(plan))
+    if args.phone_command == "status" or not plan.to_pull:
+        return 0
+    dest.mkdir(parents=True, exist_ok=True)
+    problems = phone.pull(plan, dest, pulled)
+    problems += phone.check_runs(dest, args.site or ())
+    for p in problems:
+        print(f"vg: {p}", file=sys.stderr)
+    print("done" if not problems else f"{len(problems)} problem(s)")
+    return 1 if problems else 0
+
+
 def cmd_dashboard(args: argparse.Namespace, root: Path) -> int:
     from vg_tools import dashboard
 
@@ -367,6 +398,21 @@ def build_parser(root: Path | None = None) -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
     p.add_argument("--no-browser", action="store_true", help="don't open a browser")
     p.set_defaults(func=cmd_dashboard)
+
+    phone_parser = sub.add_parser(
+        "phone", help="the app's data on the phone (adb): recordings, site layers, logs"
+    )
+    phone_sub = phone_parser.add_subparsers(dest="phone_command", required=True)
+    for name, help_text in (
+        ("status", "what's on the phone that hasn't been pulled, by site and kind"),
+        ("pull", "pull only what's new or changed into vg_sites/phone/sites/<site>/<kind>/"),
+    ):
+        p = phone_sub.add_parser(name, help=help_text)
+        p.add_argument("--site", action="append",
+                       help="only this site (repeat for more; default: all, and the logs)")
+        p.add_argument("--dest", type=Path,
+                       help="where (default: vg_sites/phone in the workspace)")
+        p.set_defaults(func=cmd_phone)
 
     path_parser = sub.add_parser("path", help="the walk in a map package")
     path_sub = path_parser.add_subparsers(dest="path_command", required=True)
