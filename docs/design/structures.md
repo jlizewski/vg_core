@@ -358,7 +358,7 @@ nearest known):
 
 Jacob recorded three free walks along yard7's house (13.6, 21.9 and 3.3 m,
 one AR session, placed in yard7 by its landmark), and measured by tape
-(`vg_sites/free-walks-12-11/tape.md`): eaves 4.27 m, ridge 5.49 m, the
+(`vg_sites/archive/free-walks-12-11/tape.md`): eaves 4.27 m, ridge 5.49 m, the
 deck's floor 1.7-1.8 m and its railing about 3.05 m, a chain-link fence
 1.22 m. What that showed, and what's built:
 

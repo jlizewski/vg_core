@@ -7,7 +7,7 @@
 //                 [--input package|live] [--cache DIR] [--free-space W]
 //                 [--tap-sim M | --tap-wrong M] [--tap-radius R]
 //
-// truth.csv is a truth set (vg_sites/reloc/truth.csv): per walk, its
+// truth.csv is a truth set (vg_sites/archive/reloc/truth.csv): per walk, its
 // placement in one site frame. For each day, a site of the other days' walks
 // is written (at their true placements) to out_dir/sites/<day>; each walk of
 // the day left out is then played as a walk that starts there, from N

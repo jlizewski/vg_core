@@ -61,7 +61,7 @@ What we have to build on:
 - **The overlay** (2.6) to confirm a placement, and `refine_alignment()` to
   correct it with the first step (5.6).
 - **Recordings** from 10-09 to 12-07 with camera images and the truth set's
-  placements (`vg_sites/reloc/`): enough to measure all of this offline.
+  placements (`vg_sites/archive/reloc/`): enough to measure all of this offline.
 
 ## How it's done elsewhere
 
