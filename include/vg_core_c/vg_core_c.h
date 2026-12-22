@@ -1203,7 +1203,7 @@ typedef struct vg_wall_path_config {
   double distance_tolerance; /* too close / too far beyond this of the standoff (m); 1 */
   double lookahead;          /* the path ahead (m); 3 */
   double target_ahead;       /* the camera's spot: by the path this far ahead (m); 1.5 */
-  double target_height;      /* ... this high on the wall (m); 1.2 */
+  double target_height;      /* ... this high above the walker's ground (m); 1 */
   double max_turn_rate_deg;  /* the camera turning faster (degrees a second); 30 */
   double max_facing_off_deg; /* the camera further off the wall and its spot (degrees); 35 */
   double min_top;            /* a wall is seen at least this high (m); 1.9 */

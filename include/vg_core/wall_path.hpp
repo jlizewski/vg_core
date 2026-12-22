@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -57,7 +58,16 @@ struct WallPathConfig {
   double gain = 0.6;          // Pull toward the standoff, per metre off.
   double smooth = 0.6;        // The nearest wall point: the mean of wall cells this near it.
   double target_ahead = 1.5;  // The camera's spot: the wall by the path this far ahead.
-  double target_height = 1.2;
+  // ... this high above the ground under the walker (better seen than the
+  // ground by the wall, which picks up beds, steps and slope). From 2 m out
+  // with the phone at 1.4 m, aiming here frames the ground at the wall's foot
+  // and the wall up to about 2 m (min_top).
+  double target_height = 1.0;
+  // The spot follows its target with this time constant (s), so it glides
+  // rather than hops from cell to cell; it jumps only when the target moves
+  // further than target_snap (m), as round a corner.
+  double target_smoothing = 0.5;
+  double target_snap = 2.5;
   double side_after = 1.0;  // Metres walked along a wall before the side is fixed.
   // Cues.
   double max_turn_rate_deg = 30.0;   // Per second.
@@ -160,6 +170,9 @@ class WallPath {
   // heading, on the house's side of it (normal: from the wall, outward).
   bool open_past(const Eigen::Vector2d& wall_end, const Eigen::Vector2d& heading,
                  const Eigen::Vector2d& normal) const;
+  // The way the wall seen near wall_end runs, pointing past that end (the
+  // wall cells within 1.5 m, their main direction); nullopt with too few.
+  std::optional<Eigen::Vector2d> past_end(const Eigen::Vector2d& wall_end) const;
   // The nearest wall to x on the house's side of heading (side 0: any).
   Nearest nearest(const Eigen::Vector2d& x, const Eigen::Vector2d& heading, int side) const;
 
@@ -174,6 +187,9 @@ class WallPath {
   double piece_walked_ = 0.0;  // Since the last jump.
   std::vector<Eigen::Vector3d> previous_walls_;
   std::vector<Eigen::Vector3d> previous_trail_;
+  bool spot_valid_ = false;  // The smoothed spot.
+  Eigen::Vector3d spot_ = Eigen::Vector3d::Zero();
+  double spot_time_ = 0.0;
   double along_ = 0.0;  // Walked along a wall with the provisional side.
   int provisional_ = 0;
   std::int64_t first_time_ = 0;

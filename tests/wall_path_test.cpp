@@ -116,9 +116,34 @@ TEST(AWallPath, FollowsAStraightWallAtTheStandoff) {
   EXPECT_GT(s.path.back().x(), 8.0);
   // The camera's spot: on the wall, ahead of the walker.
   EXPECT_NEAR(s.target.y(), 0.0, 0.3);
-  EXPECT_GT(s.target.x(), 6.5);
-  EXPECT_NEAR(s.target.z(), 1.2, 0.2);
+  EXPECT_GT(s.target.x(), 6.3);         // 1.5 m ahead, less the smoothing's lag at 1 m/s.
+  EXPECT_NEAR(s.target.z(), 1.0, 0.1);  // Above the ground under the walker.
   EXPECT_FALSE(s.loop_closed);
+}
+
+TEST(AWallPath, TheSpotGlidesRatherThanHops) {
+  Walker w;
+  w.walk({1.0, -2.0}, {2.0, -2.0}, kPi / 2);
+  Eigen::Vector3d last = w.path.state().target;
+  double largest = 0.0;
+  for (int i = 1; i <= 40; ++i) {
+    const auto& s = w.walk({2.0 + 0.1 * (i - 1), -2.0}, {2.0 + 0.1 * i, -2.0}, kPi / 2);
+    largest = std::max(largest, (s.target - last).norm());
+    last = s.target;
+  }
+  // Walking 0.1 m a frame: the spot moves about that, never a cell's hop more.
+  EXPECT_LT(largest, 0.16);
+}
+
+TEST(AWallPath, CarriesOnAlongAnUnseenWallNotTowardIt) {
+  Walker w;
+  w.walk({1.0, -2.0}, {5.5, -2.0}, kPi / 2);
+  // Then on past what the camera saw of the wall, drifting toward it, the
+  // camera looking away along the walk (it sees no more of the wall).
+  const auto& s = w.walk({5.5, -2.0}, {7.5, -1.2}, kPi);
+  ASSERT_GE(s.path.size(), 8u);
+  for (const auto& p : s.path) EXPECT_LT(p.y(), -0.8) << p.transpose();
+  EXPECT_GT(s.path.back().x(), 9.5);
 }
 
 TEST(AWallPath, RoundsAnOutsideCorner) {
