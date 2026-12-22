@@ -1,5 +1,6 @@
 #include "vg_core/wall_path.hpp"
 
+#include <Eigen/Eigenvalues>
 #include <algorithm>
 #include <cmath>
 
@@ -86,6 +87,27 @@ bool WallPath::open_past(const Eigen::Vector2d& wall_end, const Eigen::Vector2d&
   return false;
 }
 
+std::optional<Eigen::Vector2d> WallPath::past_end(const Eigen::Vector2d& wall_end) const {
+  Eigen::Vector2d sum = Eigen::Vector2d::Zero();
+  int n = 0;
+  for (const Eigen::Vector2d& c : wall_points_) {
+    if ((c - wall_end).norm() <= 1.5) {
+      sum += c;
+      ++n;
+    }
+  }
+  if (n < 3) return std::nullopt;
+  const Eigen::Vector2d mean = sum / n;
+  Eigen::Matrix2d cov = Eigen::Matrix2d::Zero();
+  for (const Eigen::Vector2d& c : wall_points_) {
+    if ((c - wall_end).norm() <= 1.5) cov += (c - mean) * (c - mean).transpose();
+  }
+  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix2d> eig(cov);
+  Eigen::Vector2d dir = eig.eigenvectors().col(1);  // The larger eigenvalue's.
+  if (dir.dot(wall_end - mean) < 0.0) dir = -dir;
+  return dir.normalized();
+}
+
 WallPath::Nearest WallPath::nearest(const Eigen::Vector2d& x, const Eigen::Vector2d& heading,
                                     int side) const {
   Nearest out;
@@ -139,6 +161,7 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
     const double dt = std::max(s.time - history_.back().time, 1e-3);
     if (step > config_.jump_distance && step / dt > config_.jump_speed) {
       previous_walls_ = walls();
+      spot_valid_ = false;
       previous_trail_ = std::move(trail_);
       cells_.clear();
       open_.clear();
@@ -285,13 +308,20 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
       Eigen::Vector2d heading = moving ? travel : Eigen::Vector2d::Zero();
       s.path.push_back(s.position);
       const int steps = static_cast<int>(std::ceil(config_.lookahead / config_.step));
+      std::optional<Eigen::Vector2d> carry;  // Along an unseen wall: its way.
       for (int i = 0; i < steps; ++i) {
         const Nearest n = nearest(x, heading, side);
         if (!n.found || n.distance > config_.reach) break;
         // Past the end of the wall seen so far, with no ground seen beyond
-        // it: the wall's unseen, not ended. Carry on.
+        // it: the wall's unseen, not ended. Carry on along it (the way it
+        // runs, not the way the walker happens to be going).
         if (heading.norm() > 0.5 && (n.point - x).dot(heading) < -0.05 &&
             !open_past(n.point, heading, n.normal)) {
+          if (!carry) {
+            carry = past_end(n.point);
+            if (!carry) carry = heading;
+            heading = *carry;
+          }
           x += config_.step * heading;
           s.path.emplace_back(x.x(), x.y(), ground_at(x, walker_ground));
           continue;
@@ -313,11 +343,22 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
       const Nearest n = nearest(from, Eigen::Vector2d::Zero(), 0);
       if (n.found) spot = n.point;
     }
-    s.target =
-        Eigen::Vector3d(spot.x(), spot.y(), ground_at(spot, walker_ground) + config_.target_height);
+    const Eigen::Vector3d target(spot.x(), spot.y(), walker_ground + config_.target_height);
+    if (!spot_valid_ || (target - spot_).norm() > config_.target_snap) {
+      spot_ = target;
+    } else {
+      const double dt = std::max(0.0, s.time - spot_time_);
+      const double a =
+          config_.target_smoothing > 0.0 ? 1.0 - std::exp(-dt / config_.target_smoothing) : 1.0;
+      spot_ += a * (target - spot_);
+    }
+    spot_valid_ = true;
+    spot_time_ = s.time;
+    s.target = spot_;
     // Facing the wall beside you is fine too: close to it, the spot ahead is
     // well off to the side.
-    s.facing_deg = std::min(angle_deg(forward, spot - xy), angle_deg(forward, wall.point - xy));
+    s.facing_deg =
+        std::min(angle_deg(forward, s.target.head<2>() - xy), angle_deg(forward, wall.point - xy));
   }
 
   if (!s.wall) {

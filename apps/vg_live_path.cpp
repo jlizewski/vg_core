@@ -283,7 +283,7 @@ int main(int argc, char** argv) {
     vg::WallPath path(config);
     std::ofstream csv(out / "path.csv");
     csv << "t,x,y,z,wall,wall_distance,facing_deg,travel_facing_deg,turn_rate_deg,speed,side,cue,"
-           "walked,loop_closed,loop_gap,path_points,wall_cells,jumps\n";
+           "walked,loop_closed,loop_gap,path_points,wall_cells,jumps,target_x,target_y,target_z\n";
     Eigen::Isometry3d body_from_camera = Eigen::Isometry3d::Identity();
     std::optional<vg::CameraIntrinsics> intrinsics;
     std::optional<vg::PoseStamped> pose;
@@ -326,7 +326,7 @@ int main(int argc, char** argv) {
             << s.travel_facing_deg << ',' << s.turn_rate_deg << ',' << s.speed << ',' << s.side
             << ',' << vg::wall_cue_name(s.cue) << ',' << s.walked << ',' << (s.loop_closed ? 1 : 0)
             << ',' << s.loop_gap << ',' << s.path.size() << ',' << s.wall_cells << ',' << s.jumps
-            << '\n';
+            << ',' << s.target.x() << ',' << s.target.y() << ',' << s.target.z() << '\n';
         if (s.time - last_plan >= 2.0 && s.path.size() > 1) {
           plan_paths.push_back(s.path);
           last_plan = s.time;

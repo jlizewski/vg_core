@@ -1137,7 +1137,7 @@ TEST(CApi, GuidesAWallWalkAcrossATrackerJump) {
   EXPECT_NEAR(state.position[0], 6.0 + 5.0, 0.05);
   EXPECT_NEAR(state.position[1], -2.0, 0.05);
   EXPECT_NEAR(state.target[1], 0.0, 0.3);
-  EXPECT_NEAR(state.target[2], 1.2, 0.2);
+  EXPECT_NEAR(state.target[2], 1.0, 0.1);
   const double* xyz = nullptr;
   std::size_t count = 0;
   ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_WALLS, &xyz, &count), VG_OK);
