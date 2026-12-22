@@ -305,6 +305,24 @@ separate the eave from the position. Still to do:
 - a session with no corner (a walk overlapping a placed session's map);
 - `placement.json` in `layers/public/`.
 
+### Guiding the corner walk (2026-12-22)
+
+The placement needs a wall walk that sees the house's walls in depth: from a
+few metres, square on, walking sideways along them. That's also the motion
+ARCore tracks best (yard11: the walks jumped 0-1 times, the stations 5-9).
+[wall_path.hpp](../../include/vg_core/wall_path.hpp) guides it live, in the
+AR session's own world, from the walls its depth has seen so far:
+- the next 3 m of ground path, 2 m from the wall, round corners;
+- a spot on the wall for the camera;
+- one cue at a time;
+- the trail, and whether it has closed a loop round the house.
+
+`vg live path` replays it over a recording, drawing the path, spot and cues
+on the camera images (experiment 24, vg_ws/reports). The phone should give
+it poses through `PoseJumpFilter` (pose_jumps.hpp). The next steps are a C
+API, then the path and spot over the camera with a top-down inset in the
+Record tool's wall-walk step.
+
 ### D2, built (2026-12-17)
 
 The sun over a seeded site ([pipeline/sun-and-sky.md](../pipeline/sun-and-sky.md#over-a-seeded-site-day-zero)):

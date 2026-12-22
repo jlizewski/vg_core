@@ -98,6 +98,7 @@ add_library(vg_core
   src/surface_mesh.cpp
   src/terrain.cpp
   src/tsdf_volume.cpp
+  src/wall_path.cpp
   src/voxel_cleanup.cpp
   src/voxel_map_io.cpp
   src/volume_io.cpp
@@ -261,7 +262,7 @@ if(VG_CORE_BUILD_IO)
       endif()
       add_executable(${app} ${source})
       target_link_libraries(${app} PRIVATE vg_core_config)
-      if(app STREQUAL "vg_site_overlay")
+      if(app STREQUAL "vg_site_overlay" OR app STREQUAL "vg_live_path")
         target_link_libraries(${app} PRIVATE vg_stb)  # Writes JPEGs.
       endif()
       if(app STREQUAL "vg_landmark")
