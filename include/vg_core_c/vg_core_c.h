@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 24
+#define VG_C_API_VERSION 25
 
 typedef int32_t vg_status;
 enum {
@@ -1259,6 +1259,51 @@ VG_API vg_status vg_site_place_tracking_frame(const char* site_dir, const char* 
 VG_API vg_status vg_site_tracking_frame_placement(const char* site_dir,
                                                   const char* tracking_frame,
                                                   vg_site_placement* out);
+/* A face of the house's footprint and the walls a walk ran along it
+ * (vg_site_place_public). */
+typedef struct vg_house_face {
+  double from_x, from_y, to_x, to_y; /* the face, in the site frame (m) */
+  int32_t walls;                     /* wall voxels along it */
+  double seen;                       /* the length of it they cover (m) */
+  double inside;                     /* their median depth inside the footprint (m); NaN: too few */
+} vg_house_face;
+
+typedef struct vg_public_placement {
+  /* Placed: the walk saw a corner of the house and the fit took. Else
+   * problem says why (the faces still say what it saw). */
+  int32_t placed;
+  char problem[160];
+  vg_site_placement placement; /* the AR session's, when placed */
+  double eave;                 /* walls stand this far inside the footprint (m) */
+  double score;                /* lower is better */
+  double moved_deg, moved_m;   /* from the walk's GPS placement, at the house */
+  /* Two faces seen at least 45 degrees apart; two facing opposite ways (the
+   * eave measured, not assumed: without, the placement can be off along the
+   * corner's diagonal by the eave's error). */
+  int32_t corner, opposite_faces;
+  int32_t ground_points, wall_points; /* evidence used */
+  /* The best fit more than 3 degrees or 1 m away: its score (NaN if none). */
+  double rival_score, rival_deg, rival_m;
+  /* The house's faces, in outline order. Valid until the next
+   * vg_site_place_public call on this thread. */
+  const vg_house_face* faces;
+  size_t face_count;
+} vg_public_placement;
+
+/* vg site place: the AR session of a walk (a map package with labels, from
+ * vg_replay) placed in a site seeded from public data, against the lidar's
+ * ground and the house's footprint, from its GPS
+ * (include/vg_core/public_placement.hpp). The walk has to have seen a corner
+ * of the house (a wall walk round it); opposite faces make it surer. With
+ * keep and placed, the placement is kept for the session (as
+ * vg_site_place_tracking_frame) and vg_site_add then puts the session's walks
+ * there; else nothing is written (show it over the camera first with
+ * vg_site_overlay_open_placed, then keep it). Not being placed is VG_OK with
+ * placed 0. VG_ERROR_FAILED if the site wasn't seeded, the package can't be
+ * read, has no labels or no tracking frame. Seconds: call it off the UI
+ * thread. Since 25. */
+VG_API vg_status vg_site_place_public(const char* site_dir, const char* package_dir, int32_t keep,
+                                      vg_public_placement* out, vg_log_fn log, void* user_data);
 /* The site's overlay placed by a candidate, to confirm it over the camera
  * (as vg_site_overlay_open, which places it by a tracking frame). */
 VG_API vg_status vg_site_overlay_open_placed(const char* site_dir,
