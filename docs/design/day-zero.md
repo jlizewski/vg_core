@@ -313,7 +313,9 @@ ARCore tracks best (yard11: the walks jumped 0-1 times, the stations 5-9).
 [wall_path.hpp](../../include/vg_core/wall_path.hpp) guides it live, in the
 AR session's own world, from the walls its depth has seen so far:
 - the next 3 m of ground path, 2 m from the wall, round corners;
-- a spot on the wall for the camera;
+- a spot on the wall for the camera, 1.5 m ahead, leading on past the end
+  of the wall seen so far (where it would otherwise hold, and the camera aimed
+  at it would see nothing new);
 - one cue at a time;
 - the trail, and whether it has closed a loop round the house.
 
@@ -321,8 +323,23 @@ AR session's own world, from the walls its depth has seen so far:
 on the camera images (experiment 24, vg_ws/reports). The phone should give
 it poses through `PoseJumpFilter` (pose_jumps.hpp). The C API
 (`vg_wall_path_*`, version 26) does that itself, and gives the points back in
-the tracker's current world. Next: the path and spot over the camera with a
-top-down inset in the Record tool's wall-walk step.
+the tracker's current world. The Record tool's wall-walk step shows them
+over the camera, with a top-down inset.
+
+The first guided walks (yard11, 12-22) lost the wall for minutes at a time,
+from three things the replays showed:
+- the labeller calls a concrete-block footing (and window ledges) ground;
+  taken as ground, it lifted the ground at the wall by up to 0.5 m and cut
+  the wall's height under the 1.9 m it takes to be wall. Ground-labelled
+  depth more than 0.6 m over the walker's feet, or on a surface steeper than
+  45 degrees, is now structure, and a ground cell's level is its heights'
+  20th percentile, not their mean;
+- from 1.5 m, aimed at the spot, the camera sees only about 1.8 m up the
+  wall; structure running out of the top of the view counts from 1.5 m;
+- the spot held at the end of the wall seen so far, and stepping back to
+  look again lost the wall altogether (its side was judged from the way the
+  walker was going). The house is now toward the wall last seen beside the
+  walker.
 
 ### D2, built (2026-12-17)
 

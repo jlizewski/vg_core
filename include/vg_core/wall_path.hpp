@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
+#include <map>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -48,8 +49,21 @@ struct WallPathConfig {
   // And seen this high: walls are tall; beds, bins, tables, air conditioners
   // and cars (all structure to the labeller) are not.
   double min_top = 1.9;
+  // Or seen this high and running on out of the top of the view: from 1.5 m
+  // away, aiming at the spot, the camera sees only about 1.8 m up a wall
+  // (0: off).
+  double min_cut_top = 1.5;
   // Ground under the walker when depth hasn't seen any there yet.
   double phone_height = 1.4;
+  // Ground-labelled depth this far over the walker's feet is structure: the
+  // labeller calls a house's concrete-block footing and window ledges ground,
+  // and taking them as ground lifts the ground at the wall to sill height.
+  double max_ground_rise = 0.6;
+  // And so is ground-labelled depth on a steep surface: the cosine of its tilt
+  // must be at least this (0.7: within about 45 degrees of level).
+  double min_ground_level = 0.7;
+  // A 1 m ground cell's level: this quantile of the ground heights in it.
+  double ground_quantile = 0.2;
   // The path.
   double standoff = 2.0;   // How far from the wall to walk (m).
   double reach = 6.0;      // Walls farther than this aren't followed.
@@ -143,12 +157,19 @@ class WallPath {
   struct Cell {
     int hits = 0;
     double sx = 0.0, sy = 0.0;
-    double top = 0.0;  // Highest hit above the ground.
+    double top = 0.0;      // Highest hit above the ground.
+    double cut_top = 0.0;  // Highest hit at the top of the view.
     Eigen::Vector2d center() const { return {sx / hits, sy / hits}; }
   };
+  // A 1 m cell's ground heights in 5 cm bins. Its level is a low quantile, not
+  // the mean: a footing labelled ground shares the cells by the wall with the
+  // real ground, and would lift it.
   struct GroundCell {
     int n = 0;
-    double sz = 0.0;
+    std::map<int, int> bins;
+    double level = 0.0;
+    bool ready = false;  // level is set
+    bool dirty = false;  // bins changed since
   };
   struct Sample {
     double time;
@@ -163,7 +184,9 @@ class WallPath {
   };
 
   bool is_wall(const Cell& c) const {
-    return c.hits >= config_.min_hits && c.top >= config_.min_top;
+    return c.hits >= config_.min_hits &&
+           (c.top >= config_.min_top ||
+            (config_.min_cut_top > 0.0 && c.cut_top >= config_.min_cut_top));
   }
   double ground_at(const Eigen::Vector2d& xy, double fallback) const;
   // Whether ground was seen past the end of the wall at wall_end, going along
@@ -173,8 +196,9 @@ class WallPath {
   // The way the wall seen near wall_end runs, pointing past that end (the
   // wall cells within 1.5 m, their main direction); nullopt with too few.
   std::optional<Eigen::Vector2d> past_end(const Eigen::Vector2d& wall_end) const;
-  // The nearest wall to x on the house's side of heading (side 0: any).
-  Nearest nearest(const Eigen::Vector2d& x, const Eigen::Vector2d& heading, int side) const;
+  // The wall nearest x; with house a unit vector, only walls not behind x
+  // looking that way.
+  Nearest nearest(const Eigen::Vector2d& x, const Eigen::Vector2d& house) const;
 
   WallPathConfig config_;
   std::unordered_map<std::int64_t, Cell> cells_;

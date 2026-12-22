@@ -32,8 +32,11 @@ Eigen::Isometry3d camera_at(double x, double y, double yaw) {
   return pose;
 }
 
-// What the camera sees: depth along its z, labelled ground or structure.
-vg::DepthFrame render(const Eigen::Isometry3d& world_from_camera, double time, bool house = true) {
+// What the camera sees: depth along its z, labelled ground or structure (the
+// house's lowest `footing` metres labelled ground, as the labeller does a
+// concrete-block footing).
+vg::DepthFrame render(const Eigen::Isometry3d& world_from_camera, double time, bool house = true,
+                      double footing = 0.0) {
   vg::DepthFrame frame;
   frame.timestamp = static_cast<vg::Timestamp>(std::llround(time * 1e9));
   frame.intrinsics.width = 80;
@@ -74,7 +77,8 @@ vg::DepthFrame render(const Eigen::Isometry3d& world_from_camera, double time, b
         }
         if (hit && t0 > 0.0 && t0 < best) {
           best = t0;
-          label = vg::SemanticClass::Structure;
+          label =
+              (o + t0 * d).z() < footing ? vg::SemanticClass::Ground : vg::SemanticClass::Structure;
         }
       }
       if (best < 20.0) {
@@ -90,13 +94,22 @@ vg::DepthFrame render(const Eigen::Isometry3d& world_from_camera, double time, b
 struct Walker {
   vg::WallPath path;
   double time = 0.0;
+  double footing = 0.0;
 
   const vg::WallPathState& walk(Eigen::Vector2d a, const Eigen::Vector2d& b, double yaw) {
     const int steps = std::max(1, static_cast<int>(std::lround((b - a).norm() / 0.1)));
     for (int i = 1; i <= steps; ++i) {
       const Eigen::Vector2d p = a + (b - a) * (static_cast<double>(i) / steps);
       const auto pose = camera_at(p.x(), p.y(), yaw);
-      path.add_frame(render(pose, time), pose);
+      path.add_frame(render(pose, time, true, footing), pose);
+      time += 0.1;
+    }
+    return path.state();
+  }
+  const vg::WallPathState& stand(const Eigen::Vector2d& at, double yaw, double seconds) {
+    for (int i = 0; i < static_cast<int>(std::lround(seconds / 0.1)); ++i) {
+      const auto pose = camera_at(at.x(), at.y(), yaw);
+      path.add_frame(render(pose, time, true, footing), pose);
       time += 0.1;
     }
     return path.state();
@@ -144,6 +157,55 @@ TEST(AWallPath, CarriesOnAlongAnUnseenWallNotTowardIt) {
   ASSERT_GE(s.path.size(), 8u);
   for (const auto& p : s.path) EXPECT_LT(p.y(), -0.8) << p.transpose();
   EXPECT_GT(s.path.back().x(), 9.5);
+}
+
+TEST(AWallPath, LeadsTheCameraOntoTheWallNotYetSeen) {
+  Walker w;
+  // Along the south face, the camera turned back a little: it has seen the
+  // wall only up to about beside the walker.
+  w.walk({1.0, -2.0}, {4.0, -2.0}, kPi / 2 + 0.6);
+  const auto& s = w.stand({4.0, -2.0}, kPi / 2 + 0.6, 3.0);
+  ASSERT_TRUE(s.wall);
+  // The spot leads on along the wall, past the end of what's been seen,
+  // rather than holding at that end.
+  EXPECT_GT(s.target.x(), 5.2) << s.target.transpose();
+  EXPECT_NEAR(s.target.y(), 0.0, 0.3);
+}
+
+TEST(AWallPath, KeepsTheWallWhenTheWalkerStepsBack) {
+  Walker w;
+  w.walk({1.0, -2.0}, {5.0, -2.0}, kPi / 2);
+  // Back the other way, to look again, still facing the wall.
+  const auto& s = w.walk({5.0, -2.0}, {3.5, -2.0}, kPi / 2);
+  ASSERT_TRUE(s.wall);
+  EXPECT_NE(s.cue, vg::WallCue::NoWall);
+  EXPECT_EQ(s.side, 1);  // Still the loop's way round.
+  EXPECT_NEAR(s.wall_distance, 2.0, 0.25);
+}
+
+TEST(AWallPath, TakesAFootingLabelledGroundForWall) {
+  Walker w;
+  w.footing = 0.8;  // Concrete blocks under the siding, labelled ground.
+  const auto& s = w.walk({1.0, -2.0}, {6.0, -2.0}, kPi / 2);
+  ASSERT_TRUE(s.wall);
+  EXPECT_NEAR(s.wall_distance, 2.0, 0.25);
+  // The ground stays at the ground, not lifted to the footing's top.
+  EXPECT_NEAR(s.position.z(), 0.0, 0.1);
+  EXPECT_NEAR(s.target.z(), 1.0, 0.1);
+}
+
+TEST(AWallPath, TakesAWallRunningOutOfViewForWallUpClose) {
+  // From 1.2 m, a camera aimed low sees the wall only to about 1.6 m up, short
+  // of min_top, but the wall runs on out of the top of the view.
+  vg::WallPath path;
+  for (int i = 0; i < 30; ++i) {
+    Eigen::Isometry3d pose = camera_at(1.0 + 0.1 * i, -1.2, kPi / 2);
+    pose.linear() =
+        pose.linear() * Eigen::AngleAxisd(-0.35, Eigen::Vector3d::UnitX()).toRotationMatrix();
+    path.add_frame(render(pose, 0.1 * i), pose);
+  }
+  EXPECT_GT(path.state().wall_cells, 5u);
+  EXPECT_TRUE(path.state().wall);
 }
 
 TEST(AWallPath, RoundsAnOutsideCorner) {

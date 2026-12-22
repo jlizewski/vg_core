@@ -3,7 +3,11 @@
 // where it would have guided the walker, against where they walked.
 //
 //   vg_live_path <session.mcap> <out_dir> [--every SECONDS] [--max N] [--standoff M]
-//                [--keep-jumps]
+//                [--keep-jumps] [--min-top M] [--min-cut-top M] [--target-height M]
+//                [--ground-quantile Q] [--max-ground-rise M] [--min-ground-level C]
+//
+// The --min-top ... --min-ground-level flags override WallPathConfig's
+// defaults, for trying them out on a recording.
 //
 // The poses go through PoseJumpFilter (pose_jumps.hpp) first, as they should
 // on the phone: the walls and trail then carry on across the tracker's jumps
@@ -27,6 +31,13 @@
 //                     corner, 8 m across, the camera looking up (the walker
 //                     green). Facing the wall, the path on the ground is
 //                     mostly out of the camera's view: the inset shows it.
+//   labels.csv        per depth frame, of the depth within 4 m: the shares
+//                     labelled unlabeled / ground / structure / plant or tree /
+//                     other; how high the structure reached over the walker's
+//                     feet (eye - 1.4 m: highest, 90th percentile) and the
+//                     ground (90th percentile); the eye's and the walker's
+//                     ground height. For telling a labelling problem from a
+//                     wall-finding one.
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
@@ -50,6 +61,7 @@
 #include "vg_core/io/image_decode.hpp"
 #include "vg_core/io/session_reader.hpp"
 #include "vg_core/pose_jumps.hpp"
+#include "vg_core/semantics.hpp"
 #include "vg_core/wall_path.hpp"
 
 namespace {
@@ -273,6 +285,12 @@ int main(int argc, char** argv) {
     const int max_images = static_cast<int>(flag(argc, argv, "--max", 40));
     vg::WallPathConfig config;
     config.standoff = flag(argc, argv, "--standoff", config.standoff);
+    config.min_top = flag(argc, argv, "--min-top", config.min_top);
+    config.min_cut_top = flag(argc, argv, "--min-cut-top", config.min_cut_top);
+    config.ground_quantile = flag(argc, argv, "--ground-quantile", config.ground_quantile);
+    config.max_ground_rise = flag(argc, argv, "--max-ground-rise", config.max_ground_rise);
+    config.min_ground_level = flag(argc, argv, "--min-ground-level", config.min_ground_level);
+    config.target_height = flag(argc, argv, "--target-height", config.target_height);
     std::filesystem::create_directories(out);
 
     bool undo_jumps = true;
@@ -282,6 +300,11 @@ int main(int argc, char** argv) {
     vg::io::SessionReader reader(recording);
     vg::WallPath path(config);
     std::ofstream csv(out / "path.csv");
+    // What the depth within 4 m was labelled, per frame: shares of the readings,
+    // and how high the structure reached over the walker's feet (eye - 1.4 m).
+    std::ofstream labels_csv(out / "labels.csv");
+    labels_csv << "t,readings,unlabeled,ground,structure,plant_tree,other,structure_top,"
+                  "structure_p90,ground_above_feet,eye_z,walker_ground\n";
     csv << "t,x,y,z,wall,wall_distance,facing_deg,travel_facing_deg,turn_rate_deg,speed,side,cue,"
            "walked,loop_closed,loop_gap,path_points,wall_cells,jumps,target_x,target_y,target_z\n";
     Eigen::Isometry3d body_from_camera = Eigen::Isometry3d::Identity();
@@ -311,8 +334,65 @@ int main(int argc, char** argv) {
         if (!pose || !tracking || std::llabs(d->frame.timestamp - pose->timestamp) > 50'000'000) {
           continue;
         }
-        const vg::WallPathState& s =
-            path.add_frame(d->frame, pose->world_from_frame * body_from_camera);
+        const Eigen::Isometry3d world_from_camera = pose->world_from_frame * body_from_camera;
+        const vg::WallPathState& s = path.add_frame(d->frame, world_from_camera);
+        {
+          const vg::DepthFrame& f = d->frame;
+          const auto& k = f.intrinsics;
+          const double feet = world_from_camera.translation().z() - 1.4;
+          std::array<std::size_t, 5> n{};  // unlabeled, ground, structure, plant/tree, other
+          std::vector<double> heights;
+          std::vector<double> ground_heights;
+          std::size_t readings = 0;
+          for (int v = 2; v < k.height; v += 4) {
+            for (int u = 2; u < k.width; u += 4) {
+              const std::size_t i = f.index(u, v);
+              const float z = f.depth[i];
+              if (!(z > 0.2f) || z > 4.0f) continue;
+              ++readings;
+              const auto label = f.labels.size() == f.depth.size()
+                                     ? static_cast<vg::SemanticClass>(f.labels[i])
+                                     : vg::SemanticClass::Unknown;
+              const Eigen::Vector3d point =
+                  world_from_camera *
+                  Eigen::Vector3d((u - k.cx) / k.fx * z, (v - k.cy) / k.fy * z, z);
+              switch (label) {
+                case vg::SemanticClass::Unknown:
+                  ++n[0];
+                  break;
+                case vg::SemanticClass::Ground:
+                  ++n[1];
+                  ground_heights.push_back(point.z() - feet);
+                  break;
+                case vg::SemanticClass::Structure:
+                  ++n[2];
+                  heights.push_back(point.z() - feet);
+                  break;
+                case vg::SemanticClass::Plant:
+                case vg::SemanticClass::Tree:
+                  ++n[3];
+                  break;
+                default:
+                  ++n[4];
+                  break;
+              }
+            }
+          }
+          const auto share = [&](std::size_t c) {
+            return readings > 0 ? static_cast<double>(c) / readings : 0.0;
+          };
+          const auto pct = [](std::vector<double>& v, double q) {
+            if (v.empty()) return std::numeric_limits<double>::quiet_NaN();
+            const auto at = v.begin() + static_cast<std::ptrdiff_t>(q * (v.size() - 1));
+            std::nth_element(v.begin(), at, v.end());
+            return *at;
+          };
+          labels_csv << s.time << ',' << readings << ',' << share(n[0]) << ',' << share(n[1]) << ','
+                     << share(n[2]) << ',' << share(n[3]) << ',' << share(n[4]) << ','
+                     << pct(heights, 1.0) << ',' << pct(heights, 0.9) << ','
+                     << pct(ground_heights, 0.9) << ',' << world_from_camera.translation().z()
+                     << ',' << s.position.z() << '\n';
+        }
         ++frames;
         ++cues[s.cue];
         if (s.jumped) {
