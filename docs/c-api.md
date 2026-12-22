@@ -20,6 +20,7 @@ over the C++ library. Decision: [D11](decisions.md#d11-a-c-api-for-the-app-bindi
 | Site layers | `vg_site_layers_*` | The ground's states and grids, the boundary, feature elements, ground-fill guidance and the user's edits with their reviews: what guided mapping shows over the site |
 | Live guidance | `vg_live_guidance_*` | Holes closing as the phone sees them during a ground fill, and where to go next |
 | Relocalization | `vg_relocalizer_*`, `vg_site_place_tracking_frame`, `vg_site_overlay_open_placed`, `vg_site_make_localizability` | Placing a new run in the site while it walks: the live map tried against the site every few meters, the candidate shown over the camera, the placement kept for the session (API version 3) |
+| Placing on public data | `vg_site_place_public` | A seeded site's first walk (one that saw a corner of the house, replayed with `vg_replay`) placed against the lidar's ground and the house's footprint: the placement, the eave, the faces its walls ran along and why not if it isn't; kept for the AR session on request, so `vg_site_add` takes the session's walks ([pipeline/sites.md](pipeline/sites.md#placing-walks-in-a-seeded-site), API version 25) |
 | Site overlay | `vg_site_overlay_*` | The site's boundary and ground states placed in the running AR session's world, to draw over the camera (API version 3) |
 | Landmarks | `vg_landmark_*`, `vg_site_add_landmark`, `vg_site_landmarks`, `vg_site_remove_landmark` | Something fixed, captured as keyframes with 3D points, that places a later run in seconds ([design/landmarks.md](design/landmarks.md)): the feature model (XFeat, ONNX), a capture's live meter, a landmark made from a recording (a landmark step or a structure station) and kept with the site, the site's landmarks, and the finder (clear once views agree; accepting places the run and adds a look; since API version 14, `vg_landmark_finder_add_gps` feeds it the run's GPS fixes, and fixes far off the run's GPS heading are vetoed; since 15, each view is fitted with those of the 6 s before it). The model runs on ONNX Runtime where it's built in: the desktop, and Android (`VG_CORE_BUILD_ONNX`) (API version 11) |
 | Plant knowledge | `vg_knowledge_*` | A vg_data release: every taxon with what it needs (season, frost class, light, days to harvest, spacing), what each figure rests on, and the sources it cites (API version 10) |
@@ -100,7 +101,10 @@ image (`has_colour`, `red`, `green`, `blue` and `distinct_colour` appended to
 the 3D view (`layers/public/world.json`, `--world-lidar` for the ground past
 the site), version 22 (2026-12-19) the soil and the hardiness zone (`--soil`,
 `--zone`; `layers/public/soil.json`, `zone.json`), version 23 (2026-12-20) the
-frost dates (`--frost`; `layers/public/frost.json`).
+frost dates (`--frost`; `layers/public/frost.json`), version 24 (2026-12-20)
+the objects the user took out (`vg_site_remove_objects`), version 25
+(2026-12-22) a walk's AR session placed on a seeded site's public layers
+(`vg_site_place_public`, `vg_public_placement`, `vg_house_face`).
 
 ## Examples
 

@@ -101,8 +101,9 @@ float grid_at(const vg_grid* grid, double x, double y) {
                               static_cast<std::size_t>(cx)];
 }
 
-// Records the walk around the bed: a pose and a depth frame each second.
-void record_walk(const std::filesystem::path& file, int frames) {
+// Records the walk around the bed: a pose and a depth frame each second;
+// labeled, the bed as structure and the rest as ground.
+void record_walk(const std::filesystem::path& file, int frames, bool labeled = false) {
   vg_session_info info{};
   info.producer = "vg_core tests";
   info.platform = "synthetic";
@@ -119,7 +120,12 @@ void record_walk(const std::filesystem::path& file, int frames) {
     ASSERT_EQ(vg_recorder_write_pose(recorder, t, &pose), VG_OK) << vg_last_error();
     const vg::DepthFrame rendered =
         vg::test::render_depth(bed(), poses[static_cast<std::size_t>(i)]);
-    const vg_depth_frame frame = depth_frame(t, rendered);
+    vg_depth_frame frame = depth_frame(t, rendered);
+    const std::vector<std::uint8_t> labels =
+        labeled ? vg::test::render_labels(bed(), poses[static_cast<std::size_t>(i)],
+                                          VG_CLASS_GROUND, VG_CLASS_STRUCTURE)
+                : std::vector<std::uint8_t>();
+    if (labeled) frame.labels = labels.data();
     ASSERT_EQ(vg_recorder_write_depth(recorder, "rgb", &frame), VG_OK) << vg_last_error();
   }
   ASSERT_EQ(vg_recorder_close(recorder), VG_OK) << vg_last_error();
@@ -1308,6 +1314,71 @@ TEST(CApi, LandmarksOfASite) {
   EXPECT_EQ(vg_landmark_capture_add(capture, nullptr, nullptr, nullptr),
             VG_ERROR_INVALID_ARGUMENT);
   vg_landmark_capture_free(capture);
+}
+
+TEST(CApi, PlacesAWalkOnASeededSitesPublicLayers) {
+  TempDir dir("vg_c_api_place_public");
+  // A seeded site: flat ground and a 10 x 8 m house.
+  const double lat0 = 40.5, lon0 = -79.8;
+  const double m_lat = 111053.0, m_lon = 84795.0;
+  {
+    std::ofstream lidar(dir.path() / "lidar.csv");
+    lidar << "latitude,longitude,z,class,return,returns\n";
+    lidar.precision(12);
+    for (double y = -15; y < 15; y += 0.5) {
+      for (double x = -15; x < 15; x += 0.5) {
+        const bool roof = x > -5 && x < 5 && y > -12 && y < -4;
+        lidar << lat0 + y / m_lat << ',' << lon0 + x / m_lon << ',' << (roof ? 305.0 : 300.0) << ','
+              << (roof ? 1 : 2) << ",1,1\n";
+      }
+    }
+    std::ofstream fp(dir.path() / "fp.geojson");
+    fp.precision(12);
+    fp << R"({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"BUILD_ID": 7}, "geometry": {"type": "Polygon", "coordinates": [[)";
+    const double ring[][2] = {{-5, -12}, {5, -12}, {5, -4}, {-5, -4}, {-5, -12}};
+    for (int i = 0; i < 5; ++i) {
+      fp << (i ? "," : "") << "[" << lon0 + ring[i][0] / m_lon << "," << lat0 + ring[i][1] / m_lat
+         << "]";
+    }
+    fp << "]]}}]}";
+  }
+  const std::string site = utf8(dir.path() / "site");
+  const char* flags[] = {"--half-size", "15"};
+  ASSERT_EQ(vg_site_seed(site.c_str(), lat0, lon0, utf8(dir.path() / "lidar.csv").c_str(),
+                         utf8(dir.path() / "fp.geojson").c_str(), flags, 2, nullptr, nullptr),
+            VG_OK)
+      << vg_last_error();
+  const char* voxels_only[] = {"--set", "pipeline=voxels"};
+  for (const char* name : {"plain", "labeled"}) {
+    const auto session = dir.path() / (std::string(name) + ".vgcap.mcap");
+    record_walk(session, 24, std::string(name) == "labeled");
+    ASSERT_EQ(vg_replay(utf8(session).c_str(), utf8(dir.path() / name).c_str(), voxels_only, 2,
+                        nullptr, nullptr, nullptr),
+              VG_OK)
+        << vg_last_error();
+  }
+  const std::string plain = utf8(dir.path() / "plain");
+  const std::string labeled = utf8(dir.path() / "labeled");
+
+  vg_public_placement out{};
+  EXPECT_EQ(vg_site_place_public(site.c_str(), labeled.c_str(), 0, nullptr, nullptr, nullptr),
+            VG_ERROR_INVALID_ARGUMENT);
+  // Not a seeded site.
+  EXPECT_EQ(vg_site_place_public(utf8(dir.path() / "nowhere").c_str(), labeled.c_str(), 0, &out,
+                                 nullptr, nullptr),
+            VG_ERROR_FAILED);
+  // A map without labels has no walls or ground to fit.
+  EXPECT_EQ(vg_site_place_public(site.c_str(), plain.c_str(), 0, &out, nullptr, nullptr),
+            VG_ERROR_FAILED);
+  EXPECT_NE(std::string(vg_last_error()).find("labels"), std::string::npos) << vg_last_error();
+  // Labeled, but no GPS to start from: answered, not placed, nothing kept.
+  ASSERT_EQ(vg_site_place_public(site.c_str(), labeled.c_str(), 1, &out, nullptr, nullptr), VG_OK)
+      << vg_last_error();
+  EXPECT_EQ(out.placed, 0);
+  EXPECT_NE(std::string(out.problem).find("GPS"), std::string::npos) << out.problem;
+  vg_site_placement kept{};
+  EXPECT_EQ(vg_site_tracking_frame_placement(site.c_str(), "c-api-test-frame", &kept),
+            VG_ERROR_FAILED);
 }
 
 TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {

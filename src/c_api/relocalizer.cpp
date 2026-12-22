@@ -2,6 +2,7 @@
 // live map builder; placing a tracking frame; the localizability layer.
 
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -12,6 +13,9 @@
 #include "common.hpp"
 #include "map_builder_handle.hpp"
 #include "vg_core/geo_reference.hpp"
+#include "vg_core/map_package.hpp"
+#include "vg_core/public_data.hpp"
+#include "vg_core/public_placement.hpp"
 #include "vg_core/relocalizer.hpp"
 #include "vg_core/site.hpp"
 
@@ -174,6 +178,56 @@ vg_status vg_site_place_tracking_frame(const char* site_dir, const char* trackin
     t.yaw = placement->yaw;
     t.translation = Eigen::Vector3d(placement->x, placement->y, placement->z);
     vg::Site(dir).place_tracking_frame(tracking_frame, t);
+  });
+}
+
+vg_status vg_site_place_public(const char* site_dir, const char* package_dir, int32_t keep,
+                               vg_public_placement* out, vg_log_fn log, void* user_data) {
+  // The faces outlive the call (until the next one on this thread).
+  thread_local std::vector<vg_house_face> faces;
+  return guard([&] {
+    const auto dir = vg::c_api::path_of(site_dir, "site_dir");
+    const auto package = vg::c_api::path_of(package_dir, "package_dir");
+    require(out, "out");
+    vg::c_api::Log stream(log, user_data);
+    const vg::PublicLayers layers = vg::load_public_layers(dir);
+    vg::MapPackage map(package, stream.stream());
+    const std::string frame = map.metadata().tracking_frame;
+    if (frame.empty()) {
+      throw std::runtime_error("place: " + package.string() + " has no tracking frame");
+    }
+    const vg::PublicPlacementConfig config;
+    const vg::PublicPlacement p = vg::place_on_public_layers(
+        layers, vg::placement_evidence(map, layers.anchor, config), config, stream.stream());
+    vg_public_placement r{};
+    r.placed = p.placed ? 1 : 0;
+    std::snprintf(r.problem, sizeof(r.problem), "%s", p.problem.c_str());
+    r.placement.yaw = p.site_from_world.yaw;
+    r.placement.x = p.site_from_world.translation.x();
+    r.placement.y = p.site_from_world.translation.y();
+    r.placement.z = p.site_from_world.translation.z();
+    r.eave = p.eave;
+    r.score = p.score;
+    r.moved_deg = p.moved_deg;
+    r.moved_m = p.moved_m;
+    r.corner = p.corner ? 1 : 0;
+    r.opposite_faces = p.opposite_faces ? 1 : 0;
+    r.ground_points = static_cast<int32_t>(p.ground_points);
+    r.wall_points = static_cast<int32_t>(p.wall_points);
+    r.rival_score = p.rival_score;
+    r.rival_deg = p.rival_deg;
+    r.rival_m = p.rival_m;
+    faces.clear();
+    for (const vg::HouseFace& f : p.faces) {
+      faces.push_back({f.from.x(), f.from.y(), f.to.x(), f.to.y(), static_cast<int32_t>(f.walls),
+                       f.seen, f.inside});
+    }
+    r.faces = faces.data();
+    r.face_count = faces.size();
+    if (keep != 0 && p.placed) {
+      vg::Site(dir).place_tracking_frame(frame, p.site_from_world);
+    }
+    *out = r;
   });
 }
 
