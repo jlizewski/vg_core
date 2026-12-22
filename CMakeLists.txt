@@ -214,7 +214,8 @@ if(VG_CORE_BUILD_IO)
       src/c_api/recorder.cpp
       src/c_api/relocalizer.cpp
       src/c_api/segmenter.cpp
-      src/c_api/session.cpp)
+      src/c_api/session.cpp
+      src/c_api/wall_path.cpp)
     if(VG_CORE_C_SHARED)
       add_library(vg_core_c SHARED ${_vg_core_c_sources})
       # Consumers on Windows import the functions from the DLL.

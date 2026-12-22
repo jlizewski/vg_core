@@ -26,6 +26,7 @@ over the C++ library. Decision: [D11](decisions.md#d11-a-c-api-for-the-app-bindi
 | Plant knowledge | `vg_knowledge_*` | A vg_data release: every taxon with what it needs (season, frost class, light, days to harvest, spacing), what each figure rests on, and the sources it cites (API version 10) |
 | Garden | `vg_garden_*` | The garden's places (beds, containers, borders) in the site frame: list, add, change, end, and a place's summary over the site's layers: sun by month with its spread, class and how well it's mapped, the sky view, the ground, a raised bed's rim, the slope, the data's age (API version 8) |
 | Structures | `vg_structures_*` | A site's walls and fences, each 0.5 m stretch with its height and where it came from (`VG_STRETCH_*`: traced, depth, edited, unknown, and carved since API version 12: from rays passing over the wall), traced live at a structure station or on a wall walk (`VG_SESSION_WALL_WALK`, API version 13), and the stations to stand at (API version 5) |
+| Wall walk path | `vg_wall_path_*`, `vg_wall_cue_name` | Guiding a wall walk live ([wall_path.hpp](../include/vg_core/wall_path.hpp)): the next few meters of ground path along the wall, a spot on the wall for the camera, one cue at a time, the trail and whether it closed a loop round the house. Takes the tracker's camera poses as they are and undoes its jumps; gives every point back in the tracker's current world, to draw over the camera (API version 26) |
 | Skyline station | `vg_skyline_station_*` | Turning a full circle at a few spots, the phone a little over level: at each, how much of the circle's skyline was seen, and where spots agree (something far), live, in the AR session's world (API version 7) |
 | Canopy station | `vg_canopy_station_*` | Looking up under a tree from a few spots: at each, how much of the sky overhead was seen and how much of it is canopy, live, in the AR session's world (API version 6) |
 | Segmentation | `vg_segmenter_*`, `vg_upright_rotation` | Labeling each depth image with vg's classes while recording (API version 3). The model runs on a runtime built into the library: LiteRT on Android (`VG_CORE_BUILD_LITERT`, a .tflite model, on the GPU where it can be); elsewhere opening a segmenter fails |
@@ -104,7 +105,8 @@ the site), version 22 (2026-12-19) the soil and the hardiness zone (`--soil`,
 frost dates (`--frost`; `layers/public/frost.json`), version 24 (2026-12-20)
 the objects the user took out (`vg_site_remove_objects`), version 25
 (2026-12-22) a walk's AR session placed on a seeded site's public layers
-(`vg_site_place_public`, `vg_public_placement`, `vg_house_face`).
+(`vg_site_place_public`, `vg_public_placement`, `vg_house_face`), version 26
+(2026-12-22) guiding a wall walk live (`vg_wall_path_*`, `vg_wall_cue_name`).
 
 ## Examples
 
@@ -277,6 +279,7 @@ cmake --build --preset debug --target vg_core_c
 | [src/c_api/recorder.cpp](../src/c_api/recorder.cpp) | `vg_recorder_*` over `io::SessionWriter` |
 | [src/c_api/session.cpp](../src/c_api/session.cpp) | `vg_session_*` over `io::SessionReader` |
 | [src/c_api/live_guidance.cpp](../src/c_api/live_guidance.cpp) | `vg_live_guidance_*` over `LiveGuidance` |
+| [src/c_api/wall_path.cpp](../src/c_api/wall_path.cpp) | `vg_wall_path_*` over `WallPath` after `PoseJumpFilter` |
 | [src/c_api/relocalizer.cpp](../src/c_api/relocalizer.cpp) | `vg_relocalizer_*` over `Relocalizer` (fed from a live map builder: `live_registration_input`), placing a tracking frame, the localizability layer |
 | [src/c_api/overlay.cpp](../src/c_api/overlay.cpp) | `vg_site_overlay_*` over `site_overlay` |
 | [src/c_api/segmenter.cpp](../src/c_api/segmenter.cpp) | `vg_segmenter_*` over `Segmenter`, with the LiteRT backend ([src/litert/litert_backend.cpp](../src/litert/litert_backend.cpp)) when built in |

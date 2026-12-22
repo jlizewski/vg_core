@@ -1090,6 +1090,84 @@ TEST(CApi, SkylineStationFollowsTheSpots) {
   vg_skyline_station_free(station);
 }
 
+TEST(CApi, GuidesAWallWalkAcrossATrackerJump) {
+  vg_wall_path_config config{};
+  ASSERT_EQ(vg_wall_path_config_defaults(&config), VG_OK);
+  EXPECT_DOUBLE_EQ(config.standoff, 2.0);
+  EXPECT_DOUBLE_EQ(config.min_top, 1.9);
+  EXPECT_EQ(config.undo_jumps, 1);
+  vg_wall_path* path = nullptr;
+  ASSERT_EQ(vg_wall_path_new(&config, &path), VG_OK) << vg_last_error();
+  vg_wall_path_state state{};
+  ASSERT_EQ(vg_wall_path_get_state(path, &state), VG_OK);
+  EXPECT_EQ(state.cue, VG_WALL_CUE_NO_WALL);
+
+  // A house 10 x 8 m and 3 m tall. Along its south face, 2 m out, facing
+  // it, at 1 m/s, 10 frames a second; from 3 s on, the tracker puts
+  // everything 5 m east.
+  vg::test::Scene house;
+  house.box = vg::test::Box{{0.0, 0.0, 0.0}, {10.0, 8.0, 3.0}};
+  const Eigen::Vector3d jump(5.0, 0.0, 0.0);
+  for (int i = 0; i <= 50; ++i) {
+    const double t = 0.1 * i;
+    const Eigen::Vector3d eye(1.0 + t, -2.0, 1.4);
+    const Eigen::Isometry3d truth =
+        vg::test::look_at(eye, eye + Eigen::Vector3d::UnitY(), Eigen::Vector3d::UnitZ());
+    const vg::DepthFrame depth = vg::test::render_depth(house, truth);
+    const auto labels = vg::test::render_labels(house, truth, VG_CLASS_GROUND, VG_CLASS_STRUCTURE);
+    vg_depth_frame frame = depth_frame(std::llround(t * 1e9), depth);
+    frame.labels = labels.data();
+    Eigen::Isometry3d reported = truth;
+    if (i >= 30) reported.translation() += jump;
+    const vg_pose pose = to_c(reported);
+    ASSERT_EQ(vg_wall_path_add_depth(path, &frame, &pose, &state), VG_OK) << vg_last_error();
+  }
+  EXPECT_EQ(state.jumps_undone, 1);
+  EXPECT_EQ(state.restarts, 0);
+  ASSERT_EQ(state.wall, 1);
+  EXPECT_NEAR(state.wall_distance, 2.0, 0.3);
+  EXPECT_EQ(state.side, 1);
+  EXPECT_EQ(state.moving, 1);
+  EXPECT_STREQ(vg_wall_cue_name(state.cue), "none");
+  EXPECT_NEAR(state.walked, 5.0, 0.3);
+  EXPECT_EQ(state.loop_closed, 0);
+
+  // Everything in the tracker's world as it is now: the walker where the
+  // tracker says, the walls 5 m east of where they are.
+  EXPECT_NEAR(state.position[0], 6.0 + 5.0, 0.05);
+  EXPECT_NEAR(state.position[1], -2.0, 0.05);
+  EXPECT_NEAR(state.target[1], 0.0, 0.3);
+  EXPECT_NEAR(state.target[2], 1.2, 0.2);
+  const double* xyz = nullptr;
+  std::size_t count = 0;
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_WALLS, &xyz, &count), VG_OK);
+  ASSERT_GT(count, 10u);
+  EXPECT_EQ(count, state.wall_cells);
+  for (std::size_t i = 0; i < count; ++i) {
+    EXPECT_NEAR(xyz[3 * i + 1], 0.0, 0.3);
+    EXPECT_GT(xyz[3 * i], 5.0 - 0.3);
+  }
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_AHEAD, &xyz, &count), VG_OK);
+  ASSERT_EQ(count, state.path_points);
+  ASSERT_GT(count, 5u);
+  EXPECT_NEAR(xyz[0], state.position[0], 1e-9);
+  EXPECT_GT(xyz[3 * (count - 1)], state.position[0] + 2.0);  // Ahead, east.
+  EXPECT_NEAR(xyz[3 * (count - 1) + 1], -2.0, 0.3);
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_TRAIL, &xyz, &count), VG_OK);
+  ASSERT_GT(count, 10u);
+  EXPECT_NEAR(xyz[0], 1.0 + 5.0, 0.05);  // The start, moved with the rest.
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_PREVIOUS_TRAIL, &xyz, &count), VG_OK);
+  EXPECT_EQ(count, 0u);
+  EXPECT_EQ(vg_wall_path_points(path, 5, &xyz, &count), VG_ERROR_INVALID_ARGUMENT);
+  EXPECT_EQ(vg_wall_path_add_depth(path, nullptr, nullptr, nullptr), VG_ERROR_INVALID_ARGUMENT);
+  EXPECT_STREQ(vg_wall_cue_name(VG_WALL_CUE_TOO_CLOSE), "too_close");
+  EXPECT_STREQ(vg_wall_cue_name(42), "?");
+  vg_wall_path_free(path);
+
+  config.standoff = 0.0;
+  EXPECT_EQ(vg_wall_path_new(&config, &path), VG_ERROR_INVALID_ARGUMENT);
+}
+
 TEST(CApi, GardenPlacesAndTheirSummaries) {
   TempDir dir("vg_c_api_garden");
   // A sun layer over 0-4 m: 7 h a day all year (the year 365 times that).

@@ -319,9 +319,10 @@ AR session's own world, from the walls its depth has seen so far:
 
 `vg live path` replays it over a recording, drawing the path, spot and cues
 on the camera images (experiment 24, vg_ws/reports). The phone should give
-it poses through `PoseJumpFilter` (pose_jumps.hpp). The next steps are a C
-API, then the path and spot over the camera with a top-down inset in the
-Record tool's wall-walk step.
+it poses through `PoseJumpFilter` (pose_jumps.hpp). The C API
+(`vg_wall_path_*`, version 26) does that itself, and gives the points back in
+the tracker's current world. Next: the path and spot over the camera with a
+top-down inset in the Record tool's wall-walk step.
 
 ### D2, built (2026-12-17)
 
