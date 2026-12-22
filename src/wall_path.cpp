@@ -10,6 +10,7 @@ namespace vg {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
+constexpr double kGroundBin = 0.05;  // Ground height bins (m).
 
 std::int64_t key(int x, int y) {
   return (static_cast<std::int64_t>(x) << 32) ^
@@ -60,8 +61,8 @@ double WallPath::ground_at(const Eigen::Vector2d& xy, double fallback) const {
       for (int dx = -r; dx <= r; ++dx) {
         if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
         const auto it = ground_.find(key(x0 + dx, y0 + dy));
-        if (it != ground_.end()) {
-          sum += it->second.sz / it->second.n;
+        if (it != ground_.end() && it->second.ready) {
+          sum += it->second.level;
           ++n;
         }
       }
@@ -108,12 +109,9 @@ std::optional<Eigen::Vector2d> WallPath::past_end(const Eigen::Vector2d& wall_en
   return dir.normalized();
 }
 
-WallPath::Nearest WallPath::nearest(const Eigen::Vector2d& x, const Eigen::Vector2d& heading,
-                                    int side) const {
+WallPath::Nearest WallPath::nearest(const Eigen::Vector2d& x, const Eigen::Vector2d& house) const {
   Nearest out;
-  const bool filter = side != 0 && heading.norm() > 1e-9;
-  const Eigen::Vector2d house =
-      filter ? Eigen::Vector2d(left_of(heading.normalized()) * side) : Eigen::Vector2d::Zero();
+  const bool filter = house.norm() > 0.5;
   double best = std::numeric_limits<double>::infinity();
   const Eigen::Vector2d* closest = nullptr;
   for (const Eigen::Vector2d& c : wall_points_) {
@@ -189,29 +187,68 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
   } else {
     forward = Eigen::Vector2d(std::cos(yaw), std::sin(yaw));  // Looking straight down or up.
   }
-  const double walker_ground = ground_at(xy, eye.z() - config_.phone_height);
+  const double feet = eye.z() - config_.phone_height;
+  const double walker_ground = ground_at(xy, feet);
 
   // Wall and ground evidence.
   const CameraIntrinsics& k = frame.intrinsics;
   if (!frame.labels.empty() && frame.labels.size() == frame.depth.size()) {
     bool changed = false;
+    const auto point_at = [&](int u, int v) -> std::optional<Eigen::Vector3d> {
+      if (u < 0 || v < 0 || u >= k.width || v >= k.height) return std::nullopt;
+      const float d = frame.depth[frame.index(u, v)];
+      if (!(d > 0.2f) || d > config_.max_depth) return std::nullopt;
+      return world_from_camera * Eigen::Vector3d((u - k.cx) / k.fx * d, (v - k.cy) / k.fy * d, d);
+    };
+    // Whether the surface at a pixel lies near flat, from its neighbours' depth:
+    // the labeller calls a footing ground too. Unknown (a depth edge) counts as
+    // flat.
+    const auto level_at = [&](int u, int v) {
+      const int r = config_.stride / 2;
+      const auto c = point_at(u, v);
+      // The next pixels over and down, or at the image's edge back and up.
+      const auto a = u + r < k.width ? point_at(u + r, v) : point_at(u - r, v);
+      const auto b = v + r < k.height ? point_at(u, v + r) : point_at(u, v - r);
+      if (!c || !a || !b) return true;
+      const Eigen::Vector3d n = (*a - *c).cross(*b - *c);
+      const double len = n.norm();
+      return len <= 0.0 || std::abs(n.z()) / len >= config_.min_ground_level;
+    };
+    // World up, in the image: a pixel this near the edge that way is at the
+    // top of the view.
+    const Eigen::Vector3d up = world_from_camera.linear().transpose() * Eigen::Vector3d::UnitZ();
+    const Eigen::Vector2d up_image = up.head<2>().norm() > 0.3
+                                         ? Eigen::Vector2d(up.head<2>().normalized())
+                                         : Eigen::Vector2d::Zero();
+    const auto at_top = [&](int u, int v) {
+      if (up_image.isZero()) return false;  // Looking straight down or up.
+      const double m = 2.0 * config_.stride;
+      const double uu = u + m * up_image.x();
+      const double vv = v + m * up_image.y();
+      return uu < 0.0 || vv < 0.0 || uu >= k.width || vv >= k.height;
+    };
     for (int v = config_.stride / 2; v < k.height; v += config_.stride) {
       for (int u = config_.stride / 2; u < k.width; u += config_.stride) {
         const std::size_t i = frame.index(u, v);
         const float d = frame.depth[i];
         if (!(d > 0.2f) || d > config_.max_depth) continue;
         if (!frame.confidence.empty() && frame.confidence[i] < config_.min_confidence) continue;
-        const auto label = static_cast<SemanticClass>(frame.labels[i]);
+        auto label = static_cast<SemanticClass>(frame.labels[i]);
         if (label != SemanticClass::Ground && label != SemanticClass::Structure) continue;
         const Eigen::Vector3d p =
             world_from_camera * Eigen::Vector3d((u - k.cx) / k.fx * d, (v - k.cy) / k.fy * d, d);
+        if (label == SemanticClass::Ground &&
+            (p.z() > feet + config_.max_ground_rise || !level_at(u, v))) {
+          label = SemanticClass::Structure;
+        }
         if (label == SemanticClass::Ground) {
           open_.insert(key(static_cast<int>(std::floor(p.x() / config_.cell)),
                            static_cast<int>(std::floor(p.y() / config_.cell))));
           GroundCell& g = ground_[key(static_cast<int>(std::floor(p.x())),
                                       static_cast<int>(std::floor(p.y())))];
           ++g.n;
-          g.sz += p.z();
+          ++g.bins[static_cast<int>(std::floor(p.z() / kGroundBin))];
+          g.dirty = true;
           continue;
         }
         const double h = p.z() - ground_at(p.head<2>(), walker_ground);
@@ -223,8 +260,23 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
         c.sx += p.x();
         c.sy += p.y();
         c.top = std::max(c.top, h);
+        if (h > c.cut_top && at_top(u, v)) c.cut_top = h;
         changed = changed || was != is_wall(c);
       }
+    }
+    for (auto& [kk, g] : ground_) {
+      if (!g.dirty) continue;
+      const int want = static_cast<int>(config_.ground_quantile * (g.n - 1));
+      int seen = 0;
+      for (const auto& [bin, count] : g.bins) {
+        seen += count;
+        if (seen > want) {
+          g.level = (bin + 0.5) * kGroundBin;
+          break;
+        }
+      }
+      g.ready = true;
+      g.dirty = false;
     }
     if (changed) {
       wall_points_.clear();
@@ -286,7 +338,13 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
   }
 
   // The wall beside the walker, the side the house is on, the path ahead.
-  const Nearest wall = nearest(xy, travel, s.side);
+  // Which way the house is: toward the wall last seen beside the walker, so
+  // stepping back the other way keeps it; else where the camera points.
+  Eigen::Vector2d house = forward;
+  if (state_.wall && (state_.wall_point.head<2>() - xy).norm() > 0.1) {
+    house = (state_.wall_point.head<2>() - xy).normalized();
+  }
+  const Nearest wall = nearest(xy, house);
   s.wall = wall.found && wall.distance <= config_.reach;
   if (s.wall) {
     s.wall_point =
@@ -303,6 +361,9 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
       if (along_ >= config_.side_after) s.side = side;
     }
     const int side = s.side != 0 ? s.side : (moving ? provisional_ : 0);
+    // Where the path carries on along an unseen wall, and the wall from there.
+    std::size_t carried_from = std::numeric_limits<std::size_t>::max();
+    Eigen::Vector2d carry_offset = Eigen::Vector2d::Zero();
     if (side != 0) {
       Eigen::Vector2d x = xy;
       Eigen::Vector2d heading = moving ? travel : Eigen::Vector2d::Zero();
@@ -310,7 +371,10 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
       const int steps = static_cast<int>(std::ceil(config_.lookahead / config_.step));
       std::optional<Eigen::Vector2d> carry;  // Along an unseen wall: its way.
       for (int i = 0; i < steps; ++i) {
-        const Nearest n = nearest(x, heading, side);
+        const Eigen::Vector2d toward = i == 0 || heading.norm() < 0.5
+                                           ? Eigen::Vector2d(-wall.normal)
+                                           : Eigen::Vector2d(left_of(heading.normalized()) * side);
+        const Nearest n = nearest(x, toward);
         if (!n.found || n.distance > config_.reach) break;
         // Past the end of the wall seen so far, with no ground seen beyond
         // it: the wall's unseen, not ended. Carry on along it (the way it
@@ -321,6 +385,8 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
             carry = past_end(n.point);
             if (!carry) carry = heading;
             heading = *carry;
+            carried_from = s.path.size();
+            carry_offset = (n.point - x) - (n.point - x).dot(heading) * heading;  // Across it only.
           }
           x += config_.step * heading;
           s.path.emplace_back(x.x(), x.y(), ground_at(x, walker_ground));
@@ -340,8 +406,14 @@ const WallPathState& WallPath::add_frame(const DepthFrame& frame,
     Eigen::Vector2d spot = wall.point;
     if (!s.path.empty()) {
       const Eigen::Vector2d from = s.path[ahead].head<2>();
-      const Nearest n = nearest(from, Eigen::Vector2d::Zero(), 0);
-      if (n.found) spot = n.point;
+      if (ahead >= carried_from) {
+        // Ahead of the wall seen so far: where it runs on to, so the camera
+        // leads the walker onto it rather than holding at its end.
+        spot = from + carry_offset;
+      } else {
+        const Nearest n = nearest(from, Eigen::Vector2d::Zero());
+        if (n.found) spot = n.point;
+      }
     }
     const Eigen::Vector3d target(spot.x(), spot.y(), walker_ground + config_.target_height);
     if (!spot_valid_ || (target - spot_).norm() > config_.target_snap) {
