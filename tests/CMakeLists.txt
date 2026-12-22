@@ -58,6 +58,7 @@ add_executable(vg_core_tests
   terrain_test.cpp
   tsdf_volume_test.cpp
   version_test.cpp
+  wall_path_test.cpp
   volume_io_test.cpp
   voxel_cleanup_test.cpp
   voxel_map_io_test.cpp)

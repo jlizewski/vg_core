@@ -510,6 +510,8 @@ vg site seed new-site --anchor LAT LON --lidar ept/ --footprints buildings.geojs
 vg site place new-site wall_walk/                # a walk's AR session placed on the public layers (it saw
                                                # a corner of the house); vg site add then takes its walks
 vg live guidance garden-site rec.vgcap.mcap    # a ground fill's holes closing as the phone would see them
+vg live path wall_walk.vgcap.mcap out/          # a wall walk's live path, spot and cues, as the phone
+                                               # would show them: frames, plan.png, path.csv
 vg reloc eval truth.csv walks/ out/ --recordings DIR  # relocalization on recorded walks (stage 5)
 vg reloc report out/ truth.csv walks/ --rules  # judged where the walker stood; other clear rules
 vg reloc eval ... --input live --cache cache/  # keep each try's live map: re-runs take minutes
