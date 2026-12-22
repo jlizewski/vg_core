@@ -48,7 +48,7 @@ extern "C" {
 
 /* Version of this header. Compare with vg_api_version() at start-up: a
  * library built from a different header may not match these declarations. */
-#define VG_C_API_VERSION 24
+#define VG_C_API_VERSION 26
 
 typedef int32_t vg_status;
 enum {
@@ -1171,6 +1171,97 @@ VG_API vg_status vg_skyline_station_spots(vg_skyline_station* station,
                                           const vg_skyline_spot** spots, size_t* count,
                                           vg_skyline_station_state* state);
 
+/* ---- Wall walk path ---------------------------------------------------- */
+
+/* Guiding a wall walk live (include/vg_core/wall_path.hpp): from the walls
+ * the walk's depth has seen so far, the next few meters of ground path along
+ * the wall beside the walker, a spot on the wall to keep the camera on, one
+ * cue at a time, and the trail walked with whether it has closed a loop round
+ * the house. No site and no placement: all in the AR session's world. Feed it
+ * the tracker's camera poses as they are: it undoes the tracker's jumps
+ * itself (pose_jumps.hpp, as vg live path and vg replay do), and gives every
+ * point back in the tracker's current world, to draw over the camera as it is.
+ * Since API version 26. */
+typedef struct vg_wall_path vg_wall_path;
+
+/* What to tell the walker, most pressing first. */
+enum {
+  VG_WALL_CUE_NONE = 0,          /* nothing to say */
+  VG_WALL_CUE_NO_WALL = 1,       /* no wall within reach: turn toward the house */
+  VG_WALL_CUE_TOO_CLOSE = 2,     /* step out from the wall */
+  VG_WALL_CUE_TURN_SLOWER = 3,   /* turning faster than the tracker likes */
+  VG_WALL_CUE_FACE_THE_WALL = 4, /* bring the camera back onto the wall or its spot */
+  VG_WALL_CUE_TOO_FAR = 5,       /* step in toward the wall */
+  VG_WALL_CUE_WALK_ALONG = 6     /* a wall, but no direction yet: walk along it */
+};
+
+/* The cue's name ("too_close"); "?" for an unknown value. Static. */
+VG_API const char* vg_wall_cue_name(int32_t cue);
+
+typedef struct vg_wall_path_config {
+  double standoff;           /* how far from the wall to walk (m); 2 */
+  double distance_tolerance; /* too close / too far beyond this of the standoff (m); 1 */
+  double lookahead;          /* the path ahead (m); 3 */
+  double target_ahead;       /* the camera's spot: by the path this far ahead (m); 1.5 */
+  double target_height;      /* ... this high on the wall (m); 1.2 */
+  double max_turn_rate_deg;  /* the camera turning faster (degrees a second); 30 */
+  double max_facing_off_deg; /* the camera further off the wall and its spot (degrees); 35 */
+  double min_top;            /* a wall is seen at least this high (m); 1.9 */
+  double min_loop;           /* walked before the loop can close (m); 15 */
+  double close_radius;       /* back this near the start closes it (m); 1.5 */
+  int32_t undo_jumps;        /* undo the tracker's pose jumps; 1 */
+} vg_wall_path_config;
+
+VG_API vg_status vg_wall_path_config_defaults(vg_wall_path_config* config);
+
+typedef struct vg_wall_path_state {
+  double time;              /* s since the first frame */
+  double position[3];       /* the walker, on the ground */
+  int32_t wall;             /* a wall within reach; the rest of the wall fields only with it */
+  double target[3];         /* the camera's spot, on the wall */
+  double wall_point[3];     /* the nearest wall, on the ground */
+  double wall_distance;     /* m */
+  double facing_deg;        /* the camera off the wall or its spot, whichever is nearer */
+  int32_t moving;           /* walking (travel_facing_deg only with it) */
+  double travel_facing_deg; /* the camera against the way of walking */
+  double turn_rate_deg;     /* the camera's heading, degrees a second */
+  double speed;             /* m/s */
+  int32_t side;             /* +1: the house on the walker's left; -1: right; 0: not yet */
+  int32_t cue;              /* VG_WALL_CUE_* */
+  double walked;            /* the trail's length (m), over all its pieces */
+  int32_t loop_closed;      /* the trail since the last restart came back to its start */
+  double loop_gap;          /* how near it came (m), with loop_closed */
+  int32_t jumps_undone;     /* the tracker's jumps undone so far */
+  int32_t restarts;         /* jumps it couldn't undo: walls and trail started over */
+  int32_t restarted;        /* on this frame */
+  size_t wall_cells;
+  size_t path_points; /* VG_WALL_PATH_AHEAD's count */
+} vg_wall_path_state;
+
+/* Which points vg_wall_path_points gives. */
+enum {
+  VG_WALL_PATH_AHEAD = 0,          /* the path ahead, from the walker, on the ground */
+  VG_WALL_PATH_TRAIL = 1,          /* walked since the last restart, a point every 25 cm */
+  VG_WALL_PATH_WALLS = 2,          /* the wall cells (20 cm), on the ground */
+  VG_WALL_PATH_PREVIOUS_TRAIL = 3, /* before the last restart, where tracking had it */
+  VG_WALL_PATH_PREVIOUS_WALLS = 4
+};
+
+/* config NULL: the defaults. */
+VG_API vg_status vg_wall_path_new(const vg_wall_path_config* config, vg_wall_path** out);
+VG_API void vg_wall_path_free(vg_wall_path* path);
+/* A depth frame (with labels: unlabeled frames only move the walker) seen
+ * from world_from_camera (optical frame, z forward, the tracker's world as it
+ * gave it). out (or NULL): the state after it. */
+VG_API vg_status vg_wall_path_add_depth(vg_wall_path* path, const vg_depth_frame* frame,
+                                        const vg_pose* world_from_camera, vg_wall_path_state* out);
+VG_API vg_status vg_wall_path_get_state(const vg_wall_path* path, vg_wall_path_state* out);
+/* VG_WALL_PATH_* points as x, y, z triples (count points, 3 * count
+ * doubles), in the tracker's current world. Owned by the handle until the
+ * next call of this with the same which. */
+VG_API vg_status vg_wall_path_points(vg_wall_path* path, int32_t which, const double** xyz,
+                                     size_t* count);
+
 /* ---- Relocalization ---------------------------------------------------- */
 
 /* Placing a new walk in the site while it's walked, before any of it is
@@ -1259,6 +1350,51 @@ VG_API vg_status vg_site_place_tracking_frame(const char* site_dir, const char* 
 VG_API vg_status vg_site_tracking_frame_placement(const char* site_dir,
                                                   const char* tracking_frame,
                                                   vg_site_placement* out);
+/* A face of the house's footprint and the walls a walk ran along it
+ * (vg_site_place_public). */
+typedef struct vg_house_face {
+  double from_x, from_y, to_x, to_y; /* the face, in the site frame (m) */
+  int32_t walls;                     /* wall voxels along it */
+  double seen;                       /* the length of it they cover (m) */
+  double inside;                     /* their median depth inside the footprint (m); NaN: too few */
+} vg_house_face;
+
+typedef struct vg_public_placement {
+  /* Placed: the walk saw a corner of the house and the fit took. Else
+   * problem says why (the faces still say what it saw). */
+  int32_t placed;
+  char problem[160];
+  vg_site_placement placement; /* the AR session's, when placed */
+  double eave;                 /* walls stand this far inside the footprint (m) */
+  double score;                /* lower is better */
+  double moved_deg, moved_m;   /* from the walk's GPS placement, at the house */
+  /* Two faces seen at least 45 degrees apart; two facing opposite ways (the
+   * eave measured, not assumed: without, the placement can be off along the
+   * corner's diagonal by the eave's error). */
+  int32_t corner, opposite_faces;
+  int32_t ground_points, wall_points; /* evidence used */
+  /* The best fit more than 3 degrees or 1 m away: its score (NaN if none). */
+  double rival_score, rival_deg, rival_m;
+  /* The house's faces, in outline order. Valid until the next
+   * vg_site_place_public call on this thread. */
+  const vg_house_face* faces;
+  size_t face_count;
+} vg_public_placement;
+
+/* vg site place: the AR session of a walk (a map package with labels, from
+ * vg_replay) placed in a site seeded from public data, against the lidar's
+ * ground and the house's footprint, from its GPS
+ * (include/vg_core/public_placement.hpp). The walk has to have seen a corner
+ * of the house (a wall walk round it); opposite faces make it surer. With
+ * keep and placed, the placement is kept for the session (as
+ * vg_site_place_tracking_frame) and vg_site_add then puts the session's walks
+ * there; else nothing is written (show it over the camera first with
+ * vg_site_overlay_open_placed, then keep it). Not being placed is VG_OK with
+ * placed 0. VG_ERROR_FAILED if the site wasn't seeded, the package can't be
+ * read, has no labels or no tracking frame. Seconds: call it off the UI
+ * thread. Since 25. */
+VG_API vg_status vg_site_place_public(const char* site_dir, const char* package_dir, int32_t keep,
+                                      vg_public_placement* out, vg_log_fn log, void* user_data);
 /* The site's overlay placed by a candidate, to confirm it over the camera
  * (as vg_site_overlay_open, which places it by a tracking frame). */
 VG_API vg_status vg_site_overlay_open_placed(const char* site_dir,

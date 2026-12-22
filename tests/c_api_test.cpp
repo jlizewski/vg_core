@@ -101,8 +101,9 @@ float grid_at(const vg_grid* grid, double x, double y) {
                               static_cast<std::size_t>(cx)];
 }
 
-// Records the walk around the bed: a pose and a depth frame each second.
-void record_walk(const std::filesystem::path& file, int frames) {
+// Records the walk around the bed: a pose and a depth frame each second;
+// labeled, the bed as structure and the rest as ground.
+void record_walk(const std::filesystem::path& file, int frames, bool labeled = false) {
   vg_session_info info{};
   info.producer = "vg_core tests";
   info.platform = "synthetic";
@@ -119,7 +120,12 @@ void record_walk(const std::filesystem::path& file, int frames) {
     ASSERT_EQ(vg_recorder_write_pose(recorder, t, &pose), VG_OK) << vg_last_error();
     const vg::DepthFrame rendered =
         vg::test::render_depth(bed(), poses[static_cast<std::size_t>(i)]);
-    const vg_depth_frame frame = depth_frame(t, rendered);
+    vg_depth_frame frame = depth_frame(t, rendered);
+    const std::vector<std::uint8_t> labels =
+        labeled ? vg::test::render_labels(bed(), poses[static_cast<std::size_t>(i)],
+                                          VG_CLASS_GROUND, VG_CLASS_STRUCTURE)
+                : std::vector<std::uint8_t>();
+    if (labeled) frame.labels = labels.data();
     ASSERT_EQ(vg_recorder_write_depth(recorder, "rgb", &frame), VG_OK) << vg_last_error();
   }
   ASSERT_EQ(vg_recorder_close(recorder), VG_OK) << vg_last_error();
@@ -1084,6 +1090,84 @@ TEST(CApi, SkylineStationFollowsTheSpots) {
   vg_skyline_station_free(station);
 }
 
+TEST(CApi, GuidesAWallWalkAcrossATrackerJump) {
+  vg_wall_path_config config{};
+  ASSERT_EQ(vg_wall_path_config_defaults(&config), VG_OK);
+  EXPECT_DOUBLE_EQ(config.standoff, 2.0);
+  EXPECT_DOUBLE_EQ(config.min_top, 1.9);
+  EXPECT_EQ(config.undo_jumps, 1);
+  vg_wall_path* path = nullptr;
+  ASSERT_EQ(vg_wall_path_new(&config, &path), VG_OK) << vg_last_error();
+  vg_wall_path_state state{};
+  ASSERT_EQ(vg_wall_path_get_state(path, &state), VG_OK);
+  EXPECT_EQ(state.cue, VG_WALL_CUE_NO_WALL);
+
+  // A house 10 x 8 m and 3 m tall. Along its south face, 2 m out, facing
+  // it, at 1 m/s, 10 frames a second; from 3 s on, the tracker puts
+  // everything 5 m east.
+  vg::test::Scene house;
+  house.box = vg::test::Box{{0.0, 0.0, 0.0}, {10.0, 8.0, 3.0}};
+  const Eigen::Vector3d jump(5.0, 0.0, 0.0);
+  for (int i = 0; i <= 50; ++i) {
+    const double t = 0.1 * i;
+    const Eigen::Vector3d eye(1.0 + t, -2.0, 1.4);
+    const Eigen::Isometry3d truth =
+        vg::test::look_at(eye, eye + Eigen::Vector3d::UnitY(), Eigen::Vector3d::UnitZ());
+    const vg::DepthFrame depth = vg::test::render_depth(house, truth);
+    const auto labels = vg::test::render_labels(house, truth, VG_CLASS_GROUND, VG_CLASS_STRUCTURE);
+    vg_depth_frame frame = depth_frame(std::llround(t * 1e9), depth);
+    frame.labels = labels.data();
+    Eigen::Isometry3d reported = truth;
+    if (i >= 30) reported.translation() += jump;
+    const vg_pose pose = to_c(reported);
+    ASSERT_EQ(vg_wall_path_add_depth(path, &frame, &pose, &state), VG_OK) << vg_last_error();
+  }
+  EXPECT_EQ(state.jumps_undone, 1);
+  EXPECT_EQ(state.restarts, 0);
+  ASSERT_EQ(state.wall, 1);
+  EXPECT_NEAR(state.wall_distance, 2.0, 0.3);
+  EXPECT_EQ(state.side, 1);
+  EXPECT_EQ(state.moving, 1);
+  EXPECT_STREQ(vg_wall_cue_name(state.cue), "none");
+  EXPECT_NEAR(state.walked, 5.0, 0.3);
+  EXPECT_EQ(state.loop_closed, 0);
+
+  // Everything in the tracker's world as it is now: the walker where the
+  // tracker says, the walls 5 m east of where they are.
+  EXPECT_NEAR(state.position[0], 6.0 + 5.0, 0.05);
+  EXPECT_NEAR(state.position[1], -2.0, 0.05);
+  EXPECT_NEAR(state.target[1], 0.0, 0.3);
+  EXPECT_NEAR(state.target[2], 1.2, 0.2);
+  const double* xyz = nullptr;
+  std::size_t count = 0;
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_WALLS, &xyz, &count), VG_OK);
+  ASSERT_GT(count, 10u);
+  EXPECT_EQ(count, state.wall_cells);
+  for (std::size_t i = 0; i < count; ++i) {
+    EXPECT_NEAR(xyz[3 * i + 1], 0.0, 0.3);
+    EXPECT_GT(xyz[3 * i], 5.0 - 0.3);
+  }
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_AHEAD, &xyz, &count), VG_OK);
+  ASSERT_EQ(count, state.path_points);
+  ASSERT_GT(count, 5u);
+  EXPECT_NEAR(xyz[0], state.position[0], 1e-9);
+  EXPECT_GT(xyz[3 * (count - 1)], state.position[0] + 2.0);  // Ahead, east.
+  EXPECT_NEAR(xyz[3 * (count - 1) + 1], -2.0, 0.3);
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_TRAIL, &xyz, &count), VG_OK);
+  ASSERT_GT(count, 10u);
+  EXPECT_NEAR(xyz[0], 1.0 + 5.0, 0.05);  // The start, moved with the rest.
+  ASSERT_EQ(vg_wall_path_points(path, VG_WALL_PATH_PREVIOUS_TRAIL, &xyz, &count), VG_OK);
+  EXPECT_EQ(count, 0u);
+  EXPECT_EQ(vg_wall_path_points(path, 5, &xyz, &count), VG_ERROR_INVALID_ARGUMENT);
+  EXPECT_EQ(vg_wall_path_add_depth(path, nullptr, nullptr, nullptr), VG_ERROR_INVALID_ARGUMENT);
+  EXPECT_STREQ(vg_wall_cue_name(VG_WALL_CUE_TOO_CLOSE), "too_close");
+  EXPECT_STREQ(vg_wall_cue_name(42), "?");
+  vg_wall_path_free(path);
+
+  config.standoff = 0.0;
+  EXPECT_EQ(vg_wall_path_new(&config, &path), VG_ERROR_INVALID_ARGUMENT);
+}
+
 TEST(CApi, GardenPlacesAndTheirSummaries) {
   TempDir dir("vg_c_api_garden");
   // A sun layer over 0-4 m: 7 h a day all year (the year 365 times that).
@@ -1308,6 +1392,71 @@ TEST(CApi, LandmarksOfASite) {
   EXPECT_EQ(vg_landmark_capture_add(capture, nullptr, nullptr, nullptr),
             VG_ERROR_INVALID_ARGUMENT);
   vg_landmark_capture_free(capture);
+}
+
+TEST(CApi, PlacesAWalkOnASeededSitesPublicLayers) {
+  TempDir dir("vg_c_api_place_public");
+  // A seeded site: flat ground and a 10 x 8 m house.
+  const double lat0 = 40.5, lon0 = -79.8;
+  const double m_lat = 111053.0, m_lon = 84795.0;
+  {
+    std::ofstream lidar(dir.path() / "lidar.csv");
+    lidar << "latitude,longitude,z,class,return,returns\n";
+    lidar.precision(12);
+    for (double y = -15; y < 15; y += 0.5) {
+      for (double x = -15; x < 15; x += 0.5) {
+        const bool roof = x > -5 && x < 5 && y > -12 && y < -4;
+        lidar << lat0 + y / m_lat << ',' << lon0 + x / m_lon << ',' << (roof ? 305.0 : 300.0) << ','
+              << (roof ? 1 : 2) << ",1,1\n";
+      }
+    }
+    std::ofstream fp(dir.path() / "fp.geojson");
+    fp.precision(12);
+    fp << R"({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"BUILD_ID": 7}, "geometry": {"type": "Polygon", "coordinates": [[)";
+    const double ring[][2] = {{-5, -12}, {5, -12}, {5, -4}, {-5, -4}, {-5, -12}};
+    for (int i = 0; i < 5; ++i) {
+      fp << (i ? "," : "") << "[" << lon0 + ring[i][0] / m_lon << "," << lat0 + ring[i][1] / m_lat
+         << "]";
+    }
+    fp << "]]}}]}";
+  }
+  const std::string site = utf8(dir.path() / "site");
+  const char* flags[] = {"--half-size", "15"};
+  ASSERT_EQ(vg_site_seed(site.c_str(), lat0, lon0, utf8(dir.path() / "lidar.csv").c_str(),
+                         utf8(dir.path() / "fp.geojson").c_str(), flags, 2, nullptr, nullptr),
+            VG_OK)
+      << vg_last_error();
+  const char* voxels_only[] = {"--set", "pipeline=voxels"};
+  for (const char* name : {"plain", "labeled"}) {
+    const auto session = dir.path() / (std::string(name) + ".vgcap.mcap");
+    record_walk(session, 24, std::string(name) == "labeled");
+    ASSERT_EQ(vg_replay(utf8(session).c_str(), utf8(dir.path() / name).c_str(), voxels_only, 2,
+                        nullptr, nullptr, nullptr),
+              VG_OK)
+        << vg_last_error();
+  }
+  const std::string plain = utf8(dir.path() / "plain");
+  const std::string labeled = utf8(dir.path() / "labeled");
+
+  vg_public_placement out{};
+  EXPECT_EQ(vg_site_place_public(site.c_str(), labeled.c_str(), 0, nullptr, nullptr, nullptr),
+            VG_ERROR_INVALID_ARGUMENT);
+  // Not a seeded site.
+  EXPECT_EQ(vg_site_place_public(utf8(dir.path() / "nowhere").c_str(), labeled.c_str(), 0, &out,
+                                 nullptr, nullptr),
+            VG_ERROR_FAILED);
+  // A map without labels has no walls or ground to fit.
+  EXPECT_EQ(vg_site_place_public(site.c_str(), plain.c_str(), 0, &out, nullptr, nullptr),
+            VG_ERROR_FAILED);
+  EXPECT_NE(std::string(vg_last_error()).find("labels"), std::string::npos) << vg_last_error();
+  // Labeled, but no GPS to start from: answered, not placed, nothing kept.
+  ASSERT_EQ(vg_site_place_public(site.c_str(), labeled.c_str(), 1, &out, nullptr, nullptr), VG_OK)
+      << vg_last_error();
+  EXPECT_EQ(out.placed, 0);
+  EXPECT_NE(std::string(out.problem).find("GPS"), std::string::npos) << out.problem;
+  vg_site_placement kept{};
+  EXPECT_EQ(vg_site_tracking_frame_placement(site.c_str(), "c-api-test-frame", &kept),
+            VG_ERROR_FAILED);
 }
 
 TEST(CApi, SeedsASiteFromPublicDataAndReadsItBack) {

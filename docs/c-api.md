@@ -20,11 +20,13 @@ over the C++ library. Decision: [D11](decisions.md#d11-a-c-api-for-the-app-bindi
 | Site layers | `vg_site_layers_*` | The ground's states and grids, the boundary, feature elements, ground-fill guidance and the user's edits with their reviews: what guided mapping shows over the site |
 | Live guidance | `vg_live_guidance_*` | Holes closing as the phone sees them during a ground fill, and where to go next |
 | Relocalization | `vg_relocalizer_*`, `vg_site_place_tracking_frame`, `vg_site_overlay_open_placed`, `vg_site_make_localizability` | Placing a new run in the site while it walks: the live map tried against the site every few meters, the candidate shown over the camera, the placement kept for the session (API version 3) |
+| Placing on public data | `vg_site_place_public` | A seeded site's first walk (one that saw a corner of the house, replayed with `vg_replay`) placed against the lidar's ground and the house's footprint: the placement, the eave, the faces its walls ran along and why not if it isn't; kept for the AR session on request, so `vg_site_add` takes the session's walks ([pipeline/sites.md](pipeline/sites.md#placing-walks-in-a-seeded-site), API version 25) |
 | Site overlay | `vg_site_overlay_*` | The site's boundary and ground states placed in the running AR session's world, to draw over the camera (API version 3) |
 | Landmarks | `vg_landmark_*`, `vg_site_add_landmark`, `vg_site_landmarks`, `vg_site_remove_landmark` | Something fixed, captured as keyframes with 3D points, that places a later run in seconds ([design/landmarks.md](design/landmarks.md)): the feature model (XFeat, ONNX), a capture's live meter, a landmark made from a recording (a landmark step or a structure station) and kept with the site, the site's landmarks, and the finder (clear once views agree; accepting places the run and adds a look; since API version 14, `vg_landmark_finder_add_gps` feeds it the run's GPS fixes, and fixes far off the run's GPS heading are vetoed; since 15, each view is fitted with those of the 6 s before it). The model runs on ONNX Runtime where it's built in: the desktop, and Android (`VG_CORE_BUILD_ONNX`) (API version 11) |
 | Plant knowledge | `vg_knowledge_*` | A vg_data release: every taxon with what it needs (season, frost class, light, days to harvest, spacing), what each figure rests on, and the sources it cites (API version 10) |
 | Garden | `vg_garden_*` | The garden's places (beds, containers, borders) in the site frame: list, add, change, end, and a place's summary over the site's layers: sun by month with its spread, class and how well it's mapped, the sky view, the ground, a raised bed's rim, the slope, the data's age (API version 8) |
 | Structures | `vg_structures_*` | A site's walls and fences, each 0.5 m stretch with its height and where it came from (`VG_STRETCH_*`: traced, depth, edited, unknown, and carved since API version 12: from rays passing over the wall), traced live at a structure station or on a wall walk (`VG_SESSION_WALL_WALK`, API version 13), and the stations to stand at (API version 5) |
+| Wall walk path | `vg_wall_path_*`, `vg_wall_cue_name` | Guiding a wall walk live ([wall_path.hpp](../include/vg_core/wall_path.hpp)): the next few meters of ground path along the wall, a spot on the wall for the camera, one cue at a time, the trail and whether it closed a loop round the house. Takes the tracker's camera poses as they are and undoes its jumps; gives every point back in the tracker's current world, to draw over the camera (API version 26) |
 | Skyline station | `vg_skyline_station_*` | Turning a full circle at a few spots, the phone a little over level: at each, how much of the circle's skyline was seen, and where spots agree (something far), live, in the AR session's world (API version 7) |
 | Canopy station | `vg_canopy_station_*` | Looking up under a tree from a few spots: at each, how much of the sky overhead was seen and how much of it is canopy, live, in the AR session's world (API version 6) |
 | Segmentation | `vg_segmenter_*`, `vg_upright_rotation` | Labeling each depth image with vg's classes while recording (API version 3). The model runs on a runtime built into the library: LiteRT on Android (`VG_CORE_BUILD_LITERT`, a .tflite model, on the GPU where it can be); elsewhere opening a segmenter fails |
@@ -100,7 +102,11 @@ image (`has_colour`, `red`, `green`, `blue` and `distinct_colour` appended to
 the 3D view (`layers/public/world.json`, `--world-lidar` for the ground past
 the site), version 22 (2026-12-19) the soil and the hardiness zone (`--soil`,
 `--zone`; `layers/public/soil.json`, `zone.json`), version 23 (2026-12-20) the
-frost dates (`--frost`; `layers/public/frost.json`).
+frost dates (`--frost`; `layers/public/frost.json`), version 24 (2026-12-20)
+the objects the user took out (`vg_site_remove_objects`), version 25
+(2026-12-22) a walk's AR session placed on a seeded site's public layers
+(`vg_site_place_public`, `vg_public_placement`, `vg_house_face`), version 26
+(2026-12-22) guiding a wall walk live (`vg_wall_path_*`, `vg_wall_cue_name`).
 
 ## Examples
 
@@ -273,6 +279,7 @@ cmake --build --preset debug --target vg_core_c
 | [src/c_api/recorder.cpp](../src/c_api/recorder.cpp) | `vg_recorder_*` over `io::SessionWriter` |
 | [src/c_api/session.cpp](../src/c_api/session.cpp) | `vg_session_*` over `io::SessionReader` |
 | [src/c_api/live_guidance.cpp](../src/c_api/live_guidance.cpp) | `vg_live_guidance_*` over `LiveGuidance` |
+| [src/c_api/wall_path.cpp](../src/c_api/wall_path.cpp) | `vg_wall_path_*` over `WallPath` after `PoseJumpFilter` |
 | [src/c_api/relocalizer.cpp](../src/c_api/relocalizer.cpp) | `vg_relocalizer_*` over `Relocalizer` (fed from a live map builder: `live_registration_input`), placing a tracking frame, the localizability layer |
 | [src/c_api/overlay.cpp](../src/c_api/overlay.cpp) | `vg_site_overlay_*` over `site_overlay` |
 | [src/c_api/segmenter.cpp](../src/c_api/segmenter.cpp) | `vg_segmenter_*` over `Segmenter`, with the LiteRT backend ([src/litert/litert_backend.cpp](../src/litert/litert_backend.cpp)) when built in |
