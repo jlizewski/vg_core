@@ -312,13 +312,25 @@ RegistrationResult Site::add(const std::filesystem::path& package, const Registr
 
   RegistrationResult result;
   if (visits_.empty() && load_site_anchor(dir_)) {
-    // Its frame is east-north-up at the anchor: a walk has to be placed in it
-    // against the public layers, which isn't built yet.
-    throw std::runtime_error("site: " + dir_.string() +
-                             " was seeded from public data; placing a walk in it comes with day "
-                             "zero's step D4 (docs/design/day-zero.md)");
-  }
-  if (visits_.empty()) {
+    // Its frame is east-north-up at the anchor: there's nothing to register
+    // against yet, so the walk's AR session must already be placed in it,
+    // against the public layers (vg_site place, public_placement.hpp) or by
+    // relocalization.
+    const std::string frame = manifest_string(package, "tracking_frame");
+    const std::optional<MapTransform> session = relocalized_placement(frame);
+    if (!session) {
+      throw std::runtime_error(
+          "site: " + dir_.string() + " was seeded from public data and " + package.string() +
+          "'s AR session isn't placed in it yet: place it first (vg_site place <site_dir> "
+          "<package>, with a walk that saw a corner of the house)");
+    }
+    result.accepted = true;
+    result.reference_from_map = *session;
+    visit.site_from_map = *session;
+    log << "site: " << package.string()
+        << " is the first visit of a seeded site: placed where its AR session was placed"
+        << std::endl;
+  } else if (visits_.empty()) {
     result.accepted = true;
     log << "site: " << package.string() << " is the first visit: it sets the site's frame"
         << std::endl;

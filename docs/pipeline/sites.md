@@ -122,8 +122,9 @@ after a long one works best.
 ```
 garden-site/
   site.csv     the visits, oldest first
-  relocalized.csv  AR sessions placed by relocalization before any of
-                   their walks was added (tracking_frame, yaw_deg, x, y, z)
+  relocalized.csv  AR sessions placed before any of their walks was added,
+                   by relocalization or against the public layers (vg site
+                   place) (tracking_frame, yaw_deg, x, y, z)
   current/     the site's maps in the site frame
     surface.asc, ground.asc, terrain.asc, features.asc, semantic.asc
     visit.asc     which visit (1 = first) each cell came from
@@ -514,6 +515,45 @@ where it is sampled. The C API runs the seed (`vg_site_seed`) and reads the
 public layers (`vg_public_layers_*`, [c-api.md](../c-api.md)); the dashboard's
 Sites tab shows the anchor, the sources with their attribution, the
 buildings and the trees.
+
+### Placing walks in a seeded site
+
+A seeded site's frame is east-north-up at its anchor, and there are no walks
+to register a new one against. The first walk of each AR session is placed
+against the public layers instead
+([public_placement.hpp](../../include/vg_core/public_placement.hpp)):
+
+```
+vg site place yard11 runs/20261221-104947/wall_walk-105008
+vg site add yard11 runs/20261221-104947/*/
+```
+
+`place` fits the walk's labeled ground voxels to the lidar's ground, and its
+walls (structure 0.3-3 m over its own ground) to the house's footprint,
+standing inside it by an eave it also fits (0-1.5 m). The fit starts from the
+walk's GPS and searches +-10 degrees and +-4 m. Walls are kept within 2.5 m of
+the house at the GPS placement, then within 1 m at the first fit, so a porch
+or a fence the footprint doesn't hold stops pulling. The placement is the
+session's (`relocalized.csv`). `add` then puts the session's first walk
+there, and its other walks follow it as walks of one tracking session do.
+`--dry-run` reports without keeping.
+
+What the walk has to see (experiment 23, vg_ws/reports):
+- **A corner of the house, or it isn't placed.** One face fixes the heading
+  and the distance from it, not where along it.
+- **Opposite faces, to measure the eave.** A footprint traced from imagery
+  is the roof's outline. yard11's is about 1.1 m bigger than its walls on
+  each side. With one corner only, moving the walls in is the same as sliding
+  the walk along the corner's diagonal, so the eave is assumed. `place` says
+  which faces the walls ran along and how far inside.
+- **Its own corner for each AR session.** A walk of a session with no corner
+  waits for one.
+
+On yard11's first run, the wall walk saw three faces (9.5, 11.5 and 8 m of
+them, walls 1.0-1.1 m inside each) and placed its session 5.1 degrees and
+4.8 m from its GPS. The boundary walk, the stations and a free walk then
+followed it in. The session's 20 s second walk saw 12 wall voxels of the
+house and wasn't placed.
 
 ## What sites don't do yet
 

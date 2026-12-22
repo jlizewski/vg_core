@@ -11,6 +11,7 @@
 #include "test_scene.hpp"
 #include "vg_core/height_map_io.hpp"
 #include "vg_core/map_package.hpp"
+#include "vg_core/public_data.hpp"
 #include "vg_core/semantics.hpp"
 #include "vg_core/site_layers.hpp"
 
@@ -251,6 +252,40 @@ TEST_F(SiteTest, AWalkOfARelocalizedSessionStartsWhereRelocalizationPlacedIt) {
   // said, unrefined.)
   ASSERT_EQ(site.visits().size(), 2u);
   EXPECT_LT((site.visits()[1].site_from_map.translation - placed.translation).norm(), 1e-9);
+}
+
+TEST_F(SiteTest, ASeededSitesFirstWalkGoesWhereItsSessionWasPlaced) {
+  const fs::path walk = root_ / "walks" / "recording-20261016-115329";
+  const fs::path manifest = walk / vg::package_file::kManifest;
+  std::string text = read_all(manifest);
+  const std::string empty = "\"tracking_frame\": \"\"";
+  ASSERT_NE(text.find(empty), std::string::npos) << text;
+  text.replace(text.find(empty), empty.size(), "\"tracking_frame\": \"run-1\"");
+  std::ofstream(manifest, std::ios::binary) << text;
+  const fs::path site_dir = root_ / "site";
+  vg::SiteAnchor anchor;
+  anchor.latitude = 40.0;
+  anchor.longitude = -80.0;
+  vg::save_site_anchor(site_dir, anchor);
+  vg::Site site(site_dir);
+  // Not placed yet: nothing to register against.
+  try {
+    site.add(walk, {}, log_);
+    FAIL() << "added an unplaced walk to a seeded site";
+  } catch (const std::runtime_error& e) {
+    EXPECT_NE(std::string(e.what()).find("vg_site place"), std::string::npos) << e.what();
+  }
+  vg::MapTransform placed;
+  placed.yaw = 0.4;
+  placed.translation = Eigen::Vector3d(3.0, -2.0, 1.1);
+  site.place_tracking_frame("run-1", placed);
+  ASSERT_TRUE(site.add(walk, {}, log_).accepted) << log_.str();
+  ASSERT_EQ(site.visits().size(), 1u);
+  EXPECT_NEAR(site.visits()[0].site_from_map.yaw, 0.4, 1e-6);
+  EXPECT_LT((site.visits()[0].site_from_map.translation - placed.translation).norm(), 1e-12);
+  // Kept in site.csv.
+  EXPECT_LT((vg::Site(site_dir).visits()[0].site_from_map.translation - placed.translation).norm(),
+            1e-6);
 }
 
 TEST_F(SiteTest, MakesTheBoundaryFromABoundaryWalk) {

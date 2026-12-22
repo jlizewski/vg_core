@@ -507,6 +507,8 @@ vg site localizability garden-site             # where a new walk's first metres
 vg site seed new-site --anchor LAT LON --lidar ept/ --footprints buildings.geojson
                                                # day zero: a site from public data before any walk,
                                                # and its sun (crowns solid and leaf-off)
+vg site place new-site wall_walk/                # a walk's AR session placed on the public layers (it saw
+                                               # a corner of the house); vg site add then takes its walks
 vg live guidance garden-site rec.vgcap.mcap    # a ground fill's holes closing as the phone would see them
 vg reloc eval truth.csv walks/ out/ --recordings DIR  # relocalization on recorded walks (stage 5)
 vg reloc report out/ truth.csv walks/ --rules  # judged where the walker stood; other clear rules

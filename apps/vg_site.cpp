@@ -1,6 +1,7 @@
 // vg_site: line up walks of one place (map packages) in a shared site frame, and make its current maps.
 //
 //   vg_site add <site_dir> <package>... [--force] [--config FILE] [--set PATH=VALUE] [flags]
+//   vg_site place <site_dir> <package> [--dry-run]
 //   vg_site maps <site_dir>
 //   vg_site ground <site_dir>
 //   vg_site structures <site_dir>
@@ -56,6 +57,13 @@
 // structures makes the structures layer alone (layers/structures/, see
 // vg_core/structures.hpp): facades and their heights; ground makes it too.
 //
+// place puts a walk's AR session in a site seeded from public data
+// (vg_core/public_placement.hpp, day zero's D4): the walk's ground and walls
+// fitted to the lidar's ground and the house's footprint, from its GPS. The
+// walk has to have seen a corner of the house (the wall walk); opposite faces
+// make it surer. The placement is kept for the session (relocalized.csv), so
+// add then puts every walk of that session there. --dry-run only reports.
+//
 // add registers each package against the visits so far (the first one sets
 // the site's frame) and remakes current/. A package missing its terrain maps
 // gets them first (surface, ground and terrain stages, with its config.yaml).
@@ -78,7 +86,9 @@
 #include "vg_core/config/jobs.hpp"
 #include "vg_core/config/mapping_config.hpp"
 #include "vg_core/io/public_views_io.hpp"
+#include "vg_core/map_package.hpp"
 #include "vg_core/public_data.hpp"
+#include "vg_core/public_placement.hpp"
 #include "vg_core/site.hpp"
 
 namespace {
@@ -88,6 +98,7 @@ constexpr double kPi = 3.14159265358979323846;
 int usage(const vg::config::ParamSet& params) {
   std::cerr
       << "usage: vg_site add <site_dir> <package>... [--force] [settings]\n"
+         "       vg_site place <site_dir> <package> [--dry-run]\n"
          "       vg_site maps <site_dir>\n"
          "       vg_site ground <site_dir>\n"
          "       vg_site localizability <site_dir>\n"
@@ -113,6 +124,48 @@ int usage(const vg::config::ParamSet& params) {
          "       vg_site views <out_dir> --bounds S,W,N,E --lidar FILE|EPT_DIR [--footprints FILE]\n"
       << params.flags_help();
   return 2;
+}
+
+// place: the package's AR session in the seeded site, from the public layers.
+int place(const std::filesystem::path& site_dir, const std::vector<std::string>& args) {
+  std::filesystem::path package;
+  bool dry_run = false;
+  for (std::size_t i = 2; i < args.size(); ++i) {
+    if (args[i] == "--dry-run") {
+      dry_run = true;
+    } else if (args[i].rfind("--", 0) == 0 || !package.empty()) {
+      throw std::invalid_argument("place: unexpected " + args[i]);
+    } else {
+      package = args[i];
+    }
+  }
+  if (package.empty()) throw std::invalid_argument("place needs a package");
+  const vg::PublicLayers layers = vg::load_public_layers(site_dir);
+  vg::MapPackage map(package, std::cout);
+  const std::string frame = map.metadata().tracking_frame;
+  if (frame.empty()) {
+    throw std::runtime_error("place: " + package.string() +
+                             " has no tracking frame (recorded before capture format 0.2)");
+  }
+  const vg::PublicPlacementConfig config;
+  const vg::PlacementEvidence evidence = vg::placement_evidence(map, layers.anchor, config);
+  const vg::PublicPlacement placed =
+      vg::place_on_public_layers(layers, evidence, config, std::cout);
+  if (!placed.placed) {
+    std::cerr << "vg_site: not placed: " << placed.problem << "\n";
+    return 1;
+  }
+  const vg::MapTransform& t = placed.site_from_world;
+  std::cout << "place: AR session " << frame << ": yaw " << t.yaw * 180.0 / kPi << " deg, at ("
+            << t.translation.x() << ", " << t.translation.y() << ", " << t.translation.z()
+            << ") m in the site" << (placed.opposite_faces ? "" : " (eave assumed)") << "\n";
+  if (dry_run) {
+    std::cout << "place: --dry-run: not kept\n";
+    return 0;
+  }
+  vg::Site(site_dir).place_tracking_frame(frame, t);
+  std::cout << "place: kept; vg_site add puts the session's walks there\n";
+  return 0;
 }
 
 int seed(const std::filesystem::path& site_dir, const std::vector<std::string>& args) {
@@ -249,6 +302,17 @@ int main(int argc, char** argv) {
   if (command == "views") {
     try {
       return views(site_dir, args);
+    } catch (const std::invalid_argument& e) {
+      std::cerr << "vg_site: " << e.what() << "\n";
+      return usage(params);
+    } catch (const std::exception& e) {
+      std::cerr << "vg_site: " << e.what() << "\n";
+      return 1;
+    }
+  }
+  if (command == "place") {
+    try {
+      return place(site_dir, args);
     } catch (const std::invalid_argument& e) {
       std::cerr << "vg_site: " << e.what() << "\n";
       return usage(params);
